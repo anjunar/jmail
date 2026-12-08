@@ -30,14 +30,20 @@ object MailDocument:
       case Body.Plain(text) =>
         Prepared(shell(remote) + "<div class=\"jmail-plain\">" + plainToHtml(text) + "</div>", hasRemoteContent = false)
 
-  private def shell(remote: RemoteContentPolicy): String =
+  /** The Content Security Policy of a mail page (11.8): no script, no frames, images only from the message (and from
+    * `https` once allowed). It goes into the page and, from the binding of the engine, into the response header.
+    */
+  def policy(remote: RemoteContentPolicy): String =
     val images = remote match
       case RemoteContentPolicy.Blocked       => s"$Scheme: data:"
       case RemoteContentPolicy.ImagesAllowed => s"$Scheme: data: https:"
+    s"default-src 'none'; img-src $images; style-src 'unsafe-inline' $Scheme:; font-src $Scheme: data:; " +
+      "form-action 'none'; base-uri 'none'"
+
+  private def shell(remote: RemoteContentPolicy): String =
     "<!DOCTYPE html>" +
       "<meta charset=\"utf-8\">" +
-      s"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src $images; " +
-      s"style-src 'unsafe-inline' $Scheme:; font-src $Scheme: data:\">" +
+      s"<meta http-equiv=\"Content-Security-Policy\" content=\"${policy(remote)}\">" +
       "<meta name=\"referrer\" content=\"no-referrer\">" +
       "<style>" +
       "html{background:#fff;color:#1f1f1f}" +

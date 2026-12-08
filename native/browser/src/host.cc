@@ -1,14 +1,18 @@
 // jmail-browser.dll: the client that CEF's bootstrap (renamed jmail-browser.exe) loads inside the Windows sandbox
-// (ARCHITECTURE.md 11.4, 14.3). D0.1 spike: profiles `mail` and `web`, child windows of a foreign parent, the pipe.
+// (ARCHITECTURE.md 11.4, 14.3). Profiles `mail` and `web`, child windows of a foreign parent, the pipe (appendix A).
 //
-// Rule of the host (11.6): it decides nothing. It reports what pages ask for; the policy of the `mail` profile (no
-// script, no request except jmail-msg://, no navigation) is fixed here only as far as D0.1 needs it.
+// Rule of the host (11.6): it decides nothing. In the profile `mail` it asks JMail for every request (resourceRequest)
+// and does what the answer says: serve the bytes JMail streams for a jmail-msg:// address, let one other request go to
+// the network without cookies and referrer, or cancel. No answer in time means no. Navigation is reported, never done.
 
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -18,17 +22,21 @@
 #include "include/cef_browser.h"
 #include "include/cef_client.h"
 #include "include/cef_parser.h"
+#include "include/cef_permission_handler.h"
 #include "include/cef_request_context.h"
+#include "include/cef_resource_handler.h"
 #include "include/cef_sandbox_win.h"
 #include "include/cef_scheme.h"
 #include "include/cef_version.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
-#include "include/wrapper/cef_stream_resource_handler.h"
 
 namespace {
 
 constexpr int kProtocolVersion = 1;
+// What one answer of JMail may carry, and how long the host waits for it (appendix A: refusing is the default).
+constexpr size_t kMaxResource = 32u << 20;
+constexpr int kAnswerMillis = 30000;
 
 std::unique_ptr<jmail::FrameWriter> g_out;
 bool g_sandboxed = false;
@@ -56,6 +64,191 @@ class Msg {
 
 int Elapsed() { return int(GetTickCount() - g_started); }
 
+// JSON numbers arrive as int or double depending on their size; the host reads both (and rejects anything else).
+double Number(CefRefPtr<CefDictionaryValue> m, const char* key) {
+  switch (m->GetType(key)) {
+    case VTYPE_INT: return m->GetInt(key);
+    case VTYPE_DOUBLE: return m->GetDouble(key);
+    default: return 0;
+  }
+}
+int Int(CefRefPtr<CefDictionaryValue> m, const char* key) { return int(Number(m, key)); }
+
+// --- Requests asked of JMail ----------------------------------------------------------------------------------------
+
+// One question of the host. `callback` continues either a jmail-msg:// handler (with the streamed bytes) or a request
+// held in OnBeforeResourceLoad (`request` set: it may only go to the network).
+struct Pending {
+  std::mutex mutex;
+  bool settled = false;
+  bool ok = false;
+  bool network = false;
+  int status = 200;
+  std::string mimeType;
+  CefResponse::HeaderMap headers;
+  std::string data;
+  CefRefPtr<CefCallback> callback;
+  CefRefPtr<CefRequest> request;
+};
+
+std::mutex g_pendingMutex;
+std::map<uint32_t, std::shared_ptr<Pending>> g_pending;
+std::atomic<uint32_t> g_nextRequest{1};
+
+std::shared_ptr<Pending> Find(uint32_t id) {
+  std::lock_guard<std::mutex> lock(g_pendingMutex);
+  auto it = g_pending.find(id);
+  return it == g_pending.end() ? nullptr : it->second;
+}
+
+std::shared_ptr<Pending> Take(uint32_t id) {
+  std::lock_guard<std::mutex> lock(g_pendingMutex);
+  auto it = g_pending.find(id);
+  if (it == g_pending.end()) return nullptr;
+  auto p = it->second;
+  g_pending.erase(it);
+  return p;
+}
+
+void ContinueWithoutReferrer(CefRefPtr<CefRequest> request, CefRefPtr<CefCallback> callback) {
+  request->SetReferrer("", REFERRER_POLICY_NO_REFERRER);
+  callback->Continue();
+}
+
+// Once per question: go on (with the bytes, or to the network) or cancel.
+void Settle(const std::shared_ptr<Pending>& p, bool ok) {
+  CefRefPtr<CefCallback> callback;
+  CefRefPtr<CefRequest> request;
+  {
+    std::lock_guard<std::mutex> lock(p->mutex);
+    if (p->settled) return;
+    p->settled = true;
+    // A held request may only go to the network; bytes are for jmail-msg:// alone.
+    p->ok = ok && (p->request ? p->network : !p->network);
+    callback = p->callback;
+    request = p->request;
+  }
+  if (!callback) return;
+  if (!p->ok) callback->Cancel();
+  else if (request) CefPostTask(TID_IO, base::BindOnce(&ContinueWithoutReferrer, request, callback));
+  else callback->Continue();
+}
+
+void Expire(uint32_t id) {
+  if (auto p = Take(id)) Settle(p, false);
+}
+
+// What a request is for, as JMail decides by it (11.8: in `mail` only images may go out).
+const char* KindOf(cef_resource_type_t type) {
+  switch (type) {
+    case RT_MAIN_FRAME: return "document";
+    case RT_SUB_FRAME: return "frame";
+    case RT_STYLESHEET: return "style";
+    case RT_IMAGE: return "image";
+    case RT_FAVICON: return "favicon";
+    case RT_FONT_RESOURCE: return "font";
+    case RT_MEDIA: return "media";
+    default: return "other";
+  }
+}
+
+void Ask(int browser, CefRefPtr<CefRequest> request, const std::shared_ptr<Pending>& p) {
+  const uint32_t id = g_nextRequest++;
+  {
+    std::lock_guard<std::mutex> lock(g_pendingMutex);
+    g_pending[id] = p;
+  }
+  Msg("resourceRequest").Int("request", int(id)).Int("browser", browser).Str("url", request->GetURL())
+      .Str("method", request->GetMethod()).Str("kind", KindOf(request->GetResourceType())).Send();
+  CefPostDelayedTask(TID_IO, base::BindOnce(&Expire, id), kAnswerMillis);
+}
+
+// resourceResponse: status, type, headers; the bytes follow as Data frames up to End. `network`: let it go out.
+void OnResourceResponse(CefRefPtr<CefDictionaryValue> m) {
+  const uint32_t id = uint32_t(Int(m, "request"));
+  auto p = Find(id);
+  if (!p) return;
+  const bool network = m->HasKey("network") && m->GetBool("network");
+  {
+    std::lock_guard<std::mutex> lock(p->mutex);
+    p->network = network;
+    p->status = m->HasKey("status") ? Int(m, "status") : 200;
+    p->mimeType = m->GetString("mimeType");
+    if (m->GetType("headers") == VTYPE_DICTIONARY) {
+      auto headers = m->GetDictionary("headers");
+      CefDictionaryValue::KeyList keys;
+      headers->GetKeys(keys);
+      for (const auto& key : keys)
+        if (headers->GetType(key) == VTYPE_STRING) p->headers.insert({key, headers->GetString(key)});
+    }
+  }
+  if (network && Take(id)) Settle(p, true);
+}
+
+void OnData(uint32_t id, const std::string& bytes) {
+  auto p = Find(id);
+  if (!p) return;
+  bool tooLarge;
+  {
+    std::lock_guard<std::mutex> lock(p->mutex);
+    tooLarge = p->data.size() + bytes.size() > kMaxResource;
+    if (!tooLarge) p->data += bytes;
+  }
+  if (tooLarge && Take(id)) Settle(p, false);
+}
+
+void OnEnd(uint32_t id, bool ok) {
+  if (auto p = Take(id)) Settle(p, ok);
+}
+
+// A jmail-msg:// address: its bytes come from JMail, documents included (loadDocument names only the address).
+class Resource : public CefResourceHandler {
+ public:
+  explicit Resource(int browser) : browser_(browser), pending_(std::make_shared<Pending>()) {}
+
+  bool Open(CefRefPtr<CefRequest> request, bool& handle_request, CefRefPtr<CefCallback> callback) override {
+    handle_request = false;
+    pending_->callback = callback;
+    Ask(browser_, request, pending_);
+    return true;
+  }
+
+  void GetResponseHeaders(CefRefPtr<CefResponse> response, int64_t& length, CefString&) override {
+    std::lock_guard<std::mutex> lock(pending_->mutex);
+    if (!pending_->ok) {
+      response->SetStatus(404);
+      length = 0;
+      return;
+    }
+    response->SetStatus(pending_->status);
+    response->SetMimeType(pending_->mimeType);
+    if (pending_->mimeType.rfind("text/", 0) == 0) response->SetCharset("utf-8");
+    response->SetHeaderMap(pending_->headers);
+    length = int64_t(pending_->data.size());
+  }
+
+  bool Read(void* out, int want, int& got, CefRefPtr<CefResourceReadCallback>) override {
+    std::lock_guard<std::mutex> lock(pending_->mutex);
+    const size_t left = pending_->data.size() - offset_;
+    if (left == 0) {
+      got = 0;
+      return false;
+    }
+    got = int(std::min<size_t>(size_t(want), left));
+    memcpy(out, pending_->data.data() + offset_, size_t(got));
+    offset_ += size_t(got);
+    return true;
+  }
+
+  void Cancel() override {}
+
+ private:
+  int browser_;
+  std::shared_ptr<Pending> pending_;
+  size_t offset_ = 0;
+  IMPLEMENT_REFCOUNTING(Resource);
+};
+
 // --- One browser ----------------------------------------------------------------------------------------------------
 
 class Client : public CefClient,
@@ -64,22 +257,31 @@ class Client : public CefClient,
                public CefDisplayHandler,
                public CefRequestHandler,
                public CefResourceRequestHandler,
+               public CefCookieAccessFilter,
                public CefInputHandler,
-               public CefFocusHandler {
+               public CefFocusHandler,
+               public CefPermissionHandler {
  public:
-  Client(int id, std::string profile, std::string html, bool csp)
-      : id_(id), profile_(std::move(profile)), html_(std::move(html)), csp_(csp) {}
+  Client(int id, std::string profile, bool hidden) : id_(id), profile_(std::move(profile)), hidden_(hidden) {}
 
-  // A new document in the same browser (appendix A, loadDocument): B-M2 is about switching, not creating.
-  void LoadDocument(std::string html) {
-    int seq;
+  // appendix A, loadDocument: JMail names the address; the host asks for its bytes like for every other resource.
+  void LoadDocument(const std::string& url) {
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      html_ = std::move(html);
-      seq = ++seq_;
+      document_ = url;
     }
-    if (browser_)
-      browser_->GetMainFrame()->LoadURL("jmail-msg://doc/" + std::to_string(id_) + "/" + std::to_string(seq));
+    if (browser_) browser_->GetMainFrame()->LoadURL(url);
+  }
+
+  // Position and visibility asked for before the window exists are kept and applied once it does (UI thread).
+  void Place(const CefRect& r) {
+    bounds_ = r;
+    placed_ = true;
+    Apply();
+  }
+  void Show(bool visible) {
+    visible_ = visible ? 1 : 0;
+    Apply();
   }
 
   bool mail() const { return profile_ == "mail"; }
@@ -91,11 +293,19 @@ class Client : public CefClient,
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   CefRefPtr<CefInputHandler> GetInputHandler() override { return this; }
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
 
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     browser_ = browser;
+    Apply();
     Msg("created").Int("browser", id_).Num("hwnd", double(reinterpret_cast<uintptr_t>(browser->GetHost()->GetWindowHandle())))
-        .Int("ms", Elapsed()).Send();
+        .Bool("hidden", hidden_).Int("ms", Elapsed()).Send();
+    std::string document;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      document = document_;
+    }
+    if (!document.empty()) browser->GetMainFrame()->LoadURL(document);
   }
   // A child browser must not close its parent: by default CEF sends WM_CLOSE to the top-level window, which belongs
   // to JMail. Returning true stops that; the browser window is destroyed here instead.
@@ -128,11 +338,15 @@ class Client : public CefClient,
     Msg("titleChanged").Int("browser", id_).Str("title", title).Send();
   }
 
-  // Navigation: in `mail` only the document itself; every other navigation is cancelled and reported (11.8).
+  // Navigation: in `mail` only the document JMail named; every other navigation is cancelled and reported (11.8).
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request, bool gesture,
                       bool) override {
+    if (!mail()) return false;
     const std::string url = request->GetURL();
-    if (!mail() || url.rfind("jmail-msg://doc/", 0) == 0) return false;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      if (url == document_ || url == "about:blank") return false;
+    }
     Msg("navigationRequest").Int("browser", id_).Str("url", url).Bool("gesture", gesture).Bool("newWindow", false).Send();
     return true;
   }
@@ -145,29 +359,31 @@ class Client : public CefClient,
                                                                  bool&) override {
     return mail() ? this : nullptr;
   }
-  // IO thread. Every request of `mail` except jmail-msg:// is cancelled (11.8, first rule).
-  ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
-                                   CefRefPtr<CefCallback>) override {
-    const std::string url = request->GetURL();
-    if (url.rfind("jmail-msg://", 0) == 0) return RV_CONTINUE;
-    Msg("resourceDenied").Int("browser", id_).Str("url", url).Int("kind", request->GetResourceType()).Send();
-    return RV_CANCEL;
+  CefRefPtr<CefCookieAccessFilter> GetCookieAccessFilter(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                                         CefRefPtr<CefRequest>) override {
+    return this;
   }
-  // The spike serves the document from the createBrowser message; JMail answers resourceRequest in the real host.
+  bool CanSendCookie(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, const CefCookie&) override {
+    return false;
+  }
+  bool CanSaveCookie(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, CefRefPtr<CefResponse>,
+                     const CefCookie&) override {
+    return false;
+  }
+  // IO thread. jmail-msg:// goes to the handler, which asks JMail; every other request is held until JMail answers.
+  ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
+                                   CefRefPtr<CefCallback> callback) override {
+    if (std::string(request->GetURL()).rfind("jmail-msg://", 0) == 0) return RV_CONTINUE;
+    auto p = std::make_shared<Pending>();
+    p->callback = callback;
+    p->request = request;
+    Ask(id_, request, p);
+    return RV_CONTINUE_ASYNC;
+  }
   CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                                                    CefRefPtr<CefRequest> request) override {
-    if (std::string(request->GetURL()).rfind("jmail-msg://doc/", 0) != 0) return nullptr;
-    CefResponse::HeaderMap headers;
-    if (csp_)
-      headers.insert({"Content-Security-Policy",
-                      "default-src 'none'; style-src 'unsafe-inline'; img-src jmail-msg:; form-action 'none'"});
-    std::string html;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      html = html_;
-    }
-    auto stream = CefStreamReader::CreateForData(html.data(), html.size());  // copies the bytes
-    return new CefStreamResourceHandler(200, "OK", "text/html", headers, stream);
+    if (std::string(request->GetURL()).rfind("jmail-msg://", 0) != 0) return nullptr;
+    return new Resource(id_);
   }
 
   // Keys the page did not consume go to JMail's keymap (11.5).
@@ -180,12 +396,37 @@ class Client : public CefClient,
     Msg("focusLeft").Int("browser", id_).Bool("forward", next).Send();
   }
 
+  // Permissions: no page gets one (camera, notifications, the local network ...). Asking JMail per request is for the
+  // profile `web` later; until then deny is the default (appendix A), and JMail hears of it.
+  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString& origin, uint32_t kinds,
+                                      CefRefPtr<CefMediaAccessCallback> callback) override {
+    Msg("permissionRequest").Int("browser", id_).Str("origin", origin).Num("media", kinds).Bool("granted", false).Send();
+    callback->Cancel();
+    return true;
+  }
+  bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t, const CefString& origin, uint32_t kinds,
+                              CefRefPtr<CefPermissionPromptCallback> callback) override {
+    Msg("permissionRequest").Int("browser", id_).Str("origin", origin).Num("permissions", kinds).Bool("granted", false).Send();
+    callback->Continue(CEF_PERMISSION_RESULT_DENY);
+    return true;
+  }
+
  private:
+  void Apply() {
+    if (!browser_ || hidden_) return;
+    HWND w = browser_->GetHost()->GetWindowHandle();
+    if (placed_)
+      SetWindowPos(w, nullptr, bounds_.x, bounds_.y, bounds_.width, bounds_.height, SWP_NOZORDER | SWP_NOACTIVATE);
+    if (visible_ >= 0) ShowWindow(w, visible_ ? SW_SHOWNA : SW_HIDE);
+  }
+
   int id_;
   std::string profile_;
-  std::string html_;
-  bool csp_;
-  int seq_ = 0;
+  bool hidden_;
+  CefRect bounds_;
+  bool placed_ = false;
+  int visible_ = -1;
+  std::string document_;
   std::mutex mutex_;
   CefRefPtr<CefBrowser> browser_;
   IMPLEMENT_REFCOUNTING(Client);
@@ -198,40 +439,32 @@ bool g_quitting = false;
 
 // --- Commands from JMail (UI thread) --------------------------------------------------------------------------------
 
-HWND BrowserWindow(int id) {
-  auto it = g_browsers.find(id);
-  if (it == g_browsers.end() || !it->second->browser()) return nullptr;
-  return it->second->browser()->GetHost()->GetWindowHandle();
-}
-
 void QuitIfDone() {
   if (g_quitting && g_browsers.empty()) CefQuitMessageLoop();
 }
-
-// JSON numbers arrive as int or double depending on their size; the host reads both (and rejects anything else).
-double Number(CefRefPtr<CefDictionaryValue> m, const char* key) {
-  switch (m->GetType(key)) {
-    case VTYPE_INT: return m->GetInt(key);
-    case VTYPE_DOUBLE: return m->GetDouble(key);
-    default: return 0;
-  }
-}
-int Int(CefRefPtr<CefDictionaryValue> m, const char* key) { return int(Number(m, key)); }
 
 void Handle(CefRefPtr<CefDictionaryValue> m) {
   CEF_REQUIRE_UI_THREAD();
   const std::string type = m->GetString("type");
   const int id = Int(m, "browser");
-  if (type != "setBounds") Msg("log").Str("text", "received " + type).Int("browser", id).Int("ms", Elapsed()).Send();
   if (type == "createBrowser") {
     const std::string profile = m->GetString("profile");
-    CefWindowInfo info;
     const HWND parent = reinterpret_cast<HWND>(uintptr_t(Number(m, "parent")));
-    info.SetAsChild(parent, CefRect(Int(m, "x"), Int(m, "y"), Int(m, "width"), Int(m, "height")));
+    CefWindowInfo info;
+    const bool hidden = parent == nullptr;
+    if (hidden) {
+      // Without a parent: a hidden window of its own, for a warm browser (B-M2) and for tests. Never shown.
+      info.SetAsPopup(nullptr, "jmail-browser");
+      info.style = WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
+      info.ex_style = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+      info.bounds = CefRect(-32000, -32000, std::max(1, Int(m, "width")), std::max(1, Int(m, "height")));
+    } else {
+      info.SetAsChild(parent, CefRect(Int(m, "x"), Int(m, "y"), Int(m, "width"), Int(m, "height")));
+    }
     info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;  // a foreign parent needs the Alloy style (11.5)
     CefBrowserSettings settings;
     CefRefPtr<CefRequestContext> context;
-    std::string url;
+    std::string url = "about:blank";
     if (profile == "mail") {
       settings.javascript = STATE_DISABLED;  // 11.8: no script
       settings.javascript_access_clipboard = STATE_DISABLED;
@@ -239,27 +472,24 @@ void Handle(CefRefPtr<CefDictionaryValue> m) {
       settings.remote_fonts = STATE_DISABLED;
       if (!g_mailContext) g_mailContext = CefRequestContext::CreateContext(CefRequestContextSettings(), nullptr);
       context = g_mailContext;  // empty cache_path: memory only, nothing remains
-      url = "jmail-msg://doc/" + std::to_string(id);
     } else {
       if (!g_webContext) g_webContext = CefRequestContext::CreateContext(CefRequestContextSettings(), nullptr);
       context = g_webContext;
-      url = m->GetString("url");
+      if (m->HasKey("url")) url = m->GetString("url");
     }
-    // Only the spike switches the CSP off, to show that interception alone already holds (11.8: two layers).
-    const bool csp = !m->HasKey("csp") || m->GetBool("csp");
-    CefRefPtr<Client> client = new Client(id, profile, m->GetString("html"), csp);
+    CefRefPtr<Client> client = new Client(id, profile, hidden);
     g_browsers[id] = client;
     const bool ok = CefBrowserHost::CreateBrowser(info, client, url, settings, nullptr, context);
     if (!ok) Msg("log").Str("text", "CreateBrowser refused").Int("browser", id).Send();
   } else if (type == "loadDocument") {
     auto it = g_browsers.find(id);
-    if (it != g_browsers.end()) it->second->LoadDocument(m->GetString("html"));
+    if (it != g_browsers.end()) it->second->LoadDocument(m->GetString("url"));
   } else if (type == "setBounds") {
-    if (HWND w = BrowserWindow(id))
-      SetWindowPos(w, nullptr, Int(m, "x"), Int(m, "y"), Int(m, "width"), Int(m, "height"),
-                   SWP_NOZORDER | SWP_NOACTIVATE);
+    auto it = g_browsers.find(id);
+    if (it != g_browsers.end()) it->second->Place(CefRect(Int(m, "x"), Int(m, "y"), Int(m, "width"), Int(m, "height")));
   } else if (type == "setVisible") {
-    if (HWND w = BrowserWindow(id)) ShowWindow(w, m->GetBool("visible") ? SW_SHOWNA : SW_HIDE);
+    auto it = g_browsers.find(id);
+    if (it != g_browsers.end()) it->second->Show(m->GetBool("visible"));
   } else if (type == "focus") {
     auto it = g_browsers.find(id);
     if (it != g_browsers.end() && it->second->browser()) it->second->browser()->GetHost()->SetFocus(true);
@@ -279,6 +509,7 @@ void Handle(CefRefPtr<CefDictionaryValue> m) {
     g_browsers.clear();
     QuitIfDone();
   }
+  // welcome and anything newer: skipped (appendix A: unknown types are passed over).
 }
 
 void Shutdown() {
@@ -289,14 +520,27 @@ void Shutdown() {
   CefQuitMessageLoop();
 }
 
-// The pipe reader: frames in, tasks onto the UI thread. When JMail goes away, the host ends itself (11.7).
+// The pipe reader: commands go onto the UI thread; answers to resource requests and their streams are handled here,
+// in the order they arrive. When JMail goes away, the host ends itself (11.7).
 void ReadLoop(HANDLE in) {
   jmail::FrameReader reader(in);
   while (auto frame = reader.Next()) {
-    if (frame->kind != jmail::FrameKind::Message) continue;
-    auto value = CefParseJSON(frame->payload, JSON_PARSER_RFC);
-    if (!value || value->GetType() != VTYPE_DICTIONARY) continue;
-    CefPostTask(TID_UI, base::BindOnce(&Handle, value->GetDictionary()));
+    switch (frame->kind) {
+      case jmail::FrameKind::Message: {
+        auto value = CefParseJSON(frame->payload, JSON_PARSER_RFC);
+        if (!value || value->GetType() != VTYPE_DICTIONARY) break;
+        auto m = value->GetDictionary();
+        const std::string type = m->GetString("type");
+        if (type == "resourceResponse") OnResourceResponse(m);
+        else if (type == "resourceDenied") OnEnd(uint32_t(Int(m, "request")), false);
+        else CefPostTask(TID_UI, base::BindOnce(&Handle, m));
+        break;
+      }
+      case jmail::FrameKind::Data: OnData(frame->id, frame->payload); break;
+      case jmail::FrameKind::End: OnEnd(frame->id, true); break;
+      case jmail::FrameKind::Abort: OnEnd(frame->id, false); break;
+      case jmail::FrameKind::Credit: break;  // the host sends no streams yet
+    }
   }
   CefPostTask(TID_UI, base::BindOnce(&Shutdown));
 }
@@ -344,8 +588,8 @@ extern "C" __declspec(dllexport) int RunWinMain(HINSTANCE instance, LPWSTR, int,
   settings.log_severity = LOGSEVERITY_WARNING;
   wchar_t temp[MAX_PATH];
   GetTempPathW(MAX_PATH, temp);
-  CefString(&settings.root_cache_path) = std::wstring(temp) + L"jmail-d01";
-  CefString(&settings.log_file) = std::wstring(temp) + L"jmail-d01\\host.log";
+  CefString(&settings.root_cache_path) = std::wstring(temp) + L"jmail-browser";
+  CefString(&settings.log_file) = std::wstring(temp) + L"jmail-browser\\host.log";
 
   if (!CefInitialize(args, settings, app, sandbox_info)) return CefGetExitCode();
   CefRunMessageLoop();

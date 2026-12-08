@@ -50,6 +50,38 @@ final class PresentationSpec extends AnyFunSuite:
     assert(MailDocument.hasRemote("""<td background="//cdn.example/bg.png">"""))
     assert(MailDocument.hasRemote("""<div style="background: url( 'http://x/y.png' )">"""))
 
+  test("the rules of a mail page: its document, its own parts, external images only after release"):
+    val origin   = MailDocument.origin("m4")
+    val blocked  = LoadedPage(WebRules.documentUrl(origin, 1), "<p>hi", origin, RemoteContentPolicy.Blocked)
+    val released = blocked.copy(remote = RemoteContentPolicy.ImagesAllowed)
+    val parts = new ResourceResolver:
+      def resolve(url: String, cancel: Cancel): Option[WebResource] =
+        if url == origin + "cid/logo" then Some(WebResource("image/png", Array[Byte](1, 2))) else None
+    def ask(page: LoadedPage, url: String, kind: String, method: String = "GET", profile: WebProfile = WebProfile.Mail) =
+      WebRules.answer(profile, Some(page), parts, WebRequest(url, method, kind), Cancel.none)
+
+    ask(blocked, "jmail-msg://m4/doc/1", "document") match
+      case WebAnswer.Serve(resource, headers) =>
+        assert(String(resource.bytes, StandardCharsets.UTF_8) == "<p>hi" && resource.mimeType == "text/html")
+        assert(headers.contains("Content-Security-Policy" -> MailDocument.policy(RemoteContentPolicy.Blocked)))
+        assert(headers.contains("Referrer-Policy" -> "no-referrer"))
+      case other => fail(other.toString)
+    assert(ask(blocked, origin + "cid/logo", "image").isInstanceOf[WebAnswer.Serve])
+    assert(ask(blocked, origin + "cid/other", "image") == WebAnswer.Deny)
+    assert(ask(blocked, "jmail-msg://m4/doc/0", "document") == WebAnswer.Deny, "an older page of the same message")
+    assert(ask(blocked, "jmail-msg://m9/cid/logo", "image") == WebAnswer.Deny, "parts of another message")
+    assert(ask(blocked, origin + "cid/logo", "frame") == WebAnswer.Deny)
+    assert(ask(blocked, "jmail-msg://m4/doc/1", "document", method = "POST") == WebAnswer.Deny)
+    assert(ask(blocked, "https://t.example/p.gif", "image") == WebAnswer.Deny)
+    assert(ask(released, "https://t.example/p.gif", "image") == WebAnswer.Network)
+    assert(ask(released, "HTTPS://t.example/p.gif", "image") == WebAnswer.Network)
+    assert(ask(released, "http://t.example/p.gif", "image") == WebAnswer.Deny, "only https")
+    assert(ask(released, "https://t.example/s.css", "style") == WebAnswer.Deny, "only images")
+    assert(ask(released, "https://t.example/f.woff", "font") == WebAnswer.Deny)
+    assert(ask(released, "https://t.example/", "frame") == WebAnswer.Deny)
+    assert(ask(released, "https://t.example/p.gif", "image", profile = WebProfile.App) == WebAnswer.Deny)
+    assert(WebRules.answer(WebProfile.Mail, None, parts, WebRequest(origin + "cid/logo", "GET", "image"), Cancel.none) == WebAnswer.Deny)
+
   test("plain text: escaped, quotes as blockquotes, addresses as links"):
     val html = MailDocument.plainToHtml("> Wie geht's?\n>> <script>\nGut: https://example.org/a?b=1&c=2.\n")
     assert(html.contains("<blockquote>Wie geht&#39;s?\n<blockquote>&lt;script&gt;\n</blockquote></blockquote>Gut: "))

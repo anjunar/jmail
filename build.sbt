@@ -181,10 +181,11 @@ lazy val platformJvm = project
 /** The Scala side of the browser host (11.4, 11.6, appendix A): frames, messages, the host process. */
 lazy val browserHost = project
   .in(file("modules/browser-host"))
-  .dependsOn(spi.jvm(scalaV))
+  .dependsOn(spi.jvm(scalaV), spiTestkit.jvm(scalaV) % Test)
   .settings(
     moduleName := "jmail-browser-host",
     testSettings,
+    Test / run / fork := true,
     libraryDependencies += "com.anjunar" %% "scala-ee-json" % familyV
   )
 
