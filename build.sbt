@@ -175,7 +175,8 @@ lazy val spikeSqlite = project
     publish / skip      := true,
     libraryDependencies ++= openJfxDependencies ++ Seq(
       "com.anjunar" %% "scala-ee-property"        % familyV,
-      "com.anjunar" %% "scala-ee-property-javafx" % familyV
+      "com.anjunar" %% "scala-ee-property-javafx" % familyV,
+      "com.anjunar" %% "scala-ee-json"            % familyV
     ),
     Compile / mainClass := Some("com.anjunar.jmail.spike.sqlite.Main"),
     run / fork          := true,

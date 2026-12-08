@@ -1,0 +1,12 @@
+runtime: HotSpot (Java HotSpot(TM) 64-Bit Server VM 25.0.4.1), sqlite 3.53.4
+RESULT saveAll of 1000000 new aggregates (1 root + 3 parts) in pages of 500: 14,3 s = 70003 aggregates/s (B-M4: >= 500/s)
+database: 698,8 MB
+RESULT load steps for 50 roots (roots, then parts; JSON rows decoded): median 316 us, p90 697 us, max 1128 us
+RESULT save (guard + 1 delete + 2 updates + 1 insert, BEGIN IMMEDIATE .. COMMIT): median 45 us, p90 121 us, max 6249 us
+RESULT save that only bumps the root: median 12 us, p90 17 us, max 134 us
+RESULT stale version -> StaleAggregate; forged child id -> AggregateDamaged, root version still 1006 (expected 1006)
+RESULT index of 1000000 ids as 16-byte BLOBs over FFM: median 80796 us, p90 82628 us, max 82628 us
+RESULT index of 1000000 ids as text rows (the ORM's boundary today), decoded: median 208229 us, p90 210404 us, max 210404 us
+RESULT index of 1000000 ids as one JSON array, parsed with scala-ee-json: median 219876 us, p90 245354 us, max 245354 us
+
+C:\Users\Patrick\IdeaProjects\jmail>
