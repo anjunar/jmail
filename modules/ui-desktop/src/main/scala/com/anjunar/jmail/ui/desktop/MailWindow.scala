@@ -4,23 +4,26 @@ import javafx.application.Platform
 import javafx.collections.{ListChangeListener, ObservableList}
 import javafx.css.PseudoClass
 import javafx.geometry.{Insets, Orientation, Pos}
-import javafx.scene.Scene
+import javafx.scene.{Node, Scene}
 import javafx.scene.control.*
-import javafx.scene.input.{KeyCode, MouseButton}
-import javafx.scene.layout.{BorderPane, FlowPane, HBox, Priority, Region, VBox}
+import javafx.scene.input.{KeyCode, KeyCombination, MouseButton}
+import javafx.scene.layout.{BorderPane, FlowPane, HBox, Priority, Region, StackPane, VBox}
+import javafx.scene.shape.Circle
 import javafx.stage.Stage
 
 import com.anjunar.jmail.browser.BrowserHost
 import com.anjunar.jmail.core.AccountStatus
-import com.anjunar.jmail.presentation.{FolderRow, MessageRow, ReaderHeader, WorkspaceModel}
+import com.anjunar.jmail.domain.FolderRole
+import com.anjunar.jmail.presentation.{AttachmentRow, FolderRow, MessageRow, ReaderHeader, WorkspaceModel}
 import com.anjunar.jmail.spi.AppThread
 import com.anjunar.scalaee.property.Subscription
 import com.anjunar.scalaee.property.javafx.*
 
-/** The window of 12.7 in phase 1: folder tree, message list, reading pane with its native head and the web area in
-  * the profile `mail`, notes on top, the state of the accounts below. Plain JavaFX controls on the view models through
-  * the bridge of scala-ee-property; the own header bar and the controls of Scala EE UI come with phase 6. The lists
-  * follow the navigation, never the other way round: choosing goes through the model (12.3).
+/** The window of 12.7 in phase 1, dressed after DESIGN.md (section 7, as far as 13.1 reaches without the controls of
+  * phase 6): on the canvas the bar on top, the folder tree and the status line; the list and the right area are cards.
+  * The reading pane has its native head and the web area in the profile `mail` as paper on a table. Plain JavaFX
+  * controls on the view models through the bridge of scala-ee-property; the lists follow the navigation, never the
+  * other way round: choosing goes through the model (12.3). Light and dark follow `general.theme` ([[Theme]]).
   */
 final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHost, appThread: AppThread,
                        openExternal: String => Unit):
@@ -30,6 +33,9 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   private var subscriptions = Vector.empty[Subscription]
   private var prompted      = Set.empty[String]
   private var syncing       = false
+
+  private val general = workspace.settings.general.get
+  val theme: Theme    = Theme(general.theme)
 
   // --- folders ------------------------------------------------------------------------------------------------------
 
@@ -48,6 +54,11 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   folderItems.addListener((_: ListChangeListener.Change[? <: FolderRow]) =>
     syncFolder()
     accountsChanged())
+  private val folderPane = VBox(folderList)
+  VBox.setVgrow(folderList, Priority.ALWAYS)
+  folderPane.setPadding(Insets(4, 0, 0, 0))
+  folderPane.setMinWidth(180)
+  folderPane.setPrefWidth(236)
 
   // --- messages -----------------------------------------------------------------------------------------------------
 
@@ -56,66 +67,114 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   messageList.getStyleClass.add("messages")
   messageList.setCellFactory(_ => MessageCell())
   private val listNote = Label()
+  listNote.getStyleClass.add("list-note")
   messageList.setPlaceholder(listNote)
   messageList.getSelectionModel.selectedItemProperty().addListener((_, _, row) =>
     if !syncing && row != null && !workspace.navigation.message.get.exists(_.id == row.id) then
       workspace.messages.open(row))
   messageItems.addListener((_: ListChangeListener.Change[? <: MessageRow]) => syncMessage())
 
+  private val listTitle = Label()
+  listTitle.getStyleClass.add("card-title")
+  private val listMeta = Label()
+  listMeta.getStyleClass.add("card-meta")
+  private val listHead = HBox(listTitle, listMeta, grow(), quiet("reload", "Aktualisieren (F5)")(workspace.messages.refresh()))
+  listHead.getStyleClass.add("card-head")
+  private val listCard = VBox(listHead, messageList)
+  listCard.getStyleClass.add("card")
+  VBox.setVgrow(messageList, Priority.ALWAYS)
+  listCard.setMinWidth(280)
+  listCard.setPrefWidth(384)
+  clip(listCard)
+
   // --- reading pane -------------------------------------------------------------------------------------------------
 
   private val subject = Label()
   subject.getStyleClass.add("reader-subject")
   subject.setWrapText(true)
-  private val from        = Label()
+  private val avatarText = Label()
+  private val avatar     = StackPane(avatarText)
+  avatar.getStyleClass.add("avatar")
+  private val fromName    = Label()
+  fromName.getStyleClass.add("reader-from")
+  private val fromAddress = Label()
+  fromAddress.getStyleClass.add("reader-address")
   private val to          = Label()
+  to.getStyleClass.add("reader-to")
   to.setWrapText(true)
   private val date        = Label()
   date.getStyleClass.add("reader-date")
-  private val files       = FlowPane(8, 4)
+  private val sender = HBox(12, avatar,
+    VBox(2, HBox(8, fromName, fromAddress, grow(), date), to))
+  HBox.setHgrow(sender.getChildren.get(1), Priority.ALWAYS)
+  sender.setAlignment(Pos.TOP_LEFT)
+  private val files       = FlowPane(8, 8)
   private val readerError = Label()
   readerError.getStyleClass.add("error")
-  private val head = VBox(4, subject, from, to, date, files, readerError)
+  readerError.managedProperty().bind(readerError.textProperty().isNotEmpty)
+  readerError.visibleProperty().bind(readerError.managedProperty())
+  private val head = VBox(subject, sender, files, readerError)
   head.getStyleClass.add("reader-head")
-  head.setPadding(Insets(8, 10, 8, 10))
 
-  private val remoteBar = HBox(8,
+  private val remoteBar = HBox(Glyphs("shield", 16, "warn"),
     Label("Externe Inhalte wurden blockiert."),
+    grow(),
     button("Einmal anzeigen")(workspace.reader.showRemoteOnce()),
     button("Absender vertrauen")(workspace.reader.trustSender()))
   remoteBar.getStyleClass.add("remote-bar")
-  remoteBar.setAlignment(Pos.CENTER_LEFT)
-  remoteBar.setPadding(Insets(4, 10, 4, 10))
   remoteBar.visibleProperty().bind(workspace.reader.remoteBlocked.asObservableBoolean)
   remoteBar.managedProperty().bind(remoteBar.visibleProperty())
 
   private val web = MailWebPane(workspace.reader.content, host, appThread)
-  VBox.setVgrow(web, Priority.ALWAYS)
-  private val reader = VBox(head, remoteBar, web)
-  reader.getStyleClass.add("reader")
+  private val table = StackPane(web)
+  table.getStyleClass.add("table")
+  VBox.setVgrow(table, Priority.ALWAYS)
+  private val reading = VBox(head, remoteBar, table)
+
+  private val empty = VBox(Glyphs("mail", 32, "muted"), label("Keine Nachricht gewählt", "empty-title"),
+    label("Wähle links eine Nachricht, um sie hier zu lesen.", "empty-text"))
+  empty.getStyleClass.add("reader-empty")
+
+  private val reader = StackPane(reading, empty)
+  reader.getStyleClass.addAll("card", "reader")
+  reader.setMinWidth(360)
+  clip(reader)
 
   // --- frame --------------------------------------------------------------------------------------------------------
 
   private val notices = VBox()
   notices.getStyleClass.add("notices")
-  private val status = Label()
-  status.getStyleClass.add("status")
-  status.setPadding(Insets(3, 8, 3, 8))
 
-  private val toolbar = ToolBar(
-    button("Konto hinzufügen …")(addAccount()),
-    button("Aktualisieren")(workspace.messages.refresh()))
+  private val activity = Label()
+  private val accountStates = HBox(16)
+  accountStates.setAlignment(Pos.CENTER_RIGHT)
+  private val status = HBox(activity, grow(), accountStates)
+  status.getStyleClass.add("status-bar")
 
-  private val split = SplitPane(folderList, messageList, reader)
+  private val brand = StackPane(Glyphs("mail", 16))
+  brand.getStyleClass.add("brand")
+  private val topBar = HBox(brand, menus(), grow(),
+    quiet("sync", "Alle Konten abgleichen")(workspace.messages.refresh()),
+    quiet("plus", "Konto hinzufügen …")(addAccount()))
+  topBar.getStyleClass.add("top-bar")
+
+  private val split = SplitPane(folderPane, listCard, reader)
+  split.getStyleClass.add("layout-split")
   split.setOrientation(Orientation.HORIZONTAL)
-  split.setDividerPositions(0.2, 0.5)
-  SplitPane.setResizableWithParent(folderList, false)
+  split.setDividerPositions(0.19, 0.5)
+  SplitPane.setResizableWithParent(folderPane, false)
+  SplitPane.setResizableWithParent(listCard, false)
 
-  private val root  = BorderPane(split, VBox(toolbar, notices), null, status, null)
+  private val root  = BorderPane(split, VBox(topBar, notices), null, status, null)
+  root.getStyleClass.add("workspace")
   private val scene = Scene(root, 1280, 800)
-  Option(getClass.getResource("jmail.css")).foreach(css => scene.getStylesheets.add(css.toExternalForm))
+  theme.dress(scene)
+  workspace.reader.setDark(theme.dark.get)
+  theme.dark.addListener((_, _, now) => workspace.reader.setDark(now))
 
   stage.setTitle("JMail")
+  stage.setMinWidth(1024)
+  stage.setMinHeight(640)
   stage.setScene(scene)
 
   // --- bindings -----------------------------------------------------------------------------------------------------
@@ -124,9 +183,9 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   subscriptions :+= workspace.reader.error.observe(e => readerError.setText(e.fold("")(Texts.of)))
   subscriptions :+= workspace.reader.linkRequest.observe(_.foreach(askLink))
   subscriptions :+= workspace.notices.onChange(_ => showNotices())
-  subscriptions :+= workspace.messages.loading.observe(_ => listPlaceholder())
-  subscriptions :+= workspace.messages.error.observe(_ => listPlaceholder())
-  subscriptions :+= workspace.navigation.folder.observe(_ => listPlaceholder())
+  subscriptions :+= workspace.messages.loading.observe(_ => listChanged())
+  subscriptions :+= workspace.messages.error.observe(_ => listChanged())
+  subscriptions :+= workspace.navigation.folder.observe(_ => listChanged())
   subscriptions :+= workspace.navigation.message.observe(_ => syncMessage())
   subscriptions :+= workspace.folders.selected.observe(_ => syncFolder())
 
@@ -141,48 +200,108 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     subscriptions.foreach(_.close())
     subscriptions = Vector.empty
     web.close()
+    theme.close()
     scope.close()
 
   // --- parts --------------------------------------------------------------------------------------------------------
 
+  /** The menu bar with every command of phase 1 (7.2); "Ansicht" chooses the theme. */
+  private def menus(): MenuBar =
+    val add = MenuItem("Konto hinzufügen …")
+    add.setOnAction(_ => addAccount())
+    val quit = MenuItem("Beenden")
+    quit.setAccelerator(KeyCombination.keyCombination("Shortcut+Q"))
+    quit.setOnAction(_ => stage.close())
+    val file = Menu("Datei", null, add, SeparatorMenuItem(), quit)
+
+    val group = ToggleGroup()
+    def look(text: String, value: String): RadioMenuItem =
+      val item = RadioMenuItem(text)
+      item.setToggleGroup(group)
+      item.setSelected(general.theme.get == value)
+      item.setOnAction(_ => general.theme.set(value))
+      item
+    val looks = Seq(look("Wie das System", "system"), look("Hell", "light"), look("Dunkel", "dark"))
+    subscriptions :+= general.theme.observe(v =>
+      looks.zip(Seq("system", "light", "dark")).foreach((item, value) => item.setSelected(v == value)))
+    val darkMail = workspace.settings.reading.get.darkMail
+    val mailGroup = ToggleGroup()
+    def mailLook(text: String, value: String): RadioMenuItem =
+      val item = RadioMenuItem(text)
+      item.setToggleGroup(mailGroup)
+      item.setSelected(darkMail.get == value)
+      item.setOnAction(_ => darkMail.set(value))
+      item
+    val view = Menu("Ansicht", null,
+      Menu("Darstellung", null, looks*),
+      Menu("HTML-Post im dunklen Thema", null,
+        mailLook("Papier", "paper"), mailLook("Gedimmt", "dimmed"), mailLook("Dunkel", "dark")))
+
+    val refresh = MenuItem("Ordner abgleichen")
+    refresh.setAccelerator(KeyCombination.keyCombination("F5"))
+    refresh.setOnAction(_ => workspace.messages.refresh())
+    val message = Menu("Nachricht", null, refresh)
+
+    val bar = MenuBar(file, view, message)
+    bar.setUseSystemMenuBar(false)
+    bar
+
   private def showHeader(header: Option[ReaderHeader]): Unit =
     header match
       case None =>
-        Seq(subject, from, to, date).foreach(_.setText(""))
+        Seq(subject, fromName, fromAddress, to, date, avatarText).foreach(_.setText(""))
         files.getChildren.clear()
-        head.setVisible(false)
-        head.setManaged(false)
+        reading.setVisible(false)
+        empty.setVisible(true)
       case Some(h) =>
-        head.setVisible(true)
-        head.setManaged(true)
+        reading.setVisible(true)
+        empty.setVisible(false)
         subject.setText(if h.subject.nonEmpty then h.subject else "(kein Betreff)")
-        from.setText("Von: " + Texts.addresses(h.from))
-        to.setText("An: " + Texts.addresses(h.to) + (if h.cc.nonEmpty then "    Kopie: " + Texts.addresses(h.cc) else ""))
+        avatarText.setText(Texts.initials(h.from))
+        fromName.setText(Texts.sender(h.from))
+        fromAddress.setText(h.from.headOption.filter(_.name.exists(_.trim.nonEmpty)).fold("")(a => s"<${a.mailbox}>"))
+        to.setText("An: " + Texts.addresses(h.to) + (if h.cc.nonEmpty then " · Kopie: " + Texts.addresses(h.cc) else ""))
         date.setText(Texts.longDate(h.date))
-        files.getChildren.setAll(h.attachments.map { a =>
-          val label = Label(s"${if a.name.nonEmpty then a.name else a.mimeType} (${Texts.size(a.size)})")
-          label.getStyleClass.add("attachment")
-          label
-        }*)
+        files.getChildren.setAll(h.attachments.map(attachment)*)
+        files.setVisible(h.attachments.nonEmpty)
+        files.setManaged(h.attachments.nonEmpty)
+
+  private def attachment(a: AttachmentRow): Node =
+    val kind = label(Texts.extension(a.name, a.mimeType), "file-type")
+    val name = Label(if a.name.nonEmpty then a.name else a.mimeType)
+    val size = label(Texts.size(a.size), "file-size")
+    val box  = HBox(kind, name, size)
+    box.getStyleClass.add("attachment")
+    box
 
   private def showNotices(): Unit =
-    notices.getChildren.setAll(workspace.notices.snapshot.map { m =>
+    val rows = workspace.notices.snapshot.map { m =>
       val text = Label(Texts.of(m))
       text.setWrapText(true)
       text.setMaxWidth(Double.MaxValue)
       HBox.setHgrow(text, Priority.ALWAYS)
-      val row = HBox(8, text, button("Schließen")(workspace.dismiss(m)))
+      val row = HBox(Glyphs("warning", 16, "warn"), text, button("Schließen")(workspace.dismiss(m)))
       row.getStyleClass.add("notice")
-      row.setAlignment(Pos.CENTER_LEFT)
-      row.setPadding(Insets(6, 10, 6, 10))
       row
-    }*)
+    }
+    notices.getChildren.setAll(rows*)
+    notices.setPadding(if rows.isEmpty then Insets.EMPTY else Insets(0, 8, 8, 8))
 
-  private def listPlaceholder(): Unit =
+  private def listChanged(): Unit =
     listNote.setText(
       if workspace.navigation.folder.get.isEmpty then "Kein Ordner gewählt"
       else if workspace.messages.loading.get then "Lädt …"
       else workspace.messages.error.get.fold("Keine Nachrichten")(Texts.of))
+    val folder = workspace.navigation.folder.get.flatMap(key =>
+      folderItems.toArray.iterator.collectFirst { case f: FolderRow.Folder if f.key == key => f })
+    listTitle.setText(folder.fold("")(f => Texts.role(f.role, f.name)))
+    listMeta.setText(
+      folder.flatMap(f => accountName(f.key.account)).getOrElse(""))
+    activity.setText(if workspace.messages.loading.get then folder.fold("Abgleich …")(f =>
+      s"${accountName(f.key.account).getOrElse("")}: ${Texts.role(f.role, f.name)} wird abgeglichen …") else "")
+
+  private def accountName(account: String): Option[String] =
+    folderItems.toArray.iterator.collectFirst { case a: FolderRow.Account if a.account == account => a.name }
 
   private def syncFolder(): Unit =
     val key   = workspace.folders.selected.get
@@ -195,6 +314,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       i += 1
     val model = folderList.getSelectionModel
     if index < 0 then model.clearSelection() else if model.getSelectedIndex != index then model.select(index)
+    listChanged()
 
   private def syncMessage(): Unit =
     syncing = true
@@ -209,6 +329,10 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       if index < 0 then model.clearSelection() else if model.getSelectedIndex != index then model.select(index)
     finally syncing = false
 
+  /** The position of an account among the accounts, for its marker (one of six colours). */
+  private def accountIndex(account: String): Int =
+    folderItems.toArray.iterator.collect { case a: FolderRow.Account => a.account }.indexOf(account) max 0
+
   /** The state of the accounts below; an account that needs its password asks for it once per occasion. */
   private def accountsChanged(): Unit =
     val accounts = workspace.folders.rows.snapshot.collect { case a: FolderRow.Account => a }
@@ -221,21 +345,30 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
         case _                            => ""
       Platform.runLater(() => promptLogin(a.account, a.name, text))
     }
-    status.setText(
-      if accounts.isEmpty then "Kein Konto"
-      else accounts.map(a => a.name + Option(Texts.status(a.status)).filter(_.nonEmpty).fold("")(s => s": $s")).mkString("    ·    "))
+    val states: Seq[Node] =
+      if accounts.isEmpty then Seq(Label("Kein Konto"))
+      else accounts.map { a =>
+        val (word, tone) = MailWindow.stateWord(a.status)
+        val dot = Circle(4)
+        dot.getStyleClass.addAll("state-dot", tone)
+        val box = HBox(6, dot, Label(s"${a.name} $word".trim))
+        box.setAlignment(Pos.CENTER_LEFT)
+        box
+      }
+    accountStates.getChildren.setAll(states*)
+    listChanged()
 
   private def promptLogin(account: String, name: String, serverText: String): Unit =
-    modal(Dialogs.password(stage, name, serverText)).foreach(pw => workspace.login(account, pw))
+    modal(Dialogs.password(stage, theme, name, serverText)).foreach(pw => workspace.login(account, pw))
 
   private def addAccount(): Unit =
-    modal(Dialogs.account(stage)).foreach(form => workspace.addAccount(form))
+    modal(Dialogs.account(stage, theme)).foreach(form => workspace.addAccount(form))
 
   /** A click on a link in a message opens nothing by itself (11.8): JMail asks, then the system's browser opens it. */
   private def askLink(url: String): Unit =
     Platform.runLater { () =>
       workspace.reader.linkHandled()
-      if modal(Dialogs.confirmLink(stage, url)) then openExternal(url)
+      if modal(Dialogs.confirmLink(stage, theme, url)) then openExternal(url)
     }
 
   /** The browser is a child window over the scene: while a dialog is open it steps aside (11.5). */
@@ -249,9 +382,51 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     b.setOnAction(_ => action)
     b
 
+  /** A quiet button with a glyph and a tooltip, for bars (section 12: every glyph button has a name). */
+  private def quiet(glyph: String, name: String)(action: => Unit): Button =
+    val b = Button(null, Glyphs(glyph, 16))
+    b.getStyleClass.add("quiet")
+    b.setTooltip(Tooltip(name))
+    b.setAccessibleText(name)
+    b.setOnAction(_ => action)
+    b
+
+  private def label(text: String, style: String): Label =
+    val l = Label(text)
+    l.getStyleClass.add(style)
+    l
+
+  private def grow(): Region =
+    val r = Region()
+    HBox.setHgrow(r, Priority.ALWAYS)
+    r
+
+  /** A card keeps its content inside its round corners. */
+  private def clip(card: Region): Unit =
+    val shape = javafx.scene.shape.Rectangle()
+    shape.setArcWidth(16)
+    shape.setArcHeight(16)
+    shape.widthProperty().bind(card.widthProperty())
+    shape.heightProperty().bind(card.heightProperty())
+    card.setClip(shape)
+
   // --- cells --------------------------------------------------------------------------------------------------------
 
   private final class FolderCell extends ListCell[FolderRow]:
+    private val chevron = StackPane()
+    chevron.setMinWidth(16)
+    chevron.setPrefWidth(16)
+    private val icon  = StackPane()
+    private val name  = Label()
+    name.getStyleClass.add("folder-name")
+    private val state = HBox(4)
+    state.setAlignment(Pos.CENTER_RIGHT)
+    private val gap   = Region()
+    HBox.setHgrow(gap, Priority.ALWAYS)
+    private val box   = HBox(8, chevron, icon, name, gap, state)
+    box.setAlignment(Pos.CENTER_LEFT)
+    setText(null)
+
     setOnMouseClicked { e =>
       Option(getItem).filter(_ => !isEmpty && e.getButton == MouseButton.PRIMARY).foreach {
         case a: FolderRow.Account =>
@@ -259,7 +434,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
             case AccountStatus.LoginNeeded(text) if e.getClickCount == 2 => promptLogin(a.account, a.name, text)
             case _ => if e.getClickCount == 1 then workspace.folders.toggle(a)
         case f: FolderRow.Folder =>
-          val onArrow = e.getX < 26 + f.depth * 14
+          val onArrow = e.getX < 8 + f.depth * 16 + 20
           if f.children && (onArrow || e.getClickCount == 2) then workspace.folders.toggle(f)
           else workspace.folders.select(f)
       }
@@ -268,33 +443,76 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
     override def updateItem(row: FolderRow, empty: Boolean): Unit =
       super.updateItem(row, empty)
+      setText(null)
       pseudoClassStateChanged(MailWindow.AccountRow, false)
       pseudoClassStateChanged(MailWindow.Unselectable, false)
-      if empty || row == null then
-        setText(null)
-        setGraphic(null)
-      else row match
-        case a: FolderRow.Account =>
-          pseudoClassStateChanged(MailWindow.AccountRow, true)
-          val state = Texts.status(a.status)
-          setText((if a.expanded then "▾ " else "▸ ") + a.name + (if state.nonEmpty then s"  ($state)" else ""))
-          setPadding(Insets(5, 6, 5, 6))
-        case f: FolderRow.Folder =>
-          pseudoClassStateChanged(MailWindow.Unselectable, !f.selectable)
-          val arrow = if f.children then (if f.expanded then "▾ " else "▸ ") else "    "
-          setText(arrow + Texts.role(f.role, f.name))
-          setPadding(Insets(3, 6, 3, 12 + f.depth * 14))
+      if empty || row == null then setGraphic(null)
+      else
+        state.getChildren.clear()
+        row match
+          case a: FolderRow.Account =>
+            pseudoClassStateChanged(MailWindow.AccountRow, true)
+            chevron.getChildren.setAll(Glyphs(if a.expanded then "chevronDown" else "chevronRight", 13, "muted"))
+            val mark = Circle(4)
+            mark.getStyleClass.addAll("account-mark", s"account-${accountIndex(a.account) % 6 + 1}")
+            icon.getChildren.setAll(mark)
+            icon.setMinWidth(16)
+            name.setText(a.name)
+            name.getStyleClass.setAll("label", "account-name")
+            MailWindow.stateGlyph(a.status).foreach { (glyph, tone) =>
+              state.getChildren.add(Glyphs(glyph, 13, tone))
+            }
+            a.status match
+              case AccountStatus.LoginNeeded(_) => state.getChildren.add(label("Anmeldung nötig", "account-state"))
+              case AccountStatus.Failed(_)      => state.getChildren.add(label("Fehler", "account-state", "danger"))
+              case _                            => ()
+            box.setPadding(Insets(0, 0, 0, 8))
+          case f: FolderRow.Folder =>
+            pseudoClassStateChanged(MailWindow.Unselectable, !f.selectable)
+            val arrow: Seq[Node] =
+              if f.children then Seq(Glyphs(if f.expanded then "chevronDown" else "chevronRight", 13, "muted")) else Nil
+            chevron.getChildren.setAll(arrow*)
+            icon.getChildren.setAll(Glyphs(MailWindow.folderGlyph(f.role), 16, "folder-glyph"))
+            name.setText(Texts.role(f.role, f.name))
+            name.getStyleClass.setAll("label", "folder-name")
+            box.setPadding(Insets(0, 0, 0, 8 + f.depth * 16))
+        setGraphic(box)
+
+    private def label(text: String, styles: String*): Label =
+      val l = Label(text)
+      l.getStyleClass.addAll(styles*)
+      l
 
   private final class MessageCell extends ListCell[MessageRow]:
-    private val sender = Label()
-    private val when   = Label()
-    private val title  = Label()
-    private val gap    = Region()
-    HBox.setHgrow(gap, Priority.ALWAYS)
+    private val dot    = Circle(4)
+    dot.getStyleClass.add("unread-dot")
+    private val gutter = StackPane(dot)
+    gutter.setMinWidth(26)
+    gutter.setPrefWidth(26)
+    gutter.setAlignment(Pos.TOP_CENTER)
+    gutter.setPadding(Insets(6, 0, 0, 0))
+    private val sender  = Label()
+    private val when    = Label()
+    private val title   = Label()
+    private val marks   = HBox(6)
+    marks.setAlignment(Pos.CENTER_RIGHT)
+    private val replied = StackPane()
     sender.getStyleClass.add("sender")
     when.getStyleClass.add("when")
+    when.setMinWidth(Region.USE_PREF_SIZE)
     title.getStyleClass.add("subject")
-    private val box = VBox(2, HBox(6, sender, gap, when), title)
+    sender.setMaxWidth(Double.MaxValue)
+    title.setMaxWidth(Double.MaxValue)
+    HBox.setHgrow(sender, Priority.ALWAYS)
+    HBox.setHgrow(title, Priority.ALWAYS)
+    private val top    = HBox(6, sender, replied, when)
+    top.setAlignment(Pos.CENTER_LEFT)
+    private val bottom = HBox(6, title, marks)
+    bottom.setAlignment(Pos.CENTER_LEFT)
+    private val lines  = VBox(3, top, bottom)
+    HBox.setHgrow(lines, Priority.ALWAYS)
+    private val box    = HBox(gutter, lines)
+    setText(null)
 
     override def updateItem(row: MessageRow, empty: Boolean): Unit =
       super.updateItem(row, empty)
@@ -305,7 +523,13 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       else
         sender.setText(Texts.sender(row.from))
         when.setText(Texts.shortDate(row.date))
-        title.setText((if row.attachment then "📎 " else "") + (if row.subject.nonEmpty then row.subject else "(kein Betreff)"))
+        title.setText(if row.subject.nonEmpty then row.subject else "(kein Betreff)")
+        dot.setVisible(!row.seen)
+        val reply: Seq[Node] = if row.answered then Seq(Glyphs("reply", 13, "muted")) else Nil
+        replied.getChildren.setAll(reply*)
+        val shown: Seq[Node] = (if row.attachment then Seq(Glyphs("clip", 13, "muted")) else Nil) ++
+          (if row.flagged then Seq(Glyphs("flag", 13, "flag")) else Nil)
+        marks.getChildren.setAll(shown*)
         pseudoClassStateChanged(MailWindow.Unread, !row.seen)
         setGraphic(box)
         // the end of the list asks for older messages (12.4)
@@ -316,3 +540,32 @@ object MailWindow:
   private val Unread       = PseudoClass.getPseudoClass("unread")
   private val AccountRow   = PseudoClass.getPseudoClass("account")
   private val Unselectable = PseudoClass.getPseudoClass("unselectable")
+
+  /** The glyph of a folder by its role (DESIGN.md, section 6). */
+  def folderGlyph(role: FolderRole): String = role match
+    case FolderRole.Inbox   => "inbox"
+    case FolderRole.Drafts  => "draft"
+    case FolderRole.Sent    => "sent"
+    case FolderRole.Archive => "archive"
+    case FolderRole.Trash   => "trash"
+    case FolderRole.Junk    => "junk"
+    case FolderRole.All     => "layers"
+    case FolderRole.Flagged => "flag"
+    case FolderRole.None    => "folder"
+
+  /** The glyph beside an account in the tree (7.3): nothing while it is connected. */
+  def stateGlyph(status: AccountStatus): Option[(String, String)] = status match
+    case AccountStatus.Connecting     => Some("sync" -> "muted")
+    case AccountStatus.Offline(_, _)  => Some("cloudOff" -> "muted")
+    case AccountStatus.LoginNeeded(_) => Some("warning" -> "warn")
+    case AccountStatus.Failed(_)      => Some("warning" -> "danger")
+    case _                            => None
+
+  /** The word and tone of an account in the status line (7.10): never colour alone. */
+  def stateWord(status: AccountStatus): (String, String) = status match
+    case AccountStatus.Connected      => "verbunden" -> "ok"
+    case AccountStatus.Connecting     => "verbindet …" -> "muted"
+    case AccountStatus.Idle           => "" -> "muted"
+    case AccountStatus.Offline(_, _)  => "ohne Netz" -> "muted"
+    case AccountStatus.LoginNeeded(_) => "Anmeldung nötig" -> "warn"
+    case AccountStatus.Failed(e)      => s"Fehler: ${Texts.errorText(e)}" -> "danger"

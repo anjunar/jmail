@@ -63,13 +63,34 @@ object Texts:
 
   private val zone  = ZoneId.systemDefault()
   private val time  = DateTimeFormatter.ofPattern("HH:mm", Locale.GERMANY)
-  private val day   = DateTimeFormatter.ofPattern("dd.MM.yy", Locale.GERMANY)
+  private val weekday = DateTimeFormatter.ofPattern("EEE", Locale.GERMANY)
+  private val day   = DateTimeFormatter.ofPattern("d. MMM", Locale.GERMANY)
+  private val year  = DateTimeFormatter.ofPattern("d. MMM yyyy", Locale.GERMANY)
   private val full  = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.FULL, FormatStyle.SHORT).withLocale(Locale.GERMANY)
 
-  /** Today the time, otherwise the date: as a list shows it. */
-  def shortDate(t: Timestamp): String =
-    val at = Instant.ofEpochMilli(t.epochMillis).atZone(zone)
-    if at.toLocalDate == LocalDate.now(zone) then at.format(time) else at.format(day)
+  /** As a list shows it (DESIGN.md, section 4): today the time, in the last seven days the weekday, otherwise day and
+    * month, in other years with the year.
+    */
+  def shortDate(t: Timestamp, today: LocalDate = LocalDate.now(zone)): String =
+    val at   = Instant.ofEpochMilli(t.epochMillis).atZone(zone)
+    val date = at.toLocalDate
+    if date == today then at.format(time)
+    else if date.isBefore(today) && date.isAfter(today.minusDays(7)) then at.format(weekday)
+    else if date.getYear == today.getYear then at.format(day)
+    else at.format(year)
+
+  /** Up to two initials of a name or address, for the avatar. */
+  def initials(from: Seq[Address]): String =
+    val name  = from.headOption.map(a => a.name.filter(_.trim.nonEmpty).getOrElse(a.local)).getOrElse("?")
+    val words = name.split("""[\s._-]+""").filter(_.nonEmpty)
+    val picked = if words.length >= 2 then Seq(words.head, words.last) else words.take(1).toSeq
+    picked.map(w => w.codePointAt(0)).map(cp => String(Character.toChars(cp)).toUpperCase(Locale.GERMANY)).mkString
+
+  /** The extension of a file name, for its mark (DESIGN.md, section 6). */
+  def extension(name: String, mimeType: String): String =
+    val dot = name.lastIndexOf('.')
+    if dot > 0 && dot < name.length - 1 && name.length - dot <= 6 then name.substring(dot + 1).toUpperCase(Locale.ROOT)
+    else mimeType.drop(mimeType.indexOf('/') + 1).takeWhile(_.isLetterOrDigit).take(4).toUpperCase(Locale.ROOT)
 
   def longDate(t: Timestamp): String =
     if t.epochMillis <= 0 then "" else Instant.ofEpochMilli(t.epochMillis).atZone(zone).format(full)

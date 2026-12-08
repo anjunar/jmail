@@ -2,7 +2,6 @@ package com.anjunar.jmail.ui.desktop
 
 import java.util.Locale
 
-import javafx.geometry.Insets
 import javafx.scene.control.*
 import javafx.scene.layout.{ColumnConstraints, GridPane, Priority, VBox}
 import javafx.stage.Stage
@@ -22,9 +21,10 @@ object Dialogs:
     Choice(Security.StartTls, 143, "STARTTLS (Port 143)"),
     Choice(Security.Plain, 143, "Unverschlüsselt (nur zum Testen)"))
 
-  def account(owner: Stage): Option[AccountForm] =
+  def account(owner: Stage, theme: Theme): Option[AccountForm] =
     val dialog = Dialog[ButtonType]()
     dialog.initOwner(owner)
+    dress(dialog, theme)
     dialog.setTitle("Konto hinzufügen")
     dialog.setHeaderText("Ein IMAP-Konto mit Passwort")
 
@@ -59,7 +59,7 @@ object Dialogs:
       "Passwort"   -> password)
     dialog.getDialogPane.setContent(grid)
     val add = ButtonType("Hinzufügen", ButtonBar.ButtonData.OK_DONE)
-    dialog.getDialogPane.getButtonTypes.addAll(add, ButtonType.CANCEL)
+    dialog.getDialogPane.getButtonTypes.addAll(add, ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE))
     val ok = dialog.getDialogPane.lookupButton(add)
     def valid(): Boolean =
       address.getText.trim.contains('@') && host.getText.trim.nonEmpty && portOf(port.getText).isDefined &&
@@ -83,20 +83,21 @@ object Dialogs:
       else None
     finally password.clear()
 
-  def password(owner: Stage, account: String, serverText: String): Option[Array[Char]] =
+  def password(owner: Stage, theme: Theme, account: String, serverText: String): Option[Array[Char]] =
     val dialog = Dialog[ButtonType]()
     dialog.initOwner(owner)
+    dress(dialog, theme)
     dialog.setTitle("Anmeldung")
     dialog.setHeaderText(s"Das Konto „$account“ braucht sein Passwort.")
     val field = PasswordField()
     val note  = Label(if serverText.nonEmpty then s"Der Server sagt: $serverText" else "")
+    note.getStyleClass.add("server-text")
     note.setWrapText(true)
     note.setMaxWidth(420)
     val box = VBox(8, note, field)
-    box.setPadding(Insets(10))
     dialog.getDialogPane.setContent(box)
     val login = ButtonType("Anmelden", ButtonBar.ButtonData.OK_DONE)
-    dialog.getDialogPane.getButtonTypes.addAll(login, ButtonType.CANCEL)
+    dialog.getDialogPane.getButtonTypes.addAll(login, ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE))
     val ok = dialog.getDialogPane.lookupButton(login)
     ok.setDisable(true)
     field.textProperty().addListener((_, _, text) => ok.setDisable(text.isEmpty))
@@ -106,12 +107,15 @@ object Dialogs:
     finally field.clear()
 
   /** Only `http` and `https` leave JMail, and only after this question; the address is shown as it is. */
-  def confirmLink(owner: Stage, url: String): Boolean =
+  def confirmLink(owner: Stage, theme: Theme, url: String): Boolean =
     val web    = url.toLowerCase(Locale.ROOT).startsWith("https://") || url.toLowerCase(Locale.ROOT).startsWith("http://")
     val dialog = Alert(if web then Alert.AlertType.CONFIRMATION else Alert.AlertType.INFORMATION)
     dialog.initOwner(owner)
-    dialog.setTitle("Link")
+    dress(dialog, theme)
+    dialog.setTitle("Link öffnen")
+    dialog.setGraphic(null)
     val shown = TextArea(url)
+    shown.getStyleClass.add("link-target")
     shown.setEditable(false)
     shown.setWrapText(true)
     shown.setPrefRowCount(3)
@@ -120,8 +124,8 @@ object Dialogs:
       Label(if web then "Diese Adresse im Browser öffnen?" else "Diese Adresse kann JMail nicht öffnen."), shown))
     dialog.setHeaderText(null)
     if web then
-      val open = ButtonType("Im Browser öffnen", ButtonBar.ButtonData.OK_DONE)
-      dialog.getButtonTypes.setAll(open, ButtonType.CANCEL)
+      val open = ButtonType("Im Standardbrowser öffnen", ButtonBar.ButtonData.OK_DONE)
+      dialog.getButtonTypes.setAll(open, ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE))
       val answer = dialog.showAndWait()
       answer.isPresent && answer.get == open
     else
@@ -129,18 +133,29 @@ object Dialogs:
       dialog.showAndWait()
       false
 
+  /** A dialog is a window of its own in the theme of JMail (7.11); it follows a change of the theme while open. */
+  private def dress(dialog: Dialog[?], theme: Theme): Unit =
+    val pane = dialog.getDialogPane
+    def onScene(scene: javafx.scene.Scene): Unit =
+      if scene != null then
+        theme.dress(scene)
+        dialog.setOnHidden(_ => theme.forget(scene))
+    onScene(pane.getScene)
+    pane.sceneProperty().addListener((_, _, scene) => onScene(scene))
+
   private def form(rows: (String, Control)*): GridPane =
     val grid = GridPane()
     grid.setHgap(10)
     grid.setVgap(8)
-    grid.setPadding(Insets(10))
     val wide = ColumnConstraints()
     wide.setHgrow(Priority.ALWAYS)
     wide.setMinWidth(280)
     grid.getColumnConstraints.addAll(ColumnConstraints(), wide)
     rows.zipWithIndex.foreach { case ((label, control), i) =>
       control.setMaxWidth(Double.MaxValue)
-      grid.add(Label(label), 0, i)
+      val text = Label(label)
+      text.getStyleClass.add("form-label")
+      grid.add(text, 0, i)
       grid.add(control, 1, i)
     }
     grid

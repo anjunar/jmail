@@ -88,6 +88,20 @@ final class PresentationSpec extends AnyFunSuite:
     assert(html.contains("<blockquote>Wie geht&#39;s?\n<blockquote>&lt;script&gt;\n</blockquote></blockquote>Gut: "))
     assert(html.contains("""<a href="https://example.org/a?b=1&amp;c=2">https://example.org/a?b=1&amp;c=2</a>."""))
 
+  test("the shell in the dark theme: a text message follows it, HTML mail stays paper, dimmed or inverted"):
+    import MailDocument.{Body, DarkMail, Look}
+    val blocked = RemoteContentPolicy.Blocked
+    val light   = MailDocument.page(Body.Plain("Hallo"), "m1", blocked).html
+    assert(light.contains("""content="light"""") && !light.contains("#181a20"))
+    val darkText = MailDocument.page(Body.Plain("Hallo"), "m1", blocked, Look(dark = true, DarkMail.Dimmed)).html
+    assert(darkText.contains("""content="dark"""") && darkText.contains("background:#181a20"))
+    val html = Body.Html("<p>Hallo</p>")
+    assert(!MailDocument.page(html, "m1", blocked, Look(dark = true, DarkMail.Paper)).html.contains("filter"))
+    assert(MailDocument.page(html, "m1", blocked, Look(dark = true, DarkMail.Dimmed)).html.contains("brightness(0.94)"))
+    assert(MailDocument.page(html, "m1", blocked, Look(dark = true, DarkMail.Dark)).html.contains("invert(1)"))
+    assert(!MailDocument.page(html, "m1", blocked, Look(dark = true, DarkMail.Dark)).html.contains("#181a20"))
+    assert(DarkMail.of("whatever") == DarkMail.Dimmed)
+
   test("the folder tree: roles first in a fixed order, the rest by name, parents the server does not list"):
     def folder(path: Seq[String], role: FolderRole = FolderRole.None) =
       RemoteFolder(path.mkString("/"), path, Some('/'), role, selectable = true, Set.empty)

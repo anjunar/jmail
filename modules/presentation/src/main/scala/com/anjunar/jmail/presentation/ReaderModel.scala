@@ -42,6 +42,7 @@ final class ReaderModel(
   private val policyOf   = Property(RemoteContentPolicy.Blocked)
   private val remoteOf   = Property(false)
   private val linkOf     = Property(Option.empty[String])
+  private val darkOf     = Property(false)
 
   val header: ReadOnlyProperty[Option[ReaderHeader]] = headerOf
   val loading: ReadOnlyProperty[Boolean]             = loadingOf
@@ -50,6 +51,8 @@ final class ReaderModel(
   val remoteBlocked: ReadOnlyProperty[Boolean]       = remoteOf
   /** The last link the user clicked; the view asks where to open it (11.8). */
   val linkRequest: ReadOnlyProperty[Option[String]]  = linkOf
+  /** Whether the window shows the dark theme; a text message follows it, HTML mail after `reading.darkMail`. */
+  val dark: ReadOnlyProperty[Boolean]                = darkOf
 
   // App thread only.
   private var current    = Option.empty[Current]
@@ -70,6 +73,13 @@ final class ReaderModel(
   )
 
   private val follow: Subscription = navigation.message.observe(show)
+  private val darkMail: Subscription = reading.darkMail.onChange((_, _) => if darkOf.get then render())
+
+  /** The view says which theme is in force. */
+  def setDark(dark: Boolean): Unit =
+    if dark != darkOf.get then
+      darkOf.set(dark)
+      render()
 
   /** Shows the external content of this message, once. */
   def showRemoteOnce(): Unit =
@@ -87,6 +97,7 @@ final class ReaderModel(
 
   def close(): Unit =
     follow.close()
+    darkMail.close()
     generation += 1
     parts = None
 
@@ -152,7 +163,8 @@ final class ReaderModel(
     current.foreach { c =>
       c.body.foreach { body =>
         val policy = if allowOnce || allowedFor(c.envelope) then RemoteContentPolicy.ImagesAllowed else RemoteContentPolicy.Blocked
-        val page   = MailDocument.page(body, c.token, policy)
+        val page   = MailDocument.page(body, c.token, policy,
+          MailDocument.Look(darkOf.get, MailDocument.DarkMail.of(reading.darkMail.get)))
         policyOf.set(policy)
         remoteOf.set(page.hasRemoteContent && policy == RemoteContentPolicy.Blocked)
         documentOf.set(WebDocument.Page(page.html, MailDocument.origin(c.token)))

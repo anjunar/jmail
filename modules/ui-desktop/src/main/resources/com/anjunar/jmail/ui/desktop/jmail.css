@@ -1,28 +1,273 @@
-/* Phase 1: plain JavaFX (Modena) with a few accents; the theme of Scala EE UI replaces this with phase 6. */
-.root { -fx-font-size: 13px; }
+/* JMail, the rules of the desktop window (DESIGN.md, sections 4 to 7 and 13.1). Only token names (-jm-*): the token
+   sheet in front of this one (jmail-tokens-light.css or -dark.css, from docs/design/javafx) gives the theme.
+   "Monospaced" becomes the installed code font, "Segoe UI Semibold" bold where it is missing (Theme.rules). */
 
-.folders .list-cell:account { -fx-font-weight: bold; }
-.folders .list-cell:unselectable { -fx-text-fill: derive(-fx-text-base-color, 45%); }
+.root {
+  -fx-font-family: "Segoe UI";
+  -fx-font-size: 13px;
+  -fx-text-fill: -jm-text;
+}
+.label { -fx-text-fill: -jm-text; }
 
-.messages .list-cell { -fx-padding: 5 8 5 8; }
-.messages .list-cell .sender { -fx-font-size: 13px; }
-.messages .list-cell .subject { -fx-text-fill: derive(-fx-text-base-color, 25%); }
-.messages .list-cell .when { -fx-font-size: 11px; -fx-text-fill: derive(-fx-text-base-color, 40%); }
+/* --- glyphs ----------------------------------------------------------------------------------------------------- */
+
+.glyph .glyph-stroke {
+  -fx-fill: transparent; -fx-stroke: -jm-subtle; -fx-stroke-width: 1.5;
+  -fx-stroke-line-cap: round; -fx-stroke-line-join: round;
+}
+.glyph .glyph-fill { -fx-fill: -jm-subtle; -fx-stroke: transparent; }
+.glyph.muted .glyph-stroke { -fx-stroke: -jm-muted; }
+.glyph.muted .glyph-fill { -fx-fill: -jm-muted; }
+.glyph.accent .glyph-stroke { -fx-stroke: -jm-accent; }
+.glyph.warn .glyph-stroke { -fx-stroke: -jm-warn-icon; }
+.glyph.warn .glyph-fill { -fx-fill: -jm-warn-icon; }
+.glyph.danger .glyph-stroke { -fx-stroke: -jm-danger; }
+.glyph.danger .glyph-fill { -fx-fill: -jm-danger; }
+/* what is set is filled: the flag of a flagged message */
+.glyph.flag .glyph-stroke { -fx-stroke: -jm-flag; -fx-fill: -jm-flag; }
+
+/* --- controls --------------------------------------------------------------------------------------------------- */
+
+.button {
+  -fx-background-color: -jm-edge, -jm-panel;
+  -fx-background-insets: 0, 1;
+  -fx-background-radius: 6, 5;
+  -fx-padding: 5 12 5 12;
+  -fx-text-fill: -jm-text;
+  -fx-font-family: "Segoe UI Semibold";
+  -fx-cursor: default;
+}
+.button:hover { -fx-background-color: -jm-edge, -jm-hover; }
+.button:armed { -fx-background-color: -jm-edge, -jm-pressed; }
+.button:focused, .button:default:focused {
+  -fx-background-color: -jm-focus, -jm-focus, -jm-panel;
+  -fx-background-insets: -2, 0, 1;
+  -fx-background-radius: 8, 6, 5;
+  -fx-opacity: 1;
+}
+.button:default { -fx-background-color: -jm-accent, -jm-accent; -fx-text-fill: -jm-on-accent; }
+.button:default:hover { -fx-background-color: -jm-accent-hover, -jm-accent-hover; }
+.button:default:focused { -fx-background-color: -jm-focus, -jm-on-accent, -jm-accent; -fx-text-fill: -jm-on-accent; }
+.button:disabled { -fx-opacity: 0.5; }
+
+/* quiet buttons with a glyph, in bars */
+.button.quiet { -fx-background-color: transparent; -fx-padding: 5 7 5 7; -fx-font-family: "Segoe UI"; }
+.button.quiet:hover { -fx-background-color: -jm-hover; -fx-background-radius: 6; }
+.button.quiet:armed { -fx-background-color: -jm-pressed; -fx-background-radius: 6; }
+.button.quiet:focused { -fx-background-color: -jm-focus, -jm-canvas; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5; }
+
+.text-field, .password-field, .combo-box, .text-area {
+  -fx-background-color: -jm-edge, -jm-panel;
+  -fx-background-insets: 0, 1;
+  -fx-background-radius: 6, 5;
+  -fx-text-fill: -jm-text;
+  -fx-prompt-text-fill: -jm-muted;
+  -fx-highlight-fill: -jm-select-edge;
+  -fx-highlight-text-fill: -jm-text;
+}
+.text-field, .password-field { -fx-padding: 6 9 6 9; }
+.text-field:focused, .password-field:focused, .combo-box:focused, .text-area:focused {
+  -fx-background-color: -jm-focus, -jm-focus, -jm-panel;
+  -fx-background-insets: -2, 0, 1;
+  -fx-background-radius: 8, 6, 5;
+}
+.text-area .content { -fx-background-color: -jm-panel; -fx-background-radius: 5; }
+.combo-box .list-cell { -fx-text-fill: -jm-text; -fx-background-color: transparent; }
+.combo-box .arrow { -fx-background-color: -jm-subtle; }
+.combo-box-popup .list-view { -fx-background-color: -jm-edge, -jm-panel; -fx-background-insets: 0, 1; }
+.combo-box-popup .list-cell { -fx-background-color: -jm-panel; -fx-text-fill: -jm-text; -fx-padding: 5 10 5 10; }
+.combo-box-popup .list-cell:hover { -fx-background-color: -jm-hover; }
+.combo-box-popup .list-cell:selected { -fx-background-color: -jm-select; }
+
+.tooltip {
+  -fx-background-color: -jm-edge, -jm-raised; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5;
+  -fx-text-fill: -jm-text; -fx-font-size: 12px; -fx-padding: 5 9 5 9;
+}
+
+/* menus: windows of their own, never over the web area (7.12) */
+.menu-bar { -fx-background-color: transparent; -fx-padding: 0; }
+.menu-bar > .container > .menu-button { -fx-background-color: transparent; -fx-padding: 4 8 4 8; -fx-background-radius: 4; }
+.menu-bar > .container > .menu-button > .label { -fx-text-fill: -jm-subtle; }
+.menu-bar > .container > .menu-button:hover,
+.menu-bar > .container > .menu-button:showing { -fx-background-color: -jm-hover; }
+.menu-bar > .container > .menu-button:hover > .label,
+.menu-bar > .container > .menu-button:showing > .label { -fx-text-fill: -jm-text; }
+.context-menu {
+  -fx-background-color: -jm-edge, -jm-panel; -fx-background-insets: 0, 1; -fx-background-radius: 8, 7;
+  -fx-padding: 4; -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.18), 14, 0, 0, 4);
+}
+.menu-item { -fx-padding: 5 12 5 10; -fx-background-radius: 4; }
+.menu-item > .label { -fx-text-fill: -jm-text; }
+.menu-item .accelerator-text { -fx-text-fill: -jm-muted; }
+.menu-item:focused { -fx-background-color: -jm-select; }
+.menu-item:focused > .label { -fx-text-fill: -jm-text; }
+.menu-item:disabled > .label { -fx-text-fill: -jm-muted; }
+.radio-menu-item:checked > .left-container > .radio, .check-menu-item:checked > .left-container > .check { -fx-background-color: -jm-accent; }
+.menu > .right-container > .arrow { -fx-background-color: -jm-muted; }
+.separator-menu-item .line { -fx-border-color: -jm-line transparent transparent transparent; }
+
+/* the scroll bar is a narrow thumb without arrows (7.4) */
+.scroll-bar { -fx-background-color: transparent; -fx-padding: 0; }
+.scroll-bar .track, .scroll-bar .track-background { -fx-background-color: transparent; }
+.scroll-bar .thumb { -fx-background-color: -jm-thumb; -fx-background-radius: 4; -fx-background-insets: 3; }
+.scroll-bar .thumb:hover, .scroll-bar .thumb:pressed { -fx-background-color: -jm-muted; }
+.scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-padding: 0; -fx-pref-width: 0; -fx-pref-height: 0; }
+.scroll-bar .increment-arrow, .scroll-bar .decrement-arrow { -fx-padding: 0; -fx-shape: null; }
+.scroll-bar:vertical { -fx-pref-width: 11; }
+.scroll-bar:horizontal { -fx-pref-height: 11; }
+.list-view > .corner, .scroll-pane > .corner { -fx-background-color: transparent; }
+
+/* --- the frame (7.1) ---------------------------------------------------------------------------------------------- */
+
+.workspace { -fx-background-color: -jm-canvas; }
+
+.top-bar { -fx-min-height: 40; -fx-pref-height: 40; -fx-padding: 0 8 0 8; -fx-spacing: 6; -fx-alignment: center-left; }
+.brand { -fx-background-color: -jm-accent; -fx-background-radius: 6; -fx-min-width: 24; -fx-min-height: 24; -fx-max-width: 24; -fx-max-height: 24; }
+.brand .glyph .glyph-stroke { -fx-stroke: -jm-on-accent; }
+
+/* the dividers are 8 wide and transparent, as in JCommander */
+.layout-split, .layout-split > .split-pane-divider { -fx-padding: 0; -fx-background-color: transparent; -fx-background-insets: 0; }
+.layout-split { -fx-padding: 0 8 0 8; }
+.layout-split > .split-pane-divider { -fx-padding: 0 4 0 4; }
+
+.card {
+  -fx-background-color: -jm-edge, -jm-panel;
+  -fx-background-insets: 0, 1;
+  -fx-background-radius: 8, 7;
+}
+/* the area with the focus is framed in ink: it says where the keys go (section 5) */
+.card:focus-within { -fx-background-color: -jm-select-edge, -jm-panel; }
+.card-head { -fx-padding: 12 14 10 16; -fx-spacing: 8; -fx-alignment: center-left; -fx-border-color: transparent transparent -jm-line transparent; }
+.card-title { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 15px; }
+.card-meta { -fx-text-fill: -jm-muted; -fx-font-size: 12px; }
+
+.notice {
+  -fx-background-color: -jm-warn-edge, -jm-warn-soft; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5;
+  -fx-padding: 6 8 6 10; -fx-spacing: 10; -fx-alignment: center-left;
+}
+.notice > .label { -fx-text-fill: -jm-warn; }
+.notices { -fx-padding: 0 8 0 8; -fx-spacing: 6; }
+
+.status-bar { -fx-min-height: 28; -fx-pref-height: 28; -fx-padding: 0 12 0 12; -fx-spacing: 16; -fx-alignment: center-left; }
+.status-bar .label { -fx-font-size: 12px; -fx-text-fill: -jm-muted; }
+.state-dot { -fx-fill: -jm-muted; }
+.state-dot.ok { -fx-fill: -jm-ok; }
+.state-dot.warn { -fx-fill: -jm-warn-icon; }
+.state-dot.danger { -fx-fill: -jm-danger; }
+
+/* --- folder tree (7.3): on the canvas, without frame ------------------------------------------------------------- */
+
+.folders, .folders > .virtual-flow > .clipped-container > .sheet { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.folders:focused { -fx-background-color: transparent; }
+.folders .list-cell {
+  -fx-background-color: transparent; -fx-padding: 0 8 0 0; -fx-min-height: 30; -fx-pref-height: 30;
+  -fx-text-fill: -jm-text; -fx-background-radius: 6;
+}
+.folders .list-cell:account { -fx-min-height: 34; -fx-pref-height: 34; -fx-padding: 6 8 0 0; }
+.folders .list-cell:filled:hover { -fx-background-color: -jm-hover; }
+.folders .list-cell:account:hover { -fx-background-color: transparent; }
+.folders .list-cell:filled:selected {
+  -fx-background-color: -jm-nav-sel-edge, -jm-nav-sel; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5;
+}
+.folders .list-cell:filled:selected .folder-name { -fx-font-family: "Segoe UI Semibold"; }
+.folders .list-cell:filled:selected .folder-glyph .glyph-stroke { -fx-stroke: -jm-accent; }
+.folders:focused .list-cell:filled:selected:focused {
+  -fx-background-color: -jm-focus, -jm-nav-sel; -fx-background-insets: 0, 1;
+}
+.folders .list-cell:unselectable .folder-name { -fx-text-fill: -jm-muted; }
+.account-name { -fx-font-family: "Segoe UI Semibold"; }
+.account-state { -fx-text-fill: -jm-warn; -fx-font-size: 12px; }
+.account-state.danger { -fx-text-fill: -jm-danger; }
+.account-state.muted { -fx-text-fill: -jm-muted; }
+.rubric { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 11px; -fx-text-fill: -jm-muted; }
+
+/* account markers: six colours, in the order of the accounts */
+.account-mark { -fx-fill: -jm-account-1; }
+.account-mark.account-2 { -fx-fill: -jm-account-2; }
+.account-mark.account-3 { -fx-fill: -jm-account-3; }
+.account-mark.account-4 { -fx-fill: -jm-account-4; }
+.account-mark.account-5 { -fx-fill: -jm-account-5; }
+.account-mark.account-6 { -fx-fill: -jm-account-6; }
+
+/* --- message list (7.4) ----------------------------------------------------------------------------------------- */
+
+.messages, .messages > .virtual-flow > .clipped-container > .sheet {
+  -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0;
+}
+.messages .list-cell {
+  -fx-background-color: -jm-line, -jm-panel; -fx-background-insets: 0, 0 0 1 0;
+  -fx-padding: 8 12 8 0; -fx-min-height: 52; -fx-text-fill: -jm-text;
+}
+.messages .list-cell:empty { -fx-background-color: transparent; }
+.messages .list-cell:filled:hover { -fx-background-color: -jm-line, -jm-hover; }
+/* chosen while another area has the focus: raised, no stripe */
+.messages .list-cell:filled:selected { -fx-background-color: -jm-line, -jm-raised; }
+/* chosen in the list with the focus: ink tint with a stripe of 2 px */
+.messages:focused .list-cell:filled:selected {
+  -fx-background-color: -jm-line, -jm-accent, -jm-select; -fx-background-insets: 0, 0 0 1 0, 0 0 1 2;
+}
+.messages .sender { -fx-font-size: 13px; -fx-text-fill: -jm-text; }
+.messages .subject { -fx-font-size: 13px; -fx-text-fill: -jm-subtle; }
+.messages .when { -fx-font-size: 12px; -fx-text-fill: -jm-muted; }
 .messages .list-cell:unread .sender,
-.messages .list-cell:unread .subject { -fx-font-weight: bold; -fx-text-fill: -fx-text-base-color; }
-.messages .list-cell:selected .sender,
-.messages .list-cell:selected .subject,
-.messages .list-cell:selected .when { -fx-text-fill: -fx-selection-bar-text; }
+.messages .list-cell:unread .subject { -fx-font-family: "Segoe UI Semibold"; -fx-text-fill: -jm-text; }
+.messages .list-cell:unread .when { -fx-font-family: "Segoe UI Semibold"; -fx-text-fill: -jm-accent-text; }
+.unread-dot { -fx-fill: -jm-accent; }
+.list-note { -fx-text-fill: -jm-muted; }
 
-.reader-head { -fx-background-color: -fx-background; -fx-border-color: transparent transparent -fx-box-border transparent; }
-.reader-subject { -fx-font-size: 17px; -fx-font-weight: bold; }
-.reader-date { -fx-text-fill: derive(-fx-text-base-color, 35%); }
-.attachment { -fx-background-color: derive(-fx-base, -6%); -fx-background-radius: 3; -fx-padding: 2 6 2 6; }
-.error { -fx-text-fill: #b3261e; }
+/* --- reading (7.6) ------------------------------------------------------------------------------------------------ */
 
-.remote-bar { -fx-background-color: #fff4ce; }
-.notice { -fx-background-color: #fde7e9; }
-.status { -fx-font-size: 11px; }
+.reader-head { -fx-padding: 16 18 12 18; -fx-spacing: 10; }
+.reader-subject { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 18px; }
+.avatar { -fx-background-color: -jm-raised; -fx-background-radius: 18; -fx-min-width: 36; -fx-min-height: 36; -fx-max-width: 36; -fx-max-height: 36; }
+.avatar > .label { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 12px; -fx-text-fill: -jm-subtle; }
+.reader-from { -fx-font-family: "Segoe UI Semibold"; }
+.reader-address, .reader-to { -fx-text-fill: -jm-muted; -fx-font-size: 12px; }
+.reader-date { -fx-text-fill: -jm-muted; -fx-font-size: 12px; }
 
-.web-pane { -fx-background-color: white; }
-.web-note { -fx-text-fill: derive(-fx-text-base-color, 40%); }
+.attachment {
+  -fx-background-color: -jm-edge, -jm-well; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5;
+  -fx-padding: 0 10 0 6; -fx-spacing: 8; -fx-alignment: center-left; -fx-min-height: 34; -fx-pref-height: 34;
+}
+.attachment .file-type {
+  -fx-background-color: -jm-raised; -fx-background-radius: 4; -fx-padding: 1 5 1 5;
+  -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 10px; -fx-text-fill: -jm-subtle;
+}
+.attachment .file-size { -fx-font-size: 12px; -fx-text-fill: -jm-muted; }
+
+.error { -fx-text-fill: -jm-danger; }
+
+/* bars over the message: danger, notice, information (7.6) */
+.remote-bar {
+  -fx-background-color: -jm-warn-edge, -jm-warn-soft; -fx-background-insets: 0, 1 0 1 0;
+  -fx-padding: 6 12 6 18; -fx-spacing: 10; -fx-alignment: center-left;
+}
+.remote-bar > .label { -fx-text-fill: -jm-warn; }
+.remote-bar .button { -fx-padding: 3 10 3 10; }
+
+/* table and paper: the web area 12 away from every edge, on the well, with a frame (7.6, 7.12) */
+.table { -fx-background-color: -jm-well; -fx-background-radius: 0 0 7 7; -fx-padding: 12; }
+.web-pane { -fx-background-color: -jm-line, -jm-paper; -fx-background-insets: 0, 1; }
+.web-note { -fx-text-fill: -jm-muted; }
+
+.reader-empty { -fx-spacing: 8; -fx-alignment: center; }
+.reader-empty .empty-title { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 15px; }
+.reader-empty .empty-text { -fx-text-fill: -jm-muted; }
+
+/* --- dialogs (7.11) ----------------------------------------------------------------------------------------------- */
+
+.dialog-pane { -fx-background-color: -jm-panel; -fx-padding: 0; }
+.dialog-pane > .header-panel {
+  -fx-background-color: -jm-panel; -fx-padding: 16 18 4 18; -fx-border-color: transparent;
+}
+.dialog-pane > .header-panel > .label { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 15px; -fx-text-fill: -jm-text; }
+.dialog-pane > .header-panel .graphic-container { -fx-padding: 0; }
+.dialog-pane > .content { -fx-padding: 12 18 12 18; }
+.dialog-pane > .content.label { -fx-text-fill: -jm-text; }
+.dialog-pane > .button-bar > .container {
+  -fx-background-color: -jm-strip; -fx-padding: 12 18 12 18; -fx-border-color: -jm-line transparent transparent transparent;
+}
+.dialog-pane .label { -fx-text-fill: -jm-text; }
+.dialog-pane .form-label { -fx-text-fill: -jm-subtle; }
+.dialog-pane .server-text { -fx-text-fill: -jm-muted; }
+.link-target { -fx-font-family: "Monospaced"; -fx-font-size: 12px; }

@@ -377,7 +377,18 @@ lazy val uiDesktop = project
   .settings(
     moduleName := "jmail-ui-desktop",
     testSettings,
-    libraryDependencies ++= openJfxDependencies :+ ("com.anjunar" %% "scala-ee-property-javafx" % familyV)
+    libraryDependencies ++= openJfxDependencies :+ ("com.anjunar" %% "scala-ee-property-javafx" % familyV),
+    // The colour tokens and the glyphs come from the design (DESIGN.md, appendix B), as generated there: one source.
+    Compile / resourceGenerators += Def.task {
+      val design = (ThisBuild / baseDirectory).value / "docs" / "design"
+      val target = (Compile / resourceManaged).value / "com" / "anjunar" / "jmail" / "ui" / "desktop"
+      val files = Seq(
+        design / "javafx" / "jmail-tokens-light.css" -> target / "jmail-tokens-light.css",
+        design / "javafx" / "jmail-tokens-dark.css"  -> target / "jmail-tokens-dark.css",
+        design / "icons.json"                        -> target / "icons.json")
+      IO.copy(files, CopyOptions().withOverwrite(true))
+      files.map(_._2)
+    }.taskValue
   )
 
 /** The desktop application (14.7): `cdiApplication := true` gathers the beans of every module. */

@@ -85,6 +85,8 @@ final class ReadingSettings:
   val preferPlainText    = Property[Boolean](false)
   /** Seconds a message is open before it counts as read; -1: never by itself. */
   val markReadAfter      = Property[Int](2)
+  /** HTML mail in the dark theme (DESIGN.md, section 8): `paper`, `dimmed`, `dark`. */
+  val darkMail           = Property[String]("dimmed")
 
 @reflect
 final class ComposeSettings:

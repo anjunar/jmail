@@ -18,17 +18,39 @@ object MailDocument:
 
   final case class Prepared(html: String, hasRemoteContent: Boolean)
 
+  /** How HTML mail shows in the dark theme (DESIGN.md, section 8; setting `reading.darkMail`). */
+  enum DarkMail:
+    /** Unchanged white paper. */
+    case Paper
+    /** Paper at 94 % brightness: the default. */
+    case Dimmed
+    /** Inverted brightness by a filter of the shell; images stay as they are. */
+    case Dark
+
+  object DarkMail:
+    def of(setting: String): DarkMail = setting match
+      case "paper" => Paper
+      case "dark"  => Dark
+      case _       => Dimmed
+
+  /** The theme of the window, as far as the page needs it. */
+  final case class Look(dark: Boolean, darkMail: DarkMail)
+
+  object Look:
+    val Light: Look = Look(dark = false, DarkMail.Dimmed)
+
   /** The origin of a message's page; its embedded parts live below it as `cid/<content-id>`. */
   def origin(message: String): String = s"$Scheme://$message/"
 
-  def page(body: Body, message: String, remote: RemoteContentPolicy): Prepared =
+  def page(body: Body, message: String, remote: RemoteContentPolicy, look: Look = Look.Light): Prepared =
     val base = origin(message)
     body match
       case Body.Html(text) =>
         val mapped = mapCid(text, base + "cid/")
-        Prepared(shell(remote) + mapped, hasRemote(mapped))
+        Prepared(shell(remote, look, plain = false) + mapped, hasRemote(mapped))
       case Body.Plain(text) =>
-        Prepared(shell(remote) + "<div class=\"jmail-plain\">" + plainToHtml(text) + "</div>", hasRemoteContent = false)
+        Prepared(shell(remote, look, plain = true) + "<div class=\"jmail-plain\">" + plainToHtml(text) + "</div>",
+          hasRemoteContent = false)
 
   /** The Content Security Policy of a mail page (11.8): no script, no frames, images only from the message (and from
     * `https` once allowed). It goes into the page and, from the binding of the engine, into the response header.
@@ -40,20 +62,39 @@ object MailDocument:
     s"default-src 'none'; img-src $images; style-src 'unsafe-inline' $Scheme:; font-src $Scheme: data:; " +
       "form-action 'none'; base-uri 'none'"
 
-  private def shell(remote: RemoteContentPolicy): String =
+  /** The base style of DESIGN.md, section 8. A text message JMail sets itself, so in the dark theme it follows the
+    * theme; HTML mail is written for a light page and stays paper, dimmed or inverted after the setting.
+    */
+  private def shell(remote: RemoteContentPolicy, look: Look, plain: Boolean): String =
+    val darkText = look.dark && plain
+    val scheme   = if darkText then "dark" else "light"
+    val themed =
+      if darkText then
+        "html{background:#181a20;color:#f0eee9;color-scheme:dark}a{color:#a2bcff}" +
+          ".jmail-plain blockquote{border-left-color:#34373f;color:#9c9fa9}"
+      else if look.dark then
+        look.darkMail match
+          case DarkMail.Paper  => ""
+          case DarkMail.Dimmed => "html{filter:brightness(0.94)}"
+          case DarkMail.Dark =>
+            "html{filter:invert(1) hue-rotate(180deg)}" +
+              "img,picture,video,svg,[style*=\"background-image\"]{filter:invert(1) hue-rotate(180deg)}"
+      else ""
     "<!DOCTYPE html>" +
       "<meta charset=\"utf-8\">" +
       s"<meta http-equiv=\"Content-Security-Policy\" content=\"${policy(remote)}\">" +
       "<meta name=\"referrer\" content=\"no-referrer\">" +
       // Mail is written for a light page; frames and plug-ins never load (11.8), so they take no room.
-      "<meta name=\"color-scheme\" content=\"light\">" +
+      s"<meta name=\"color-scheme\" content=\"$scheme\">" +
       "<style>" +
       "html{background:#fff;color:#1f1f1f;color-scheme:light}" +
       "iframe,frame,frameset,object,embed{display:none!important}" +
-      "body{margin:16px;font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;overflow-wrap:anywhere}" +
-      ".jmail-plain{white-space:pre-wrap;font-family:inherit}" +
-      ".jmail-plain blockquote{margin:0 0 0 .2em;padding-left:.8em;border-left:3px solid #c8c8c8;color:#555}" +
+      "body{margin:20px 28px;font:14px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif;overflow-wrap:anywhere}" +
+      "a{color:#1a4fb4}" +
       "img{max-width:100%;height:auto}" +
+      ".jmail-plain{white-space:pre-wrap;font-family:inherit;max-width:76ch}" +
+      ".jmail-plain blockquote{margin:12px 0 0 0;padding:2px 0 2px 12px;border-left:3px solid #c8c8c8;color:#5c5c5c}" +
+      themed +
       "</style>"
 
   // --- cid ----------------------------------------------------------------------------------------------------------

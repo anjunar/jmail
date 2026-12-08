@@ -7,7 +7,7 @@ import com.anjunar.jmail.domain.{FolderRole, Message}
 import com.anjunar.jmail.mime.MimeCharsets
 import com.anjunar.jmail.spi.{AppThread, Charsets, Log, Tasks}
 import com.anjunar.jmail.store.MailStore
-import com.anjunar.jmail.state.{AccountState, FolderRef, Identity, PasswordAuth, Security, ServerSettings, StateStore}
+import com.anjunar.jmail.state.{AccountState, FolderRef, Identity, PasswordAuth, Security, ServerSettings, Settings, StateStore}
 import com.anjunar.scalaee.cdi.context.ApplicationScoped
 import com.anjunar.scalaee.property.{ListProperty, ReadOnlyListProperty, Subscription}
 import com.anjunar.scalaee.reflection.annotation.reflect
@@ -33,6 +33,9 @@ final class WorkspaceModel(
     ReaderModel(accounts, navigation, messages, state.settings.get.reading.get, state.trustedSenders, charsets)
 
   private val noticesOf = ListProperty[Message]()
+
+  /** The settings the view reads and writes itself, such as `general.theme`; saved like the rest of the state. */
+  def settings: Settings = state.settings.get
 
   /** Notes for the user: a defective `config.json`, a failed save. */
   val notices: ReadOnlyListProperty[Message] = noticesOf

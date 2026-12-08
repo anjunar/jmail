@@ -31,6 +31,7 @@ final class DemoTour(started: Started, out: File):
       waitFor("browser host running", 30)(hostState.isInstanceOf[HostState.Running])
       say(s"host: $hostState")
       window = onFx(NativeWindow.handle(stage))
+      theme("light")
       waitFor("inbox listed", 30)(onFx(workspace.messages.rows.size > 0 && !workspace.messages.loading.get))
       say(s"inbox: ${onFx(workspace.messages.rows.size)} rows, more=${onFx(workspace.messages.more.get)}")
       pause(1500)
@@ -71,12 +72,31 @@ final class DemoTour(started: Started, out: File):
       pause(800)
       capture("07-archive-subfolder")
       say(s"folders: ${onFx(workspace.folders.rows.snapshot.map(rowText).mkString(" | "))}")
+
+      // the dark theme (DESIGN.md): the same window in graphite, text mail dark, HTML mail dimmed paper
+      theme("dark")
+      capture("08-dark-archive")
+      onFx {
+        workspace.folders.rows.snapshot.collectFirst { case f: FolderRow.Folder if f.name == "INBOX" || f.role == com.anjunar.jmail.domain.FolderRole.Inbox => f }
+          .foreach(workspace.folders.select)
+      }
+      waitFor("inbox listed again", 20)(onFx(workspace.messages.rows.size > 0 && !workspace.messages.loading.get))
+      open("Re: Wie geht's?")
+      capture("09-dark-plain")
+      open("Quartalsbericht mit Grafik")
+      capture("10-dark-html-dimmed")
+      theme("light")
       say("tour done")
     catch case e: Throwable => say(s"tour failed: $e")
     finally
       java.nio.file.Files.writeString(File(out, "tour.txt").toPath, lines.mkString("", "\n", "\n"))
       pause(500)
       Platform.runLater(() => Platform.exit())
+
+  private def theme(value: String): Unit =
+    onFx(workspace.settings.general.get.theme.set(value))
+    pause(1200)
+    say(s"theme: $value")
 
   private def rowText(row: FolderRow): String = row match
     case a: FolderRow.Account => s"[${a.name}: ${a.status}]"
