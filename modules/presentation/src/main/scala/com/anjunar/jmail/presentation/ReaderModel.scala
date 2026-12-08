@@ -1,0 +1,229 @@
+package com.anjunar.jmail.presentation
+
+import java.util.Locale
+import java.util.concurrent.{CountDownLatch, TimeUnit}
+import scala.collection.mutable
+
+import com.anjunar.jmail.core.{AccountSession, Accounts}
+import com.anjunar.jmail.domain.{Address, Cancel, MailError, Message, Timestamp}
+import com.anjunar.jmail.mime.{Flowed, MimeCharsets, TransferEncoding}
+import com.anjunar.jmail.spi.{ByteSink, PartPath, RemoteEnvelope, RemoteFolder, RemoteId, RemotePart}
+import com.anjunar.jmail.state.ReadingSettings
+import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyProperty, Subscription}
+
+final case class AttachmentRow(part: String, name: String, mimeType: String, size: Long)
+
+/** The native head of the reading pane (12.7): it comes from JMail, never from the message, which cannot draw there. */
+final case class ReaderHeader(
+    subject: String,
+    from: Seq[Address],
+    to: Seq[Address],
+    cc: Seq[Address],
+    date: Timestamp,
+    attachments: Seq[AttachmentRow])
+
+/** The reading pane for one message (12.2, the part of `ConversationModel` that needs no store): the head, the page in
+  * the profile `mail` and the state of external content. External images load when the setting allows them, when the
+  * sender is trusted, or once on request (11.8).
+  */
+final class ReaderModel(
+    accounts: Accounts,
+    navigation: Navigation,
+    list: MessageListModel,
+    reading: ReadingSettings,
+    trustedSenders: ListProperty[String],
+    charsets: MimeCharsets):
+  import ReaderModel.*
+
+  private val headerOf   = Property(Option.empty[ReaderHeader])
+  private val loadingOf  = Property(false)
+  private val errorOf    = Property(Option.empty[Message])
+  private val documentOf = Property[WebDocument](WebDocument.Blank)
+  private val policyOf   = Property(RemoteContentPolicy.Blocked)
+  private val remoteOf   = Property(false)
+  private val linkOf     = Property(Option.empty[String])
+
+  val header: ReadOnlyProperty[Option[ReaderHeader]] = headerOf
+  val loading: ReadOnlyProperty[Boolean]             = loadingOf
+  val error: ReadOnlyProperty[Option[Message]]       = errorOf
+  /** The message would load external content that is blocked: the bar offers to show it. */
+  val remoteBlocked: ReadOnlyProperty[Boolean]       = remoteOf
+  /** The last link the user clicked; the view asks where to open it (11.8). */
+  val linkRequest: ReadOnlyProperty[Option[String]]  = linkOf
+
+  // App thread only.
+  private var current    = Option.empty[Current]
+  private var generation = 0
+  private var allowOnce  = false
+
+  /** Read on the resolver's thread: the message whose parts may be served. */
+  @volatile private var parts = Option.empty[Parts]
+
+  val content: WebContent = WebContent(
+    WebProfile.Mail,
+    documentOf,
+    policyOf,
+    new ResourceResolver:
+      def resolve(url: String, cancel: Cancel): Option[WebResource] = resolvePart(url, cancel),
+    new WebEvents:
+      override def linkActivated(url: String): Unit = linkOf.set(Some(url))
+  )
+
+  private val follow: Subscription = navigation.message.observe(show)
+
+  /** Shows the external content of this message, once. */
+  def showRemoteOnce(): Unit =
+    allowOnce = true
+    render()
+
+  /** Trusts the sender: from now on their external content shows (11.8). */
+  def trustSender(): Unit =
+    current.flatMap(_.envelope.from.headOption).foreach { a =>
+      if !trustedSenders.contains(a.mailbox) then trustedSenders.add(a.mailbox)
+    }
+    render()
+
+  def linkHandled(): Unit = linkOf.set(None)
+
+  def close(): Unit =
+    follow.close()
+    generation += 1
+    parts = None
+
+  private def show(key: Option[MessageKey]): Unit =
+    generation += 1
+    allowOnce = false
+    current = None
+    parts = None
+    errorOf.set(None)
+    remoteOf.set(false)
+    loadingOf.set(false)
+    val found = for
+      k        <- key
+      envelope <- list.envelope(k.id)
+      folder   <- list.folder
+      session  <- accounts.session(k.folder.account)
+    yield (k, envelope, folder, session)
+    found match
+      case None =>
+        headerOf.set(None)
+        documentOf.set(WebDocument.Blank)
+      case Some((k, envelope, folder, session)) =>
+        val shownPart = envelope.structure.flatMap(MessageParts.body(_, reading.preferPlainText.get))
+        val files     = envelope.structure.toSeq.flatMap(MessageParts.attachments(_, shownPart))
+        headerOf.set(Some(ReaderHeader(envelope.subject, envelope.from, envelope.to, envelope.cc, envelope.date, files.map(attachmentRow))))
+        val token = s"m$generation"
+        parts = Some(Parts(token, session, folder, envelope.id, envelope.structure))
+        current = Some(Current(token, envelope, None))
+        shownPart match
+          case None =>
+            current = Some(Current(token, envelope, Some(MailDocument.Body.Plain(""))))
+            render()
+          case Some(part) =>
+            loadingOf.set(true)
+            val mine = generation
+            val sink = Collect()
+            session.content(folder, envelope.id, part.path, sink) { result =>
+              if mine == generation then
+                loadingOf.set(false)
+                result match
+                  case Right(()) =>
+                    current = Some(Current(token, envelope, Some(decodeText(part, sink.bytes, charsets))))
+                    render()
+                  case Left(error) =>
+                    errorOf.set(Some(Message("reader.failed", Seq(MessageListModel.kindOf(error)))))
+                    documentOf.set(WebDocument.Blank)
+            }
+
+  private def render(): Unit =
+    current.foreach { c =>
+      c.body.foreach { body =>
+        val policy = if allowOnce || allowedFor(c.envelope) then RemoteContentPolicy.ImagesAllowed else RemoteContentPolicy.Blocked
+        val page   = MailDocument.page(body, c.token, policy)
+        policyOf.set(policy)
+        remoteOf.set(page.hasRemoteContent && policy == RemoteContentPolicy.Blocked)
+        documentOf.set(WebDocument.Page(page.html, MailDocument.origin(c.token)))
+      }
+    }
+
+  private def allowedFor(envelope: RemoteEnvelope): Boolean =
+    reading.remoteContent.get match
+      case "allowed" => true
+      case "trusted" => envelope.from.exists(a => trustedSenders.contains(a.mailbox))
+      case _         => false
+
+  /** On the resolver's thread: `jmail-msg://<token>/cid/<id>` to the bytes of that part, waiting for the session. */
+  private def resolvePart(url: String, cancel: Cancel): Option[WebResource] =
+    parts.flatMap { p =>
+      val prefix = MailDocument.origin(p.token) + "cid/"
+      if !url.startsWith(prefix) then None
+      else
+        val contentId = percentDecoded(url.substring(prefix.length))
+        p.structure.flatMap(MessageParts.byContentId(_, contentId)).flatMap { part =>
+          val sink  = Collect()
+          val done  = CountDownLatch(1)
+          var bytes = Option.empty[Array[Byte]]
+          p.session.content(p.folder, p.id, part.path, sink) { result =>
+            bytes = result.toOption.map(_ => decodeBytes(part, sink.bytes))
+            done.countDown()
+          }
+          var waited = 0
+          while !done.await(100, TimeUnit.MILLISECONDS) && !cancel.isCancelled && waited < ResolveTimeoutMillis do waited += 100
+          bytes.map(WebResource(part.mimeType.toLowerCase(Locale.ROOT), _))
+        }
+    }
+
+object ReaderModel:
+  final val ResolveTimeoutMillis = 30000
+
+  private final case class Current(token: String, envelope: RemoteEnvelope, body: Option[MailDocument.Body])
+  private final case class Parts(token: String, session: AccountSession, folder: RemoteFolder, id: RemoteId, structure: Option[RemotePart])
+
+  /** Collects the bytes of a part; written on the session's worker, read after its callback. */
+  private final class Collect extends ByteSink:
+    private val buffer = mutable.ArrayBuilder.ofByte()
+    def write(bytes: Array[Byte], offset: Int, length: Int): Unit = synchronized {
+      var i = offset
+      while i < offset + length do
+        buffer += bytes(i)
+        i += 1
+    }
+    def bytes: Array[Byte] = synchronized(buffer.result())
+
+  private def attachmentRow(p: RemotePart): AttachmentRow =
+    AttachmentRow(p.path.value, p.filename.orElse(p.params.get("name")).getOrElse(""), p.mimeType.toLowerCase(Locale.ROOT), p.size)
+
+  /** The transfer encoding undone. */
+  private[presentation] def decodeBytes(part: RemotePart, raw: Array[Byte]): Array[Byte] =
+    part.encoding.map(_.toLowerCase(Locale.ROOT)) match
+      case Some("base64")           => TransferEncoding.base64(raw, 0, raw.length).bytes
+      case Some("quoted-printable") => TransferEncoding.quotedPrintable(raw, 0, raw.length).bytes
+      case _                        => raw
+
+  /** A text part as text: transfer encoding, character set, `format=flowed` (RFC 3676). */
+  private[presentation] def decodeText(part: RemotePart, raw: Array[Byte], charsets: MimeCharsets): MailDocument.Body =
+    val bytes  = decodeBytes(part, raw)
+    val params = part.params.map((k, v) => k.toLowerCase(Locale.ROOT) -> v)
+    val text   = charsets.text(bytes, params.getOrElse("charset", "us-ascii"))
+    if part.mimeType.equalsIgnoreCase("text/html") then MailDocument.Body.Html(text)
+    else if params.get("format").exists(_.equalsIgnoreCase("flowed")) then
+      MailDocument.Body.Plain(Flowed.join(text, params.get("delsp").exists(_.equalsIgnoreCase("yes"))))
+    else MailDocument.Body.Plain(text)
+
+  /** `%3C` and the like in a `cid:` reference, as RFC 2392 allows. */
+  private[presentation] def percentDecoded(s: String): String =
+    if s.indexOf('%') < 0 then s
+    else
+      val out = java.io.ByteArrayOutputStream()
+      var i   = 0
+      while i < s.length do
+        if s(i) == '%' && hex(s, i + 1) >= 0 && hex(s, i + 2) >= 0 then
+          out.write(hex(s, i + 1) * 16 + hex(s, i + 2))
+          i += 3
+        else
+          out.writeBytes(s.substring(i, i + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))
+          i += 1
+      String(out.toByteArray, java.nio.charset.StandardCharsets.UTF_8)
+
+  private def hex(s: String, i: Int): Int =
+    if i >= s.length then -1 else Character.digit(s(i), 16)

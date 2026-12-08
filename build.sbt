@@ -156,6 +156,21 @@ lazy val core = project
     forbiddenApiCheck := forbiddenApiScan(selfTest = false).value
   )
 
+/** Everything of the user interface that is no widget (12.1): view models, navigation, the contract of web views. No
+  * UI toolkit on its classpath (5.2); the forms on scala-ee-ui-forms follow with the account setup.
+  */
+lazy val presentation = project
+  .in(file("modules/presentation"))
+  .dependsOn(core, mime.jvm(scalaV), spiTestkit.jvm(scalaV) % Test, imap.jvm(scalaV) % Test, sasl.jvm(scalaV) % Test)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    moduleName := "jmail-presentation",
+    cdiLibrarySettings,
+    testSettings,
+    libraryDependencies += "com.anjunar" %% "scala-ee-cdi-testkit" % familyV % Test,
+    forbiddenApiCheck := forbiddenApiScan(selfTest = false).value
+  )
+
 // --- Platform modules ------------------------------------------------------------------------------------------------
 
 lazy val platformJvm = project

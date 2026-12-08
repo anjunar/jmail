@@ -1,0 +1,229 @@
+package com.anjunar.jmail.presentation
+
+import java.nio.charset.{Charset, StandardCharsets}
+
+import org.scalatest.funsuite.AnyFunSuite
+
+import com.anjunar.jmail.core.{AccountStatus, DefaultAccounts}
+import com.anjunar.jmail.domain.{Cancel, FolderRole}
+import com.anjunar.jmail.imap.ImapBackendFactory
+import com.anjunar.jmail.sasl.{LoginMechanism, PlainMechanism, ScramSha256Mechanism}
+import com.anjunar.jmail.spi.*
+import com.anjunar.jmail.spi.testkit.*
+import com.anjunar.jmail.state.{DefaultStateStore, FolderRef, JsonStateCodec, StateStore}
+import com.anjunar.scalaee.cdi.testkit.CdiTestKit
+import com.anjunar.scalaee.reflection.Reflection
+
+final class PresentationSpec extends AnyFunSuite:
+
+  private def part(path: String, mime: String, id: Option[String] = None, disposition: Option[String] = None,
+      filename: Option[String] = None, children: Seq[RemotePart] = Nil): RemotePart =
+    RemotePart(PartPath(path), mime, Map.empty, id, None, None, 10, disposition, filename, children)
+
+  private val related =
+    part("TEXT", "multipart/mixed", children = Seq(
+      part("1", "multipart/related", children = Seq(
+        part("1.1", "multipart/alternative", children = Seq(part("1.1.1", "text/plain"), part("1.1.2", "text/html"))),
+        part("1.2", "image/png", id = Some("<logo@example.org>"), disposition = Some("inline"), filename = Some("logo.png"))
+      )),
+      part("2", "application/pdf", disposition = Some("attachment"), filename = Some("Bericht.pdf")),
+      part("3", "message/rfc822", children = Seq(part("3.1", "text/plain")))
+    ))
+
+  test("the text of a message: the richest alternative, or the plain one on request; files apart from embedded images"):
+    assert(MessageParts.body(related, preferPlain = false).map(_.path.value).contains("1.1.2"))
+    assert(MessageParts.body(related, preferPlain = true).map(_.path.value).contains("1.1.1"))
+    val shown = MessageParts.body(related, preferPlain = false)
+    assert(MessageParts.attachments(related, shown).map(_.path.value) == Seq("2", "3"))
+    assert(MessageParts.byContentId(related, "logo@example.org").map(_.path.value).contains("1.2"))
+    assert(MessageParts.body(part("1", "application/pdf"), preferPlain = false).isEmpty)
+
+  test("the mail shell: CSP by policy, cid to jmail-msg, external content found"):
+    val html = """<p><img src="cid:logo@example.org"><img src='https://t.example/p.gif'></p>"""
+    val blocked = MailDocument.page(MailDocument.Body.Html(html), "m1", RemoteContentPolicy.Blocked)
+    assert(blocked.html.contains("""src="jmail-msg://m1/cid/logo@example.org""""))
+    assert(blocked.html.contains("img-src jmail-msg: data:;"))
+    assert(blocked.hasRemoteContent)
+    val allowed = MailDocument.page(MailDocument.Body.Html(html), "m1", RemoteContentPolicy.ImagesAllowed)
+    assert(allowed.html.contains("img-src jmail-msg: data: https:;"))
+    assert(!MailDocument.hasRemote("""<a href="https://example.org">x</a><div style="background:url(jmail-msg://m/cid/a)">"""))
+    assert(MailDocument.hasRemote("""<td background="//cdn.example/bg.png">"""))
+    assert(MailDocument.hasRemote("""<div style="background: url( 'http://x/y.png' )">"""))
+
+  test("plain text: escaped, quotes as blockquotes, addresses as links"):
+    val html = MailDocument.plainToHtml("> Wie geht's?\n>> <script>\nGut: https://example.org/a?b=1&c=2.\n")
+    assert(html.contains("<blockquote>Wie geht&#39;s?\n<blockquote>&lt;script&gt;\n</blockquote></blockquote>Gut: "))
+    assert(html.contains("""<a href="https://example.org/a?b=1&amp;c=2">https://example.org/a?b=1&amp;c=2</a>."""))
+
+  test("the folder tree: roles first in a fixed order, the rest by name, parents the server does not list"):
+    def folder(path: Seq[String], role: FolderRole = FolderRole.None) =
+      RemoteFolder(path.mkString("/"), path, Some('/'), role, selectable = true, Set.empty)
+    val folders = Seq(
+      folder(Seq("Zeitung")), folder(Seq("Archiv", "2025")), folder(Seq("Papierkorb"), FolderRole.Trash),
+      folder(Seq("Gesendet"), FolderRole.Sent), folder(Seq("INBOX"), FolderRole.Inbox), folder(Seq("anderes")))
+    val closed = FolderTreeModel.folderRows("a1", folders, Set.empty)
+    assert(closed.collect { case f: FolderRow.Folder => f.name } == Seq("INBOX", "Gesendet", "Papierkorb", "anderes", "Archiv", "Zeitung"))
+    val archive = closed.collectFirst { case f: FolderRow.Folder if f.name == "Archiv" => f }.get
+    assert(!archive.selectable && archive.children && !archive.expanded)
+    val open = FolderTreeModel.folderRows("a1", folders, Set(archive.key))
+    assert(open.collect { case f: FolderRow.Folder => f.name -> f.depth }.slice(4, 6) == Seq("Archiv" -> 0, "2025" -> 1))
+
+  // --- end to end ---------------------------------------------------------------------------------------------------
+
+  private def mail(lines: String*): Array[Byte] = lines.mkString("\r\n").getBytes(StandardCharsets.ISO_8859_1)
+
+  private val report = mail(
+    "From: Bob <bob@example.org>", "To: Ada <ada@example.org>", "Subject: Bericht", "Message-ID: <r1@example.org>",
+    "Date: Tue, 8 Dec 2026 09:00:00 +0100", "MIME-Version: 1.0", "Content-Type: multipart/mixed; boundary=\"mix\"", "",
+    "--mix", "Content-Type: multipart/related; boundary=\"rel\"", "",
+    "--rel", "Content-Type: multipart/alternative; boundary=\"alt\"", "",
+    "--alt", "Content-Type: text/plain; charset=utf-8", "", "Hallo Ada, siehe Bild.",
+    "--alt", "Content-Type: text/html; charset=utf-8", "Content-Transfer-Encoding: quoted-printable", "",
+    "<p>Hallo Ada, siehe <img src=3D\"cid:logo@example.org\"></p>",
+    "--alt--",
+    "--rel", "Content-Type: image/png", "Content-ID: <logo@example.org>", "Content-Disposition: inline",
+    "Content-Transfer-Encoding: base64", "", "iVBORw0KGgo=",
+    "--rel--",
+    "--mix", "Content-Type: application/pdf; name=\"Bericht.pdf\"", "Content-Disposition: attachment; filename=\"Bericht.pdf\"",
+    "Content-Transfer-Encoding: base64", "", "JVBERi0=",
+    "--mix--", "")
+
+  private val reply = mail(
+    "From: Carla <carla@example.org>", "To: Ada <ada@example.org>", "Subject: Re: Frage", "Message-ID: <r2@example.org>",
+    "Date: Tue, 8 Dec 2026 09:30:00 +0100", "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=iso-8859-1; format=flowed", "Content-Transfer-Encoding: 8bit", "",
+    "> Wie geht's?", "Gut, danke. ", "Grüße", "")
+
+  private val newsletter = mail(
+    "From: News <news@example.org>", "To: Ada <ada@example.org>", "Subject: Neuigkeiten", "Message-ID: <r3@example.org>",
+    "Date: Tue, 8 Dec 2026 10:00:00 +0100", "MIME-Version: 1.0", "Content-Type: text/html; charset=utf-8", "",
+    "<p>Neu <img src=\"https://tracker.example/p.gif\"> <a href=\"https://example.org/x\">mehr</a></p>", "")
+
+  private val config =
+    """{
+      |  "version": 1,
+      |  "settings": { "reading": { "remoteContent": "trusted" } },
+      |  "accounts": [ { "id": "a1", "name": "Privat", "protocol": "imap",
+      |    "incoming": { "host": "imap.example.org", "port": 993, "security": "implicit" },
+      |    "auth": { "kind": "password", "user": "ada", "secret": "jmail/a1" } } ],
+      |  "session": { "navigation": { "folder": { "account": "a1", "role": "sent", "path": "Gesendet" } } }
+      |}""".stripMargin
+
+  private object JdkTestCharsets extends Charsets:
+    private def of(name: String): Option[Charset] =
+      try Some(Charset.forName(name))
+      catch case _: IllegalArgumentException => None
+    def decode(bytes: Array[Byte], offset: Int, length: Int, charset: String): Option[String] =
+      of(charset).map(String(bytes, offset, length, _))
+    def encode(text: String, charset: String): Option[Array[Byte]] = of(charset).map(text.getBytes(_))
+
+  test("from config.json to a message in the reading pane, through CDI and IMAP"):
+    val server = MemoryImapServer()
+    server.create("INBOX")
+    server.create("Gesendet", Some("\\Sent"))
+    server.create("Archiv/2025")
+    Seq(report, reply, newsletter).foreach(server.deliver("INBOX", _))
+
+    val files = MemoryAppFiles()
+    files.files(AppDirectory.Config -> StateStore.FileName) = config.getBytes(StandardCharsets.UTF_8)
+    val tasks   = InlineTasks()
+    val secrets = MemorySecretStore()
+    secrets.secrets("jmail/a1") = "secret"
+
+    CdiTestKit
+      .of(
+        Reflection.of[JsonStateCodec],
+        Reflection.of[DefaultStateStore],
+        Reflection.of[DefaultAccounts],
+        Reflection.of[DefaultViewModels],
+        Reflection.of[ImapBackendFactory],
+        Reflection.of[PlainMechanism],
+        Reflection.of[LoginMechanism],
+        Reflection.of[ScramSha256Mechanism]
+      )
+      .mock[AppFiles](files)
+      .mock[Tasks](tasks)
+      .mock[AppThread](ManualAppThread())
+      .mock[Log](MemoryLog())
+      .mock[SecretStore](secrets)
+      .mock[Crypto](TestCrypto())
+      .mock[Charsets](JdkTestCharsets)
+      .mock[TransportConnector](server.connector)
+      .run { container =>
+        val store = container.select[StateStore].get
+        store.initialize()
+        val ws = container.select[ViewModels].get.workspace()
+        ws.start()
+
+        // The tree, and the folder of the last session found again by its role.
+        val rows = ws.folders.rows.snapshot
+        assert(rows.head == FolderRow.Account("a1", "Privat", AccountStatus.Connected, expanded = true))
+        assert(rows.collect { case f: FolderRow.Folder => f.name } == Seq("INBOX", "Gesendet", "Archiv"))
+        assert(ws.navigation.folder.get.contains(FolderKey("a1", "Gesendet")))
+        assert(ws.messages.rows.isEmpty && !ws.messages.loading.get)
+
+        // The inbox, newest first; the choice goes into the session of config.json.
+        ws.folders.select(ws.folders.withRole("a1", FolderRole.Inbox).get)
+        assert(ws.messages.rows.snapshot.map(_.subject) == Seq("Neuigkeiten", "Re: Frage", "Bericht"))
+        assert(ws.messages.rows.snapshot.map(_.attachment) == Seq(false, false, true))
+        assert(store.state.session.get.navigation.get.folder.get == FolderRef("a1", "inbox", "INBOX"))
+
+        // An HTML message with an embedded image and an attachment.
+        ws.messages.open(ws.messages.rows(2))
+        val head = ws.reader.header.get.get
+        assert(head.subject == "Bericht" && head.from.map(_.mailbox) == Seq("bob@example.org"))
+        assert(head.attachments.map(_.name) == Seq("Bericht.pdf"))
+        val page = ws.reader.content.document.get match
+          case p: WebDocument.Page => p
+          case other               => fail(s"no page: $other")
+        val image = page.html.indexOf("jmail-msg://")
+        assert(page.html.contains("<p>Hallo Ada, siehe <img src=\"" + page.origin + "cid/logo@example.org\"></p>"), page.html)
+        assert(image > 0 && !ws.reader.remoteBlocked.get)
+        val png = ws.reader.content.resources.resolve(page.origin + "cid/logo@example.org", Cancel.none).get
+        assert(png.mimeType == "image/png" && png.bytes.take(4).sameElements(Array(0x89, 'P', 'N', 'G').map(_.toByte)))
+        assert(ws.reader.content.resources.resolve("https://tracker.example/p.gif", Cancel.none).isEmpty)
+
+        // Plain text, flowed, in ISO-8859-1, with a quote.
+        ws.messages.open(ws.messages.rows(1))
+        val text = ws.reader.content.document.get.asInstanceOf[WebDocument.Page].html
+        assert(text.contains("<blockquote>Wie geht&#39;s?\n</blockquote>Gut, danke. Grüße\n"), text)
+
+        // External content: blocked, the bar offers it; trusting the sender shows it.
+        ws.messages.open(ws.messages.rows(0))
+        assert(ws.reader.remoteBlocked.get)
+        assert(ws.reader.content.remoteContent.get == RemoteContentPolicy.Blocked)
+        ws.reader.trustSender()
+        assert(store.state.trustedSenders.snapshot == Vector("news@example.org"))
+        assert(ws.reader.content.remoteContent.get == RemoteContentPolicy.ImagesAllowed && !ws.reader.remoteBlocked.get)
+        ws.reader.content.events.linkActivated("https://example.org/x")
+        assert(ws.reader.linkRequest.get.contains("https://example.org/x"))
+
+        // Another folder empties the reading pane.
+        ws.folders.select(FolderKey("a1", "Gesendet"))
+        assert(ws.navigation.message.get.isEmpty && ws.reader.header.get.isEmpty)
+        assert(ws.reader.content.document.get == WebDocument.Blank)
+
+        ws.close()
+        container.select[com.anjunar.jmail.core.Accounts].get.close()
+        store.close()
+      }
+
+  test("a defective config.json becomes a note; dismissing it removes it"):
+    val files = MemoryAppFiles()
+    files.files(AppDirectory.Config -> StateStore.FileName) = "{ broken".getBytes(StandardCharsets.UTF_8)
+    val store = DefaultStateStore(JsonStateCodec(), files, InlineTasks(), ManualAppThread(), MemoryLog())
+    store.initialize()
+    val accounts = new com.anjunar.jmail.core.Accounts:
+      private val none = com.anjunar.scalaee.property.ListProperty[com.anjunar.jmail.core.AccountSession]()
+      def sessions = none
+      def session(id: String) = None
+      def refresh(): Unit = ()
+      def setPassword(id: String, password: Array[Char]): Unit = ()
+      def close(): Unit = ()
+    val ws = WorkspaceModel(accounts, store, com.anjunar.jmail.mime.MimeCharsets.builtin)
+    ws.start()
+    assert(ws.notices.snapshot.map(_.key) == Vector("state.corrupt"))
+    ws.dismiss(ws.notices(0))
+    assert(ws.notices.isEmpty)
+    assert(ws.navigation.folder.get.isEmpty, "no account, no folder")
+    ws.close()

@@ -82,7 +82,7 @@ final class SerialWork(name: String, tasks: Tasks):
   * Without the store (phase 1, XR-M8) it hands pages of a folder to the caller; the SyncEngine takes that over.
   * Every method is called on the app thread, and every callback arrives there.
   */
-final class AccountSession private[core] (
+final class AccountSession(
     val id: String,
     open: () => MailBackend,
     tasks: Tasks,

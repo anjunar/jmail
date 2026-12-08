@@ -1,0 +1,95 @@
+package com.anjunar.jmail.presentation
+
+import java.util.Locale
+
+import com.anjunar.jmail.core.Accounts
+import com.anjunar.jmail.domain.{FolderRole, Message}
+import com.anjunar.jmail.mime.MimeCharsets
+import com.anjunar.jmail.spi.Charsets
+import com.anjunar.jmail.state.{FolderRef, StateStore}
+import com.anjunar.scalaee.cdi.context.ApplicationScoped
+import com.anjunar.scalaee.property.{ListProperty, ReadOnlyListProperty, Subscription}
+import com.anjunar.scalaee.reflection.annotation.reflect
+
+/** The window's model (12.2): accounts with their state, navigation, the folder tree, the list, the reading pane and
+  * the notes for the user. JMail opens as it was closed: the chosen folder is part of the session in `config.json`
+  * (12.3), found again by its role, else by its key; without one, the inbox of the first account.
+  */
+final class WorkspaceModel(accounts: Accounts, store: StateStore, charsets: MimeCharsets):
+  private val state = store.state
+
+  val navigation: Navigation      = Navigation()
+  val folders: FolderTreeModel    = FolderTreeModel(accounts, accountName, navigation)
+  val messages: MessageListModel  = MessageListModel(accounts, navigation)
+  val reader: ReaderModel         =
+    ReaderModel(accounts, navigation, messages, state.settings.get.reading.get, state.trustedSenders, charsets)
+
+  private val noticesOf = ListProperty[Message]()
+
+  /** Notes for the user: a defective `config.json`, a failed save. */
+  val notices: ReadOnlyListProperty[Message] = noticesOf
+
+  private var subscriptions = Vector.empty[Subscription]
+
+  /** Opens the account sessions and finds the folder of the last session. On the app thread. */
+  def start(): Unit =
+    store.startupWarning.foreach(noticesOf.add)
+    subscriptions :+= store.saveFailure.observe(_.foreach(m => if !noticesOf.contains(m) then noticesOf.add(m)))
+    subscriptions :+= navigation.folder.onChange((_, now) => remember(now))
+    accounts.refresh()
+    subscriptions :+= folders.rows.onChange(_ => restore())
+    restore()
+
+  def dismiss(notice: Message): Unit = noticesOf.remove(notice)
+
+  /** The password of an account, from the login prompt; the session tries again at once. */
+  def login(account: String, password: Array[Char]): Unit = accounts.setPassword(account, password)
+
+  def close(): Unit =
+    subscriptions.foreach(_.close())
+    subscriptions = Vector.empty
+    reader.close()
+    messages.close()
+    folders.close()
+
+  private def accountName(id: String): String =
+    state.accounts.iterator.find(_.id.get == id).map(a => if a.name.get.nonEmpty then a.name.get else id).getOrElse(id)
+
+  /** Until a folder is chosen: the remembered one once its account has listed its folders, else the first inbox. */
+  private def restore(): Unit =
+    if navigation.folder.get.isEmpty then
+      val stored = state.session.get.navigation.get.folder.get
+      val remembered =
+        if stored.account.isEmpty then None
+        else
+          accounts.session(stored.account).flatMap { s =>
+            val byRole = WorkspaceModel.roleOf(stored.role).flatMap(r => s.folders.iterator.find(_.role == r))
+            byRole.orElse(s.folders.iterator.find(_.id == stored.path)).map(f => FolderKey(s.id, f.id))
+          }
+      val fallback =
+        accounts.sessions.iterator.flatMap(s => folders.withRole(s.id, FolderRole.Inbox)).nextOption()
+      val waitForRemembered = stored.account.nonEmpty && accounts.session(stored.account).exists(_.folders.isEmpty)
+      remembered.orElse(if waitForRemembered then None else fallback).foreach(folders.select)
+
+  private def remember(folder: Option[FolderKey]): Unit =
+    val ref = folder.fold(FolderRef()) { key =>
+      val role = accounts.session(key.account).flatMap(_.folders.iterator.find(_.id == key.folder)).map(_.role)
+      FolderRef(key.account, role.filter(_ != FolderRole.None).fold("")(WorkspaceModel.roleId), key.folder)
+    }
+    val holder = state.session.get.navigation.get.folder
+    if holder.get != ref then
+      holder.set(ref)
+      store.scheduleSave()
+
+object WorkspaceModel:
+  def roleId(role: FolderRole): String = role.toString.toLowerCase(Locale.ROOT)
+  def roleOf(id: String): Option[FolderRole] = FolderRole.values.find(r => roleId(r) == id && r != FolderRole.None)
+
+/** The factory of the view models (12.2): they carry state and come many times, so they are no beans. */
+@reflect
+trait ViewModels:
+  def workspace(): WorkspaceModel
+
+@ApplicationScoped
+class DefaultViewModels(accounts: Accounts, store: StateStore, charsets: Charsets) extends ViewModels:
+  def workspace(): WorkspaceModel = WorkspaceModel(accounts, store, MimeCharsets(charsets))

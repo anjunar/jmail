@@ -116,3 +116,14 @@ final class MemorySecretStore extends SecretStore:
 
   def store(key: String, secret: Array[Char]): Unit = secrets(key) = String(secret)
   def remove(key: String): Unit                     = secrets.remove(key)
+
+/** Background work at once, on the calling thread: a test runs a whole flow without pumping queues, and a blocking
+  * call that waits for a callback (the resource resolver of the reading pane) completes. Timers wait for `advance`.
+  */
+final class InlineTasks extends Tasks:
+  private val timers = ManualTasks()
+
+  def worker(name: String, work: () => Unit): Unit   = work()
+  def platform(name: String, work: () => Unit): Unit = work()
+  def schedule(name: String, delayMillis: Long, work: () => Unit): Scheduled = timers.schedule(name, delayMillis, work)
+  def advance(millis: Long): Unit = timers.advance(millis)
