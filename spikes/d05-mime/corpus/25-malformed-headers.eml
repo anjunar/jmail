@@ -1,0 +1,7 @@
+From: a@example.org
+This line is no header
+Subject: Kaputte Kopfzeilen
+X-Empty:
+Content-Type: text/plain
+
+Körperlos

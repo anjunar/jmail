@@ -1,0 +1,14 @@
+From: a@example.org
+To: b@example.net
+Subject: Nur LF
+Content-Type: multipart/alternative; boundary=lf
+
+--lf
+Content-Type: text/plain
+
+Zeilen nur mit LF
+--lf
+Content-Type: text/html
+
+<p>LF</p>
+--lf--

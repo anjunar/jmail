@@ -1,0 +1,19 @@
+From: Sender <sender@example.org>
+To: Receiver <receiver@example.net>
+Date: Tue, 08 Dec 2026 10:00:00 +0100
+Message-ID: <2046921188@example.org>
+Subject: Digest
+MIME-Version: 1.0
+Content-Type: multipart/digest; boundary=dg
+
+--dg
+
+Subject: eins
+
+erste
+--dg
+
+Subject: zwei
+
+zweite
+--dg--

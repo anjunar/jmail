@@ -1,6 +1,7 @@
 package com.anjunar.jmail.mime
 
 import com.anjunar.jmail.domain.{Address, MailError, MailException}
+import com.anjunar.jmail.spi.CharsetLabels
 import com.anjunar.jmail.spi.CharsetLabels.lower
 
 import java.nio.charset.StandardCharsets
@@ -68,11 +69,16 @@ final class MimePart private[mime] (
 
   def charset: String = contentType.param("charset").filter(_.nonEmpty).getOrElse("us-ascii")
 
-  /** A text part as characters, in its declared set; `format=flowed` joined (RFC 3676). */
+  /** A text part as characters, in its declared set; `format=flowed` joined (RFC 3676). UTF-8 that is declared as
+    * nothing, as ASCII or as Latin-1 is common; such a body is read as UTF-8 when it has bytes above 0x7F and all of
+    * them form well-formed UTF-8, which Latin-1 text in practice never does.
+    */
   def text: String =
     val bytes  = decodedBody.bytes
     val label  =
-      if contentType.param("charset").isEmpty && MimeCharsets.isUtf8(bytes, 0, bytes.length) then "utf-8" else charset
+      if CharsetLabels.canonical(charset) == "windows-1252" && bytes.exists(_ < 0) && MimeCharsets.isUtf8(bytes, 0, bytes.length)
+      then "utf-8"
+      else charset
     val chars  = cs.decode(bytes, 0, bytes.length, label)._1
     if contentType.sub == "plain" && contentType.param("format").exists(f => lower(f) == "flowed") then
       Flowed.join(chars, contentType.param("delsp").exists(d => lower(d) == "yes"))

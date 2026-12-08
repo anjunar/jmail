@@ -116,6 +116,17 @@ class MimeSpec extends AnyFunSuite:
     assert(bare.plainText.contains("just text without headers"))
   }
 
+  test("UTF-8 declared as nothing, ASCII or Latin-1 is read as UTF-8; real Latin-1 stays Latin-1") {
+    val utf8 = "Grüße".getBytes(UTF_8)
+    def body(header: String, b: Array[Byte]) =
+      MimeParser.parse(header.getBytes(ISO_8859_1) ++ "\r\n\r\n".getBytes(ISO_8859_1) ++ b, cs).plainText
+    assert(body("Subject: x", utf8).contains("Grüße"))
+    assert(body("Content-Type: text/plain; charset=us-ascii", utf8).contains("Grüße"))
+    assert(body("Content-Type: text/plain; charset=iso-8859-1", utf8).contains("Grüße"))
+    assert(body("Content-Type: text/plain; charset=iso-8859-1", "Grüße".getBytes(ISO_8859_1)).contains("Grüße"))
+    assert(body("Content-Type: text/plain; charset=iso-8859-1", Array[Byte](0x84.toByte, 'x', 0x93.toByte)).contains("„x“"))
+  }
+
   test("format=flowed is joined, quotes kept, signature not joined") {
     val t = Flowed.join("Ein langer \r\nSatz.\r\n> zitiert \r\n> weiter\r\n-- \r\nSig", delsp = false)
     assert(t == "Ein langer Satz.\n> zitiert weiter\n-- \nSig")

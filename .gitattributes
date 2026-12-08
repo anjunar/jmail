@@ -1,0 +1,2 @@
+# The MIME corpus is test input: its bytes, line ends included, are the point (D0.5).
+spikes/d05-mime/corpus/*.eml binary

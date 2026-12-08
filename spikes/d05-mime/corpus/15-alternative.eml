@@ -1,0 +1,21 @@
+From: Sender <sender@example.org>
+To: Receiver <receiver@example.net>
+Date: Tue, 08 Dec 2026 10:00:00 +0100
+Message-ID: <1471074189@example.org>
+Subject: Alternative
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Nur Text: Gr=C3=BC=C3=9Fe
+
+--alt
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body><p>HTML: <b>Gr=C3=BC=C3=9Fe</b></p></body></html>
+
+--alt--

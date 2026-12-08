@@ -1,0 +1,35 @@
+From: Sender <sender@example.org>
+To: Receiver <receiver@example.net>
+Date: Tue, 08 Dec 2026 10:00:00 +0100
+Message-ID: <1145667128@example.org>
+Subject: Dateinamen
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=mix
+
+--mix
+Content-Type: text/plain
+
+Siehe Anhänge.
+--mix
+Content-Type: application/pdf
+Content-Disposition: attachment; filename*0*=utf-8''Rechnung%20f%C3%BCr%20; filename*1*=Dezember%202026.pdf
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--mix
+Content-Type: application/octet-stream; name="=?utf-8?B?w5xiZXJzaWNodCDDhMOWw5wueGxzeA==?="
+Content-Disposition: attachment; filename="=?utf-8?B?w5xiZXJzaWNodCDDhMOWw5wueGxzeA==?="
+Content-Transfer-Encoding: base64
+
+UEsDBA==
+--mix
+Content-Type: image/png; name=only-type-name.png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgo=
+--mix
+Content-Type: text/plain; name=notes.txt
+Content-Disposition: attachment
+
+attached text
+--mix--

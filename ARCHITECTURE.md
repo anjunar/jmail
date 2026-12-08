@@ -4,7 +4,7 @@ Mail-Client für den Desktop, für Android und für iOS, geschrieben in **Scala 
 
 | | |
 | --- | --- |
-| **Stand** | Entwurf 0.3 vom 2026-12-08. Die Durchstiche D0.1 und D0.2 sind gelaufen, D0.3 zur Hälfte (`docs/d01`, `docs/d02`, `docs/d03`). Sieben Grundsatzfragen hat der Eigentümer am 2026-12-08 entschieden (24.3); was nicht als **[D]** markiert ist, ist ein Vorschlag. |
+| **Stand** | Entwurf 0.4 vom 2026-12-08. Die Durchstiche D0.1, D0.2 und D0.5 sind gelaufen, D0.3 bis auf die Messung über das ORM (`docs/d01`, `docs/d02`, `docs/d03`, `docs/d05`). Sieben Grundsatzfragen hat der Eigentümer am 2026-12-08 entschieden (24.3); was nicht als **[D]** markiert ist, ist ein Vorschlag. |
 | **Auftrag** | Zwei Nachrichten des Eigentümers vom 2026-12-08: (1) ein Architekturdokument für einen Mail-Client auf `scala-ee-*`, der später als Native Image mit der GraalVM läuft und Chrome als Browser integriert; (2) der Client soll auch auf iOS und Android laufen, Scala EE UI wird beide unterstützen. |
 | **Grundlage** | Gelesen am 2026-12-08: `HANDOVER.md` (Stand 2026-12-07) und `RELEASE-1.0.md` (2026-12-08) im Wurzelordner; README, Guides und Architekturdokumente der neun `scala-ee-*`-Projekte, vor allem Scala EE UI, Draft 0.12 (Abschnitte 4, 5, 14, 15, 21, 22); `jcommander` (`ARCHITECTURE.md`, `HANDOVER.md`, `build.sbt`) als Vorbild einer Native-Image-Anwendung auf der Familie; `scalajs-ember` (README). Dazu die Webseiten im Abschnitt „Quellen". |
 | **Root-Package** | `com.anjunar.jmail` (Q-M14) |
@@ -350,7 +350,7 @@ Die Anwendungsmodule binden zusätzlich die Protokollmodule ein; im Bild fehlen 
 | Modul | Inhalt | Darf abhängen von | Gebaut für |
 | --- | --- | --- | --- |
 | `jmail-domain` | Reine Werte und Regeln: Adressen, Kennungen, Kennzeichen, Ordnerrollen, Fehler-ADT, `Message`, `Cancel`; die Dokumente der Host-Brücke | Scala-Stdlib | JVM, Native, JS |
-| `jmail-mime` | MIME lesen und schreiben, Kopfzeilen-Kodierungen, Adress-Parser, Text aus HTML gewinnen | `domain` | JVM, Native |
+| `jmail-mime` | MIME lesen und schreiben, Kopfzeilen-Kodierungen, Adress-Parser, Text aus HTML gewinnen | `spi` (Port `Charsets`) | JVM, Native |
 | `jmail-protocol-sasl` | PLAIN, LOGIN, SCRAM-SHA-256, XOAUTH2, OAUTHBEARER | `domain`, `spi` (nur `Crypto`) | JVM, Native |
 | `jmail-protocol-imap` | Codec, Sitzung, `MailBackend` auf IMAP | `domain`, `mime`, `spi`, `protocol-sasl` | JVM, Native |
 | `jmail-protocol-smtp` | Sitzung, `MailSubmission` auf SMTP | `domain`, `spi`, `protocol-sasl` | JVM, Native |
@@ -532,7 +532,8 @@ Token-Tausch und Erneuerung gehen über den JAX-RS-Client und den JSON Mapper. D
 
 * **Lesen:** ein strömender Parser, tolerant gegenüber dem, was wirklich im Umlauf ist: fehlende Grenzzeilen, falsch deklarierte Kodierungen, rohe 8-Bit-Kopfzeilen. Er dekodiert Kopfzeilen (RFC 2047, RFC 2231, RFC 6532), Adressen samt Gruppen und veralteter Syntax (RFC 5322), Base64 und Quoted-Printable, `format=flowed` (RFC 3676), und er kennt die Strukturen `alternative`, `related`, `mixed`, `signed`, `encrypted`, `report` und eingebettete Nachrichten.
 * **Schreiben:** `multipart/alternative` aus Text und HTML, `related` für eingebettete Bilder, `mixed` für Anhänge; Kopfzeilen gefaltet und kodiert; `Message-ID`, `Date`, `References`, `In-Reply-To`.
-* **Zeichensätze** kommen über den Port `Charsets`: auf Desktop und Android aus dem JDK, auf iOS aus dem System. Das Native Image wird mit allen Zeichensätzen gebaut (14.1), denn alte Post kommt in ISO-8859-*x*, Windows-125*x*, KOI8-R, Shift_JIS und GB2312.
+* **Zeichensätze** kommen über den Port `Charsets`: auf Desktop und Android aus dem JDK, auf iOS aus dem System. Das Native Image wird mit allen Zeichensätzen gebaut (14.1), denn alte Post kommt in ISO-8859-*x*, Windows-125*x*, KOI8-R, Shift_JIS und GB2312. Die Bezeichnungen der Post sind unzuverlässig: `CharsetLabels` bildet sie zuerst ab wie WHATWG (ASCII und Latin-1 als windows-1252, gb2312 als GBK, ks_c_5601-1987 als windows-949). UTF-8, windows-1252 und UTF-7 bringt `jmail-mime` selbst mit, UTF-7 kennt keine Plattform. Ein unbekannter Zeichensatz fällt auf windows-1252 zurück; ein Text, der als nichts, ASCII oder Latin-1 deklariert und wohlgeformtes UTF-8 mit Bytes über 0x7F ist, wird als UTF-8 gelesen.
+* **Stand nach D0.5** (`docs/d05`): Der Leser liest einen erzeugten Korpus aus 35 Nachrichten; mit Angus Mail stimmen 25 überein, die 10 Abweichungen sind begründet (8.10). Auf HotSpot ist er auf kleinen Nachrichten 18-mal, auf 26 MB 5-mal so schnell wie Angus Mail. Er hält die Nachricht noch im Speicher und dekodiert Teile bei Bedarf; das strömende Lesen steht aus.
 * **Text aus HTML** gewinnt ein toleranter Tokenizer für den Volltextindex, die Vorschauzeile und die Textfassung. Er baut keinen Baum und entscheidet nichts über Sicherheit; das tut die Engine (11.8).
 
 ### 8.8 Autokonfiguration
@@ -1210,7 +1211,7 @@ Was für JMail über JCommander hinausgeht:
 | **TLS und Vertrauen** | Das Image trägt den Vertrauensspeicher, den der Build vorfand, standardmäßig die Wurzelzertifikate des JDK; zur Laufzeit lässt er sich über `javax.net.ssl.trustStore` durch eine Datei ersetzen (web) | Eingefrorene Wurzeln altern mit dem Programm. JMail prüft Ketten deshalb gegen den Speicher des Betriebssystems **[P]**: unter Windows über `jmail_native`. Die eingebetteten Wurzeln sind der Rückfall. D0.2 zeigt, was im Image trägt (A-M5) |
 | **HTTP** | `java.net.http` trägt der JAX-RS-Client der Familie im Image (doc) | OAuth, Autokonfiguration, Update-Manifest |
 | **Prozesse** | `ProcessBuilder` und Pipes sind gewöhnliches JDK (k) | Der Browser-Host; D0.1 prüft es im Image |
-| **Zeichensätze** | Ohne Zutun nur die Grundzeichensätze; `-H:+AddAllCharsets` nimmt alle auf (k) | Gesetzt, die Größe wird gemessen (A-M6) |
+| **Zeichensätze** | Ohne Zutun nur die Grundzeichensätze; `-H:+AddAllCharsets` nimmt alle auf (k) | Gesetzt. Kostet 5,5 MiB (20,1 statt 14,6 MiB in D0.5) und keine Zeit; ohne sind 7 von 35 Nachrichten des Korpus unlesbar (A-M6) |
 | **Gebietsschemata** | Weitere über `-H:IncludeLocales` (web) | `de,en` |
 | **Fremdbibliotheken** | Jede mit Reflection braucht Metadaten | Keine im Image. Angus Mail steht nur im Test |
 | **Start** | CDI startet im Image zur Laufzeit; die Familie sieht einen Start zur Build-Zeit als spätere Möglichkeit vor (CDI, ADR-C18) (doc) | Messen (B-M1), erst dann entscheiden |
@@ -1719,7 +1720,7 @@ Anforderungen an Geschwisterprojekte. Geändert wird dort nichts ohne das Wort d
 | XR-M5 | `scala-ee-http` | Lauschen auf Port 0 und Abfrage des gebundenen Ports, falls es das nicht schon gibt (A-M14) | Loopback-Empfänger (8.6) |
 | XR-M6 | `scalajs-ember` | Eine veröffentlichte Fassung auf Scala EE UI (heute ein Patch aus UI8) (doc). Zu klären: Ausgabe als HTML und als Text, Einlesen von fremdem HTML in das Schema, Meldung des Zustands an der Schreibmarke, Verhalten mit Bildschirmtastaturen | Verfasser (11.9) |
 | XR-M7 | `scala-ee-ui-android` | Nichts über UI6 hinaus: Den Web-Bereich schreibt JMail als eigene Komponente über `ViewComponent` | Vermerk |
-| XR-M8 | `scala-ee-orm` | SQLite als zweites Ziel (9.2): die SQL-Variante für Ladeschritte und Abfragen, eine Schreibausführung als Folge in einer Transaktion mit derselben Bedeutung (Wächter, `StaleAggregate`, `AggregateDamaged`), SQLite-Typen und -DDL, der Treiber-Port als `scala-ee-orm-sqlite` mit einer FFM-Umsetzung für JVM und Native Image, ein schmaler Weg für eine Spalte von Zahlen ohne JSON; später Scala Native und ART. Vom Eigentümer am 2026-12-08 freigegeben | Lokaler Speicher (9) |
+| XR-M8 | `scala-ee-orm` | SQLite als zweites Ziel (9.2): die SQL-Variante für Ladeschritte und Abfragen, eine Schreibausführung als Folge in einer Transaktion mit derselben Bedeutung (Wächter, `StaleAggregate`, `AggregateDamaged`), SQLite-Typen und -DDL, der Treiber-Port als `scala-ee-orm-sqlite` mit einer FFM-Umsetzung für JVM und Native Image, ein schmaler Weg für eine Spalte von Zahlen ohne JSON; später Scala Native und ART. Vom Eigentümer am 2026-12-08 freigegeben; gebaut wird es von der Sitzung, die am ORM arbeitet (Entscheidung des Eigentümers vom selben Tag) | Lokaler Speicher (9) |
 
 Der JAX-RS-Client und der JSON Mapper tragen, was JMail heute von ihnen braucht. Für JMAP in Phase 9 ist zu prüfen, wie der Client große Antworten strömt.
 
@@ -2067,3 +2068,4 @@ CREATE VIRTUAL TABLE content_fts USING fts5(    -- rowid = content.id
 | 0.1 | 2026-12-08 | Erster Entwurf nach dem Auftrag des Eigentümers: Mail-Client auf der Scala-EE-Familie, Desktop als GraalVM Native Image mit eingebettetem Chromium, dazu Android und iOS |
 | 0.2 | 2026-12-08 | Sechs Entscheidungen des Eigentümers eingetragen, jeweils mit seiner Begründung: Q-M1, Q-M3, Q-M5, Q-M6, Q-M8, Q-M9. Kurzfassung und 24.3 zeigen sie als entschieden; die Marken in 1, 8.2, 8.6, 11.2, 11.4 und 11.9 stehen jetzt auf [D] |
 | 0.3 | 2026-12-08 | Entscheidung Q-M19 des Eigentümers: der lokale Speicher auf Scala EE ORM, das dafür SQLite als zweites Ziel bekommt. Geändert: Grundsatz 8, 3.1, 3.2, das Modul `jmail-store`, 9.1, 9.2, 9.6, 12.4 (Ergebnis von D0.3 zur Liste), XR-M8, D0.3, R-M17, A-M19, Anhang C |
+| 0.4 | 2026-12-08 | D0.5 gelaufen, D0.1 jetzt auch im Native Image (`docs/d01`). Geändert: Stand, 8.7 (Zeichensätze, Stand des Lesers), 14.1 (Größe aller Zeichensätze, A-M6), `jmail-mime` hängt am Port `Charsets` in `spi`; XR-M8 baut die Sitzung am ORM |

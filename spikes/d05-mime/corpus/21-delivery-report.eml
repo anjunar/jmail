@@ -1,0 +1,26 @@
+From: Sender <sender@example.org>
+To: Receiver <receiver@example.net>
+Date: Tue, 08 Dec 2026 10:00:00 +0100
+Message-ID: <10952797@example.org>
+Subject: Undelivered Mail Returned to Sender
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=delivery-status; boundary=rp
+
+--rp
+Content-Type: text/plain
+
+The message could not be delivered.
+--rp
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; mx.example.org
+
+Final-Recipient: rfc822; nobody@example.net
+Action: failed
+Status: 5.1.1
+--rp
+Content-Type: text/rfc822-headers
+
+From: sender@example.org
+Subject: lost
+--rp--

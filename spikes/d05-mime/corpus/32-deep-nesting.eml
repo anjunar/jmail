@@ -1,0 +1,49 @@
+From: Sender <sender@example.org>
+To: Receiver <receiver@example.net>
+Date: Tue, 08 Dec 2026 10:00:00 +0100
+Message-ID: <2606582@example.org>
+Subject: Tief
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=d1
+
+--d1
+Content-Type: multipart/mixed; boundary=d2
+
+--d2
+Content-Type: multipart/mixed; boundary=d3
+
+--d3
+Content-Type: multipart/mixed; boundary=d4
+
+--d4
+Content-Type: multipart/mixed; boundary=d5
+
+--d5
+Content-Type: multipart/mixed; boundary=d6
+
+--d6
+Content-Type: multipart/mixed; boundary=d7
+
+--d7
+Content-Type: multipart/mixed; boundary=d8
+
+--d8
+Content-Type: multipart/mixed; boundary=d9
+
+--d9
+Content-Type: multipart/mixed; boundary=d10
+
+--d10
+Content-Type: text/plain
+
+ganz unten
+--d10--
+--d9--
+--d8--
+--d7--
+--d6--
+--d5--
+--d4--
+--d3--
+--d2--
+--d1--

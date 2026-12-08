@@ -1,0 +1,30 @@
+From: Sender <sender@example.org>
+To: Receiver <receiver@example.net>
+Date: Tue, 08 Dec 2026 10:00:00 +0100
+Message-ID: <1061705808@example.org>
+Subject: Fwd: Weitergeleitet
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=fw
+
+--fw
+Content-Type: text/plain
+
+Siehe unten.
+--fw
+Content-Type: message/rfc822
+Content-Disposition: inline
+
+From: Original <o@example.org>
+Subject: =?utf-8?q?Das_Original_=E2=9C=89?=
+Content-Type: multipart/alternative; boundary=inner
+
+--inner
+Content-Type: text/plain
+
+Originaltext
+--inner
+Content-Type: text/html
+
+<p>Originaltext</p>
+--inner--
+--fw--

@@ -1,0 +1,37 @@
+D0.5 in the Native Image: GraalVM 25.3.4.1 (JDK 25), Windows 11, -march=compatibility, run under LOADRUN.lock on the P-cores (0xFFFF).
+Build: sbt spikeMime/nativeImage (with -H:+AddAllCharsets) and spikeMime/nativeImageLean (without).
+
+--- build, with -H:+AddAllCharsets
+   7,19MiB (35,77%) for code area:    10.695 compilation units
+  12,50MiB (62,22%) for image heap:  121.951 objects and 4 resources
+ C:\Users\Patrick\IdeaProjects\jmail\target\native-image\d05-mime\d05-mime.exe (executable, 20,09MiB)
+Finished generating 'd05-mime' in 24,0s.
+
+--- build, without
+   6,84MiB (46,82%) for code area:    10.124 compilation units
+   7,38MiB (50,51%) for image heap:  111.690 objects and 4 resources
+ C:\Users\Patrick\IdeaProjects\jmail\target\native-image\d05-mime-lean\d05-mime-lean.exe (executable, 14,60MiB)
+Finished generating 'd05-mime-lean' in 20,0s.
+
+--- d05-mime.exe corpus ours-native.txt 2000
+runtime: Substrate VM 25.0.4.1+1-LTS
+charsets: 173 available, of 27 checked labels missing: none
+35 messages, view written to target\d05\ours-native.txt
+read and viewed 70000 messages in 0,55 s: 127491 messages/s, 47,1 MB/s (sink 146000)
+
+ours-native.txt is byte for byte the same as ours-hotspot.txt.
+
+--- d05-mime-lean.exe corpus ours-native-lean.txt 2000
+runtime: Substrate VM 25.0.4.1+1-LTS
+charsets: 6 available, of 27 checked labels missing: iso-8859-2, iso-8859-5, iso-8859-7, iso-8859-15, windows-1250, windows-1251, windows-1253, windows-1254, windows-1255, windows-1256, windows-1257, windows-1258, koi8-r, koi8-u, ibm866, shift_jis, euc-jp, iso-2022-jp, gb2312, gb18030, big5, euc-kr, ks_c_5601-1987, tis-620, utf-32
+35 messages, view written to target\d05\ours-native-lean.txt
+read and viewed 70000 messages in 0,54 s: 129062 messages/s, 47,7 MB/s (sink 146000)
+
+ours-native-lean.txt differs from ours-hotspot.txt in 7 of 35 messages (05 KOI8-R, 06 Shift_JIS and ISO-2022-JP,
+07 ISO-2022-JP, 08 GB2312, 09 Big5, 10 ks_c_5601-1987, 34 ISO-8859-2): subject and text fall back to windows-1252,
+for example "Привет" becomes "ðÒÉ×ÅÔ" and "日本語の件名" stays "$BF|K\8l$N7oL>(B".
+
+--- HotSpot, for comparison (sbt spikeMime/runMain ...Main corpus ours-hotspot.txt 2000)
+runtime: Java HotSpot(TM) 64-Bit Server VM 25.0.4.1+1-LTS-jvmci-25.3-b22
+charsets: 173 available, of 27 checked labels missing: none
+read and viewed 70000 messages in 0,46 s: 150756 messages/s, 55,7 MB/s (sink 146000)

@@ -1,4 +1,4 @@
-// JMail: mail client on the Scala EE family (ARCHITECTURE.md, draft 0.2).
+// JMail: mail client on the Scala EE family (ARCHITECTURE.md, draft 0.4).
 //
 // Layout (19.1): the shared core under modules/ is a projectMatrix for the JVM and Scala Native, the domain also for
 // Scala.js (5.3, 19.2). Platform modules are JVM-only. Phase-0 spikes live under spikes/ and are throw-away code (23.1).
@@ -21,6 +21,7 @@ ThisBuild / libraryDependencySchemes += "org.scala-native" % "test-interface_nat
 lazy val NativeImageSupport = config("nativeImageSupport").hide
 
 lazy val nativeImage = taskKey[File]("Build the GraalVM native executable of a spike into target/native-image")
+lazy val nativeImageLean = taskKey[File]("The same executable without -H:+AddAllCharsets, to measure what they cost (A-M6)")
 
 /** A tool of the JDK that runs sbt (`native-image`), with the Windows suffix if needed (as in JCommander). */
 def jdkTool(javaHome: Option[File], name: String): String = {
@@ -31,8 +32,10 @@ def jdkTool(javaHome: Option[File], name: String): String = {
 }
 
 
-/** The Native Image of a spike into target/native-image/<name>; `extra` are further options (metadata, access). */
-def nativeImageOf(name: String, extra: Seq[String] = Nil): Def.Initialize[Task[File]] = Def.task { Def.uncached {
+/** The Native Image of a spike into target/native-image/<name>; `extra` are further options (metadata, access).
+  * `allCharsets = false` leaves out `-H:+AddAllCharsets` (only for the measurement of A-M6).
+  */
+def nativeImageOf(name: String, extra: Seq[String] = Nil, allCharsets: Boolean = true): Def.Initialize[Task[File]] = Def.task { Def.uncached {
   val converter = fileConverter.value
   val staticFx  = update.value.matching(configurationFilter(NativeImageSupport.name)) // static JavaFX, if any
   val classpath = ((Runtime / fullClasspath).value.map(entry => converter.toPath(entry.data).toFile) ++ staticFx).distinct
@@ -41,11 +44,12 @@ def nativeImageOf(name: String, extra: Seq[String] = Nil): Def.Initialize[Task[F
   val base   = (ThisBuild / baseDirectory).value
   val output = base / "target" / "native-image" / name
   IO.createDirectory(output)
-  val arguments = target.value / "native-image.args"
+  val arguments = target.value / s"native-image-$name.args"
   IO.writeLines(
     arguments,
-    Seq("-march=compatibility", "-H:+UnlockExperimentalVMOptions", "-H:+AddAllCharsets", "-H:IncludeLocales=de,en",
-      "-H:-UnlockExperimentalVMOptions") ++ extra ++ Seq(
+    Seq("-march=compatibility", "-H:+UnlockExperimentalVMOptions") ++
+      (if (allCharsets) Seq("-H:+AddAllCharsets") else Nil) ++
+      Seq("-H:IncludeLocales=de,en", "-H:-UnlockExperimentalVMOptions") ++ extra ++ Seq(
       "-cp", "\"" + classpath + "\"",
       "-o", "\"" + (output / name).getAbsolutePath.replace(java.io.File.separatorChar, '/') + "\"",
       (Compile / mainClass).value.get)
@@ -196,4 +200,22 @@ lazy val spikeSqlite = project
     run / fork          := true,
     run / javaOptions  ++= Seq("--enable-native-access=ALL-UNNAMED", "-Xmx2g"),
     nativeImage := nativeImageOf("d03-sqlite", Seq("--enable-native-access=ALL-UNNAMED")).value
+  )
+
+/** D0.5: MIME against the reference (8.10). A generated corpus through the own reader and through Angus Mail, which
+  * stays on the test classpath; the own reader alone in the Native Image, with and without all character sets (A-M6).
+  * `Corpus` writes the corpus, `Main` reads it (JVM and Native Image), `Test / runMain ...Compare` compares.
+  */
+lazy val spikeMime = project
+  .in(file("spikes/d05-mime"))
+  .dependsOn(mime.jvm(scalaV), platformJvm)
+  .settings(
+    moduleName          := "spike-d05-mime",
+    publish / skip      := true,
+    libraryDependencies += "org.eclipse.angus" % "angus-mail" % "2.0.5" % Test,
+    Compile / mainClass := Some("com.anjunar.jmail.spike.mime.Main"),
+    run / fork          := true,
+    Test / run / fork   := true,
+    nativeImage         := nativeImageOf("d05-mime").value,
+    nativeImageLean     := nativeImageOf("d05-mime-lean", allCharsets = false).value
   )

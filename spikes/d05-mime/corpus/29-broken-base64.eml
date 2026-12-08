@@ -1,0 +1,11 @@
+From: Sender <sender@example.org>
+To: Receiver <receiver@example.net>
+Date: Tue, 08 Dec 2026 10:00:00 +0100
+Message-ID: <1692620140@example.org>
+Subject: Base64 kaputt
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+R3LDvMOfZSBhdXMgS8O2bG4h*
+IGRhcyBFbmRlIGZlaGx0

@@ -17,7 +17,10 @@ final case class ContentType(primary: String, sub: String, params: Map[String, S
   def isMessage: Boolean                = primary == "message" && (sub == "rfc822" || sub == "global")
 
 object ContentType:
-  val textPlain: ContentType = ContentType("text", "plain", Map("charset" -> "us-ascii"))
+  /** The default (RFC 2045 5.2). Without a charset parameter, so that a text part can tell "none declared" from
+    * "us-ascii declared"; [[MimePart.charset]] still reads it as us-ascii.
+    */
+  val textPlain: ContentType = ContentType("text", "plain", Map.empty)
   val message: ContentType   = ContentType("message", "rfc822", Map.empty)
 
   /** None when there is no usable `type/subtype`: the caller then takes the default (RFC 2045 5.2). */

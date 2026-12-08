@@ -1,0 +1,8 @@
+From: Jürgen Müller <juergen@example.org>
+To: Zoë <zoe@example.net>
+Subject: Grüße ✓ ohne Kodierung
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Körper

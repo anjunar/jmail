@@ -1,0 +1,17 @@
+From: Sender <sender@example.org>
+To: Receiver <receiver@example.net>
+Date: Tue, 08 Dec 2026 10:00:00 +0100
+Message-ID: <172343216@example.org>
+Subject: Ohne Abschluss
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=open
+
+--open
+Content-Type: text/plain
+
+erster Teil
+--open
+Content-Type: text/plain; name=b.txt
+Content-Disposition: attachment
+
+zweiter Teil ohne Ende

@@ -1,0 +1,9 @@
+From: Sender <sender@example.org>
+To: Receiver <receiver@example.net>
+Date: Tue, 08 Dec 2026 10:00:00 +0100
+Message-ID: <530982999@example.org>
+Subject: =?x-foobar?Q?unbekannt?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=x-foobar
+
+plain text in an unknown set

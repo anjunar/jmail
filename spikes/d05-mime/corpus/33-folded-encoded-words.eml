@@ -1,0 +1,11 @@
+From: Sender <sender@example.org>
+To: Receiver <receiver@example.net>
+Date: Tue, 08 Dec 2026 10:00:00 +0100
+Message-ID: <2097019625@example.org>
+Subject: =?UTF-8?B?RWluIHNlaHIgbGFuZ2VyIEJldHJlZmYgbWl0IFVtbGF1dGVuOiDDhHBmZWwsIMOWbA==?=
+ =?UTF-8?B?IHVuZCDDnGJlcm11dCwgw7xiZXIgbWVocmVyZSBaZWlsZW4gZ2VmYWx0ZXQ=?=
+ plain tail
+MIME-Version: 1.0
+Content-Type: text/plain
+
+x

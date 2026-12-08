@@ -1,0 +1,90 @@
+35 messages, 25 read the same, 10 differ in 16 field(s) in all
+
+corpus (35 messages, 12939 bytes), own reader: 0,352 ms per round (sink 73000)
+corpus, Angus Mail: 6,359 ms per round (sink 71000)
+large message (26 MB), own reader: 41,763 ms per round (sink 120)
+large message, Angus Mail: 226,203 ms per round (sink 120)
+
+== 01-plain-ascii: same
+== 02-latin1-qp: same
+== 03-cp1252-labeled-latin1: 1 field(s) differ
+  part [] content
+    ours:  Grüße aus Köln: „Anführungszeichen“, € 12,50 — Straße
+    angus: Grüße aus Köln: Anführungszeichen,  12,50  Straße
+== 04-utf8-base64-split-word: 1 field(s) differ
+  subject
+    ours:  Grüße ✓
+    angus: Gr��ße ✓
+== 05-koi8r-8bit: same
+== 06-shiftjis-iso2022jp-subject: same
+== 07-iso2022jp-7bit: same
+== 08-gb2312: same
+== 09-big5: same
+== 10-ks_c_5601: same
+== 11-utf7: 2 field(s) differ
+  subject
+    ours:  Grüße
+    angus: =?utf-7?Q?Gr+APwA3w-e?=
+  part [] content
+    ours:  Grüße aus Köln + mehr
+    angus: <UnsupportedEncodingException: utf-7>
+== 12-unknown-charset: 2 field(s) differ
+  subject
+    ours:  unbekannt
+    angus: =?x-foobar?Q?unbekannt?=
+  part [] content
+    ours:  plain text in an unknown set
+    angus: <UnsupportedEncodingException: x-foobar>
+== 13-raw-utf8-headers: same
+== 14-raw-latin1-headers: 2 field(s) differ
+  subject
+    ours:  Grüße roh
+    angus: Gr��e roh
+  from
+    ours:  Jürgen <j@example.org>
+    angus: J�rgen <j@example.org>
+== 15-alternative: same
+== 16-attachment-names: same
+== 17-related-inline-image: same
+== 18-forwarded-message: same
+== 19-digest: 3 field(s) differ
+  structure
+    ours:  [] multipart/digest, [1] message/rfc822, [1] text/plain, [2] message/rfc822, [2] text/plain
+    angus: [] multipart/digest, [1] text/plain, [2] text/plain
+  part [1] content
+    ours:  
+    angus: Subject: eins⏎⏎erste
+  part [2] content
+    ours:  
+    angus: Subject: zwei⏎⏎zweite
+== 20-signed: same
+== 21-delivery-report: same
+== 22-missing-close-delimiter: same
+== 23-padding-and-lookalike: same
+== 24-lf-only: same
+== 25-malformed-headers: same
+== 26-no-content-type-8bit-utf8: 1 field(s) differ
+  part [] content
+    ours:  UTF-8 ohne Angabe: Grüße
+    angus: UTF-8 ohne Angabe: GrÃ¼Ãe
+== 27-format-flowed: 1 field(s) differ
+  part [] content
+    ours:  Dies ist ein Absatz, der umbrochen wurde.⏎> Ein Zitat, das weitergeht.⏎>> Tiefer zitiert.⏎⏎-- kein Trenner, gestopft⏎⏎-- ⏎Signatur
+    angus: Dies ist ein Ab ⏎satz, der  ⏎umbrochen wurde.⏎> Ein Zitat, das  ⏎> weitergeht.⏎>> Tiefer  ⏎>> zitiert.⏎ ⏎ -- kein Trenner, gestopft⏎⏎-- ⏎Signatur
+== 28-broken-qp: same
+== 29-broken-base64: same
+== 30-address-forms: 2 field(s) differ
+  from
+    ours:  Müller, Hans <hans@example.org>
+    angus: M�ller, Hans <hans@example.org>
+  cc
+    ours:  Old Style <old@example.org> | Zöe <zoe@example.net> | routed@example.org
+    angus: Old Style <old@example.org> | Zöe <zoe@example.net> | @r1,@r2:routed@example.org
+== 31-odd-content-type: same
+== 32-deep-nesting: same
+== 33-folded-encoded-words: same
+== 34-latin2: same
+== 35-mislabeled-utf8-as-latin1: 1 field(s) differ
+  part [] content
+    ours:  Grüße
+    angus: GrÃ¼Ãe
