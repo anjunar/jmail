@@ -1,0 +1,18 @@
+runtime: Native Image (Substrate VM)
+sqlite 3.53.4, FTS5 true, threadsafe true
+store: reusing 1000000 rows
+database: 765,0 MB
+RESULT first page (60 rows) after open: 0,96 ms (B-M3: <= 300 ms)
+RESULT first page again: median 0,04 ms, max 0,05 ms
+RESULT id index of 1000000 rows over FFM: median 99,50 ms, max 123,58 ms
+RESULT same scan inside SQLite (no row crosses): median 75,66 ms, max 86,92 ms
+RESULT page of 50 rows by id at random positions: median 0,06 ms, max 0,07 ms
+RESULT search common word    ol\u00f6sane                   50 hits: first median 0,09 ms, max 0,09 ms; by rank median 2286,57 ms, max 3114,93 ms; newest first median 338,46 ms, max 407,94 ms; by rowid desc median 0,14 ms, max 0,15 ms
+RESULT search frequent word  \u00fcdiru                     50 hits: first median 0,08 ms, max 0,08 ms; by rank median 66,47 ms, max 76,86 ms; newest first median 60,80 ms, max 66,81 ms; by rowid desc median 0,15 ms, max 0,17 ms
+RESULT search middling word  gozomika                       50 hits: first median 0,07 ms, max 0,08 ms; by rank median 15,69 ms, max 17,31 ms; newest first median 24,66 ms, max 42,62 ms; by rowid desc median 0,10 ms, max 0,11 ms
+RESULT search rare word      nete                           50 hits: first median 0,07 ms, max 0,07 ms; by rank median 43,27 ms, max 53,58 ms; newest first median 38,64 ms, max 40,11 ms; by rowid desc median 0,13 ms, max 0,19 ms
+RESULT search two words      kaanfate vope                  50 hits: first median 0,15 ms, max 0,15 ms; by rank median 64,91 ms, max 65,73 ms; newest first median 52,72 ms, max 54,53 ms; by rowid desc median 0,30 ms, max 0,31 ms
+RESULT search prefix         bef*                           50 hits: first median 8,40 ms, max 8,65 ms; by rank median 144,25 ms, max 148,95 ms; newest first median 99,97 ms, max 103,03 ms; by rowid desc median 10,88 ms, max 11,00 ms
+RESULT search phrase         "hudi faan"                    50 hits: first median 0,36 ms, max 0,37 ms; by rank median 74,42 ms, max 75,03 ms; newest first median 50,07 ms, max 51,98 ms; by rowid desc median 0,98 ms, max 1,07 ms
+RESULT search sender column  participants:kavo              50 hits: first median 0,27 ms, max 0,35 ms; by rank median 14,51 ms, max 16,64 ms; newest first median 14,68 ms, max 17,03 ms; by rowid desc median 0,28 ms, max 0,28 ms
+RESULT search no hit         zzzzqq                          0 hits: first median 0,07 ms, max 0,07 ms; by rank median 0,08 ms, max 0,09 ms; newest first median 0,07 ms, max 0,07 ms; by rowid desc median 0,07 ms, max 0,07 ms

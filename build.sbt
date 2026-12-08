@@ -27,6 +27,30 @@ def jdkTool(javaHome: Option[File], name: String): String = {
   homes.flatMap(home => names.map(n => home / "bin" / n)).find(_.isFile).map(_.getAbsolutePath).getOrElse(names.head)
 }
 
+
+/** The Native Image of a spike into target/native-image/<name>; `extra` are further options (metadata, access). */
+def nativeImageOf(name: String, extra: Seq[String] = Nil): Def.Initialize[Task[File]] = Def.task { Def.uncached {
+  val converter = fileConverter.value
+  val classpath = (Runtime / fullClasspath).value
+    .map(entry => converter.toPath(entry.data).toFile.getAbsolutePath.replace(java.io.File.separatorChar, '/'))
+    .mkString(java.io.File.pathSeparator)
+  val base   = (ThisBuild / baseDirectory).value
+  val output = base / "target" / "native-image" / name
+  IO.createDirectory(output)
+  val arguments = target.value / "native-image.args"
+  IO.writeLines(
+    arguments,
+    Seq("-march=compatibility", "-H:+UnlockExperimentalVMOptions", "-H:+AddAllCharsets", "-H:IncludeLocales=de,en",
+      "-H:-UnlockExperimentalVMOptions") ++ extra ++ Seq(
+      "-cp", "\"" + classpath + "\"",
+      "-o", "\"" + (output / name).getAbsolutePath.replace(java.io.File.separatorChar, '/') + "\"",
+      (Compile / mainClass).value.get)
+  )
+  val exit = scala.sys.process.Process(Seq(jdkTool(javaHome.value, "native-image"), "@" + arguments.getAbsolutePath), base).!
+  if (exit != 0) sys.error(s"Native Image exited with code $exit")
+  output / (if (sys.props("os.name").toLowerCase.startsWith("windows")) s"$name.exe" else name)
+} }
+
 val testSettings: Seq[Def.Setting[?]] = Seq(
   libraryDependencies += "org.scalatest" %% "scalatest-funsuite" % scalaTestVersion % Test
 )
@@ -103,34 +127,7 @@ lazy val spikeImap = ProjectMatrix("spikeImap", file("spikes/d02-imap"), getClas
     axisValues    = Nil,
     configure     = _.dependsOn(platformJvm).settings(
       run / fork := true,
-      nativeImage := Def.uncached {
-        val converter = fileConverter.value
-        val classpath = (Runtime / fullClasspath).value
-          .map(entry => converter.toPath(entry.data).toFile.getAbsolutePath.replace('\\', '/'))
-          .mkString(java.io.File.pathSeparator)
-        val base   = (ThisBuild / baseDirectory).value
-        val output = base / "target" / "native-image" / "d02-imap"
-        IO.createDirectory(output)
-        val arguments = target.value / "native-image.args"
-        IO.writeLines(
-          arguments,
-          Seq(
-            "-march=compatibility",
-            "-H:+UnlockExperimentalVMOptions",
-            "-H:+AddAllCharsets",
-            "-H:IncludeLocales=de,en",
-            "-H:-UnlockExperimentalVMOptions",
-            "-cp",
-            "\"" + classpath + "\"",
-            "-o",
-            "\"" + (output / "d02-imap").getAbsolutePath.replace('\\', '/') + "\"",
-            (Compile / mainClass).value.get
-          )
-        )
-        val exit = scala.sys.process.Process(Seq(jdkTool(javaHome.value, "native-image"), "@" + arguments.getAbsolutePath), base).!
-        if (exit != 0) sys.error(s"Native Image exited with code $exit")
-        output / (if (sys.props("os.name").toLowerCase.startsWith("windows")) "d02-imap.exe" else "d02-imap")
-      }
+      nativeImage := nativeImageOf("d02-imap").value
     )
   )
   .nativePlatform(
@@ -152,4 +149,36 @@ lazy val spikeBrowser = project
     run / fork          := true,
     run / javaOptions  ++= Seq("--enable-native-access=ALL-UNNAMED",
       s"-Djmail.browser.host=${((ThisBuild / baseDirectory).value / "target" / "native" / "browser" / "out" / "jmail-browser.exe").getAbsolutePath}")
+  )
+
+/** The desktop platform (13, 14): SQLite over FFM for now; secrets, trust, notifications and the window follow with
+  * jmail_native (14.2).
+  */
+lazy val platformDesktop = project
+  .in(file("modules/platform-desktop"))
+  .dependsOn(spi.jvm(scalaV), platformJvm)
+  .settings(
+    moduleName := "jmail-platform-desktop",
+    testSettings,
+    Test / fork := true,
+    Test / javaOptions += "--enable-native-access=ALL-UNNAMED"
+  )
+
+/** D0.3: SQLite over FFM with FTS5 and a million rows; a list of a million ids in JavaFX. `Main` measures the store on
+  * the console (JVM and Native Image), `ListMain` the list in a JavaFX window.
+  */
+lazy val spikeSqlite = project
+  .in(file("spikes/d03-sqlite"))
+  .dependsOn(platformDesktop)
+  .settings(
+    moduleName          := "spike-d03-sqlite",
+    publish / skip      := true,
+    libraryDependencies ++= openJfxDependencies ++ Seq(
+      "com.anjunar" %% "scala-ee-property"        % familyV,
+      "com.anjunar" %% "scala-ee-property-javafx" % familyV
+    ),
+    Compile / mainClass := Some("com.anjunar.jmail.spike.sqlite.Main"),
+    run / fork          := true,
+    run / javaOptions  ++= Seq("--enable-native-access=ALL-UNNAMED", "-Xmx2g"),
+    nativeImage := nativeImageOf("d03-sqlite", Seq("--enable-native-access=ALL-UNNAMED")).value
   )

@@ -1,0 +1,8 @@
+HotSpot 25.0.4.1, OpenJFX 26.0.2, 1000000 ids, ListView with fixed cell size 24, 700x800 window, 60 Hz display
+RESULT id index: 1000000 ids in 69 ms
+RESULT A ListProperty + bridge: built in 40 ms, +31 MB heap, first frame after 84 ms
+RESULT A ListProperty + bridge: 720 frames, median 16,0 ms, p99 32,1 ms, max 61,5 ms, over 33 ms: 1
+RESULT B FXCollections: built in 35 ms, +28 MB heap, first frame after 5 ms
+RESULT B FXCollections: 720 frames, median 16,0 ms, p99 32,1 ms, max 32,8 ms, over 33 ms: 0
+RESULT C virtual list: built in 0 ms, +-0 MB heap, first frame after 4 ms
+RESULT C virtual list: 720 frames, median 16,1 ms, p99 32,2 ms, max 40,4 ms, over 33 ms: 1
