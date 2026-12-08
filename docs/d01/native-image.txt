@@ -1,0 +1,21 @@
+    30 ms  JavaFX window: hwnd=0x480bb0 scale=1.0 dpi=96
+   553 ms  RESULT host hello after 417 ms (host-internal 188 ms): {"cef":"158.0.7+g8900448+chromium-158.0.8127.108","chromium":"158.0.8127.108","ms":188,"oldest":1,"protocol":1,"sandbox":true,"type":"hello"}
+   583 ms  RESULT mail browser created after 27 ms
+   682 ms  RESULT first mail loaded after 127 ms (546 ms after host start): Some({"browser":1,"loading":false,"ms":328,"status":200,"type":"loadState","url":"jmail-msg://doc/1"})
+  2183 ms  RESULT titles seen: "Testmail", "Testmail" (a script ran if one says RAN)
+  2193 ms  RESULT requests denied by the host: 0 
+  2325 ms  RESULT click on the link -> {"browser":1,"gesture":true,"newWindow":false,"type":"navigationRequest","url":"https://example.org/link"}
+  3251 ms  RESULT bounds after resize (4,39,956,801), last setBounds (4,39,956,801), stage (1400.0,900.0,1.0)
+  3561 ms  RESULT key not consumed by the page -> {"browser":1,"code":458816,"event":0,"modifiers":256,"type":"keyUnhandled"}
+  3663 ms  RESULT document switches (loadDocument -> loaded) ms: 13, 8, 9, 11, 10, 10, 8, 8, 11, 9; median 10
+  5352 ms  RESULT without CSP: titles "Mail 1", "Mail 1", "Mail 2", "Mail 2", "Mail 3", "Mail 3", "Mail 4", "Mail 4", "Mail 5", "Mail 5", "Mail 6", "Mail 6", "Mail 7", "Mail 7", "Mail 8", "Mail 8", "Mail 9", "Mail 9", "Mail 10", "Mail 10", "Testmail", "Testmail"
+  5352 ms  RESULT without CSP: requests denied by the host: 5 "https://example.org/remote.css", "https://example.org/tracker.png", "http://example.org/plain.gif", "https://example.org/svg.png", "https://example.org/bg.png"
+  5353 ms  RESULT JavaFX window still showing after closeBrowser: true
+  8434 ms  RESULT host processes:
+  pid=42472 122 MB type=browser no-sandbox=false
+  pid=42972 71 MB type=gpu-process no-sandbox=false
+  pid=28128 34 MB type=utility/network.mojom.NetworkService no-sandbox=false
+  pid=13552 17 MB type=utility/storage.mojom.StorageService no-sandbox=false
+  pid=15800 43 MB type=renderer no-sandbox=false
+  pid=42784 29 MB type=renderer no-sandbox=false
+  pid=13800 61 MB type=renderer no-sandbox=false

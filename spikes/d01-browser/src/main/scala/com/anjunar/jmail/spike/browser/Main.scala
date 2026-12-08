@@ -209,11 +209,29 @@ object Win32:
 
   def dpi(hwnd: Long): Int = dpiFor.invokeWithArguments(MemorySegment.ofAddress(hwnd)).asInstanceOf[Int]
 
+/** A PNG writer without AWT, so that the Native Image needs no java.desktop: RGBA rows, deflated, with CRC. */
 object Png:
   def write(image: WritableImage, file: File): Unit =
     file.getParentFile.mkdirs()
     val w = image.getWidth.toInt; val h = image.getHeight.toInt
-    val out = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
     val reader = image.getPixelReader
-    for y <- 0 until h; x <- 0 until w do out.setRGB(x, y, reader.getArgb(x, y))
-    javax.imageio.ImageIO.write(out, "png", file)
+    val raw = java.io.ByteArrayOutputStream(h * (w * 4 + 1))
+    for y <- 0 until h do
+      raw.write(0)
+      for x <- 0 until w do
+        val p = reader.getArgb(x, y)
+        raw.write(p >>> 16 & 0xff); raw.write(p >>> 8 & 0xff); raw.write(p & 0xff); raw.write(p >>> 24 & 0xff)
+    val zipped = java.io.ByteArrayOutputStream()
+    val z      = java.util.zip.DeflaterOutputStream(zipped)
+    raw.writeTo(z); z.close()
+    val out = java.io.DataOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(file)))
+    def chunk(kind: String, data: Array[Byte]): Unit =
+      val crc = java.util.zip.CRC32()
+      crc.update(kind.getBytes(StandardCharsets.US_ASCII)); crc.update(data)
+      out.writeInt(data.length); out.writeBytes(kind); out.write(data); out.writeInt(crc.getValue.toInt)
+    out.write(Array[Byte](-119, 80, 78, 71, 13, 10, 26, 10))
+    val header = java.nio.ByteBuffer.allocate(13).putInt(w).putInt(h).put(8.toByte).put(6.toByte).put(0.toByte).put(0.toByte).put(0.toByte)
+    chunk("IHDR", header.array())
+    chunk("IDAT", zipped.toByteArray)
+    chunk("IEND", Array.emptyByteArray)
+    out.close()

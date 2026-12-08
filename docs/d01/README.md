@@ -16,7 +16,7 @@ Ablauf: `cmake --build target/native/browser --config Release`, dann `sbt --serv
 
 ## Ergebnisse (Lauf vom 2026-12-08, Windows 11, Skalierung 1,0)
 
-| Frage | Ergebnis |
+| Frage | Ergebnis (JVM) |
 | --- | --- |
 | Start des Hosts bis `hello` | 141 ms (davon 93 ms im Host bis `OnContextInitialized`); `sandbox: true` |
 | `createBrowser` bis `created` | 26 ms |
@@ -32,6 +32,16 @@ Ablauf: `cmake --build target/native/browser --config Release`, dann `sbt --serv
 | Prozesse | Browser 123 MB, GPU 72 MB, Netzwerk 34 MB, Speicher 17 MB, Renderer 29 bis 57 MB; kein Prozess mit `--no-sandbox` |
 
 `chrome://sandbox` (Profil `web`): Renderer laufen mit `Lockdown` und Integritätsstufe `Untrusted`, GPU mit `Limited`/`Low`.
+
+### Im Native Image ([native-image.txt](native-image.txt))
+
+Die Bühne als Native Image mit statischem JavaFX wie in JCommander (`jfx-static-feature` 1.1.1, `jfx-static-libs`
+26.0.2-1; `sbt --server "spikeBrowser/nativeImage"`, 54 MB). Dasselbe Szenario, dieselben Ergebnisse: Skript läuft
+nicht, der Host lehnt ohne CSP alle 5 Anfragen ab, der Link wird gemeldet, F7 kommt als `keyUnhandled`, das Fenster
+überlebt `closeBrowser`, kein Prozess ohne Sandbox. Das JavaFX-Fenster steht 30 ms nach dem Start des Programms,
+`hello` kam nach 417 ms (erster Lauf nach dem Bau, 188 ms davon im Host), die erste Mail nach 546 ms; Nachrichtenwechsel
+im Median 10 ms. Prozessstart und Pipes laufen im Image ohne Zutun. Die Bildschirmaufnahme schreibt PNG jetzt ohne AWT;
+AWT zieht das statische JavaFX trotzdem herein (`awt.dll` neben dem Programm).
 
 ## Erkenntnisse
 
@@ -53,8 +63,6 @@ Ablauf: `cmake --build target/native/browser --config Release`, dann `sbt --serv
 
 ## Offen
 
-- Das Szenario lief unter der JVM. Die Bühne als Native Image (statisches JavaFX wie in JCommander) ist noch nicht
-  gebaut; Prozessstart und Pipes sind gewöhnliches JDK, ein Risiko sehe ich dort nicht, geprüft ist es aber nicht.
 - Skalierung ≠ 1,0 und Wechsel zwischen Monitoren mit verschiedener DPI sind nicht gemessen (Rechner läuft mit 96 dpi).
 - `NetworkServiceSandbox` und `RendererAppContainer` einschalten und die Folgen messen.
 - Fokus zurück in die Anwendung (`focusLeft` bei Tab am Ende der Seite) ist eingebaut, aber im Szenario nicht ausgelöst.

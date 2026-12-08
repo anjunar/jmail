@@ -17,6 +17,9 @@ ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-en
 // ScalaTest 3.2.20 was built against Scala Native 0.5.10; 0.5.x is binary compatible within the series.
 ThisBuild / libraryDependencySchemes += "org.scala-native" % "test-interface_native0.5_3" % VersionScheme.Always
 
+/** Libraries only the Native Image needs: static JavaFX (as JCommander, 19.3). */
+lazy val NativeImageSupport = config("nativeImageSupport").hide
+
 lazy val nativeImage = taskKey[File]("Build the GraalVM native executable of a spike into target/native-image")
 
 /** A tool of the JDK that runs sbt (`native-image`), with the Windows suffix if needed (as in JCommander). */
@@ -31,8 +34,9 @@ def jdkTool(javaHome: Option[File], name: String): String = {
 /** The Native Image of a spike into target/native-image/<name>; `extra` are further options (metadata, access). */
 def nativeImageOf(name: String, extra: Seq[String] = Nil): Def.Initialize[Task[File]] = Def.task { Def.uncached {
   val converter = fileConverter.value
-  val classpath = (Runtime / fullClasspath).value
-    .map(entry => converter.toPath(entry.data).toFile.getAbsolutePath.replace(java.io.File.separatorChar, '/'))
+  val staticFx  = update.value.matching(configurationFilter(NativeImageSupport.name)) // static JavaFX, if any
+  val classpath = ((Runtime / fullClasspath).value.map(entry => converter.toPath(entry.data).toFile) ++ staticFx).distinct
+    .map(_.getAbsolutePath.replace(java.io.File.separatorChar, '/'))
     .mkString(java.io.File.pathSeparator)
   val base   = (ThisBuild / baseDirectory).value
   val output = base / "target" / "native-image" / name
@@ -141,7 +145,13 @@ lazy val spikeImap = ProjectMatrix("spikeImap", file("spikes/d02-imap"), getClas
 lazy val spikeBrowser = project
   .in(file("spikes/d01-browser"))
   .dependsOn(browserHost)
+  .configs(NativeImageSupport)
   .settings(
+    libraryDependencies ++= Seq(
+      "us.hebi.graalvm" % "jfx-static-feature" % "1.1.1"                  % NativeImageSupport,
+      "us.hebi.graalvm" % "jfx-static-libs"    % s"$openJfxVersion-1" % NativeImageSupport
+    ),
+    nativeImage := nativeImageOf("d01-browser", Seq("--enable-native-access=ALL-UNNAMED")).value,
     moduleName          := "spike-d01-browser",
     publish / skip      := true,
     libraryDependencies ++= openJfxDependencies,
