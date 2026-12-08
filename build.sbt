@@ -71,6 +71,21 @@ lazy val browserHost = project
     libraryDependencies += "com.anjunar" %% "scala-ee-json" % familyV
   )
 
+val openJfxVersion = "26.0.2" // as JCommander (19.3)
+
+lazy val openJfxPlatform: String = {
+  val os  = sys.props("os.name").toLowerCase(java.util.Locale.ROOT)
+  val arm = Set("aarch64", "arm64").contains(sys.props("os.arch"))
+  if (os.startsWith("windows")) if (arm) "win-aarch64" else "win"
+  else if (os.startsWith("mac")) if (arm) "mac-aarch64" else "mac"
+  else if (arm) "linux-aarch64" else "linux"
+}
+
+lazy val openJfxDependencies: Seq[ModuleID] =
+  Seq("javafx-base", "javafx-graphics", "javafx-controls").flatMap { m =>
+    Seq("org.openjfx" % m % openJfxVersion, ("org.openjfx" % m % openJfxVersion).classifier(openJfxPlatform))
+  }
+
 // --- Phase 0 spikes (23.1) -------------------------------------------------------------------------------------------
 
 /** D0.2: IMAP on three runtimes. The same scripted session prints the same protocol on HotSpot, in the Native Image and
@@ -121,4 +136,20 @@ lazy val spikeImap = ProjectMatrix("spikeImap", file("spikes/d02-imap"), getClas
   .nativePlatform(
     scalaVersions = Seq(scalaV),
     settings      = Seq(nativeConfig ~= (_.withMode(scala.scalanative.build.Mode.releaseFast)))
+  )
+
+/** D0.1: Chromium in the JavaFX window. The browser host (native/browser, built by CMake) as a child window of a JavaFX
+  * stage, driven over the pipe. Plain JavaFX: the placeholder component of Scala EE UI (XR-M1) does not exist yet.
+  */
+lazy val spikeBrowser = project
+  .in(file("spikes/d01-browser"))
+  .dependsOn(browserHost)
+  .settings(
+    moduleName          := "spike-d01-browser",
+    publish / skip      := true,
+    libraryDependencies ++= openJfxDependencies,
+    Compile / mainClass := Some("com.anjunar.jmail.spike.browser.Main"),
+    run / fork          := true,
+    run / javaOptions  ++= Seq("--enable-native-access=ALL-UNNAMED",
+      s"-Djmail.browser.host=${((ThisBuild / baseDirectory).value / "target" / "native" / "browser" / "out" / "jmail-browser.exe").getAbsolutePath}")
   )
