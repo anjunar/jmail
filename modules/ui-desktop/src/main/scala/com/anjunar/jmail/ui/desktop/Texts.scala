@@ -1,0 +1,80 @@
+package com.anjunar.jmail.ui.desktop
+
+import java.time.{Instant, LocalDate, ZoneId}
+import java.time.format.{DateTimeFormatter, FormatStyle}
+import java.util.Locale
+
+import com.anjunar.jmail.core.AccountStatus
+import com.anjunar.jmail.domain.{Address, FolderRole, MailError, Message, Timestamp}
+
+/** The words of the desktop view, German for now. The catalogs of 12.9 (German and English, beside the presentation
+  * module, through the translation runtime of Scala EE UI) replace this object; the keys stay.
+  */
+object Texts:
+  private val messages: Map[String, String] = Map(
+    "state.corrupt"        -> "Die Einstellungen waren beschädigt und wurden beiseitegelegt ({0}). JMail beginnt mit den Vorgaben.",
+    "state.readFailed"     -> "Die Einstellungen ließen sich nicht lesen ({0}). Änderungen werden in dieser Sitzung nicht gespeichert.",
+    "state.secondInstance" -> "JMail läuft schon. Änderungen werden in diesem Fenster nicht gespeichert.",
+    "state.saveFailed"     -> "Die Einstellungen ließen sich nicht speichern ({0}).",
+    "list.failed"          -> "Die Nachrichten ließen sich nicht laden ({0}).",
+    "reader.failed"        -> "Die Nachricht ließ sich nicht laden ({0})."
+  )
+
+  def of(message: Message): String =
+    messages.get(message.key) match
+      case Some(pattern) =>
+        message.args.zipWithIndex.foldLeft(pattern)((text, arg) => text.replace(s"{${arg._2}}", String.valueOf(arg._1)))
+      case None => message.key + message.args.mkString(" (", ", ", ")")
+
+  def role(role: FolderRole, name: String): String = role match
+    case FolderRole.Inbox   => "Posteingang"
+    case FolderRole.Drafts  => "Entwürfe"
+    case FolderRole.Sent    => "Gesendet"
+    case FolderRole.Archive => "Archiv"
+    case FolderRole.Trash   => "Papierkorb"
+    case FolderRole.Junk    => "Spam"
+    case FolderRole.All     => "Alle Nachrichten"
+    case FolderRole.Flagged => "Markiert"
+    case FolderRole.None    => name
+
+  def status(status: AccountStatus): String = status match
+    case AccountStatus.Idle                => ""
+    case AccountStatus.Connecting          => "verbindet …"
+    case AccountStatus.Connected           => ""
+    case AccountStatus.Offline(error, _)   => s"offline (${errorText(error)})"
+    case AccountStatus.LoginNeeded(_)      => "Anmeldung nötig"
+    case AccountStatus.Failed(error)       => s"Fehler: ${errorText(error)}"
+
+  def errorText(error: MailError): String = error match
+    case MailError.Unreachable(_)          => "Server nicht erreichbar"
+    case MailError.Timeout(_)              => "Zeitüberschreitung"
+    case MailError.Untrusted(reason, _)    => s"Zertifikat nicht vertrauenswürdig: $reason"
+    case MailError.AuthenticationFailed(_) => "Anmeldung abgelehnt"
+    case MailError.AccessExpired(_)        => "Zugang abgelaufen"
+    case MailError.ProtocolViolation(d)    => s"Protokollfehler: $d"
+    case MailError.Unsupported(f)          => s"nicht unterstützt: $f"
+    case other                             => other.toString.takeWhile(_ != '(')
+
+  def sender(from: Seq[Address]): String =
+    from.headOption.map(a => a.name.filter(_.trim.nonEmpty).getOrElse(a.mailbox)).getOrElse("(kein Absender)")
+
+  def addresses(all: Seq[Address]): String =
+    all.map(a => a.name.filter(_.trim.nonEmpty).fold(a.mailbox)(n => s"$n <${a.mailbox}>")).mkString(", ")
+
+  private val zone  = ZoneId.systemDefault()
+  private val time  = DateTimeFormatter.ofPattern("HH:mm", Locale.GERMANY)
+  private val day   = DateTimeFormatter.ofPattern("dd.MM.yy", Locale.GERMANY)
+  private val full  = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.FULL, FormatStyle.SHORT).withLocale(Locale.GERMANY)
+
+  /** Today the time, otherwise the date: as a list shows it. */
+  def shortDate(t: Timestamp): String =
+    val at = Instant.ofEpochMilli(t.epochMillis).atZone(zone)
+    if at.toLocalDate == LocalDate.now(zone) then at.format(time) else at.format(day)
+
+  def longDate(t: Timestamp): String =
+    if t.epochMillis <= 0 then "" else Instant.ofEpochMilli(t.epochMillis).atZone(zone).format(full)
+
+  def size(bytes: Long): String =
+    if bytes < 1024 then s"$bytes B"
+    else if bytes < 1024 * 1024 then s"${(bytes + 512) / 1024} KB"
+    else f"${bytes / 1048576.0}%.1f MB"

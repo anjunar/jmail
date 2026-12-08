@@ -1,0 +1,28 @@
+/* Phase 1: plain JavaFX (Modena) with a few accents; the theme of Scala EE UI replaces this with phase 6. */
+.root { -fx-font-size: 13px; }
+
+.folders .list-cell:account { -fx-font-weight: bold; }
+.folders .list-cell:unselectable { -fx-text-fill: derive(-fx-text-base-color, 45%); }
+
+.messages .list-cell { -fx-padding: 5 8 5 8; }
+.messages .list-cell .sender { -fx-font-size: 13px; }
+.messages .list-cell .subject { -fx-text-fill: derive(-fx-text-base-color, 25%); }
+.messages .list-cell .when { -fx-font-size: 11px; -fx-text-fill: derive(-fx-text-base-color, 40%); }
+.messages .list-cell:unread .sender,
+.messages .list-cell:unread .subject { -fx-font-weight: bold; -fx-text-fill: -fx-text-base-color; }
+.messages .list-cell:selected .sender,
+.messages .list-cell:selected .subject,
+.messages .list-cell:selected .when { -fx-text-fill: -fx-selection-bar-text; }
+
+.reader-head { -fx-background-color: -fx-background; -fx-border-color: transparent transparent -fx-box-border transparent; }
+.reader-subject { -fx-font-size: 17px; -fx-font-weight: bold; }
+.reader-date { -fx-text-fill: derive(-fx-text-base-color, 35%); }
+.attachment { -fx-background-color: derive(-fx-base, -6%); -fx-background-radius: 3; -fx-padding: 2 6 2 6; }
+.error { -fx-text-fill: #b3261e; }
+
+.remote-bar { -fx-background-color: #fff4ce; }
+.notice { -fx-background-color: #fde7e9; }
+.status { -fx-font-size: 11px; }
+
+.web-pane { -fx-background-color: white; }
+.web-note { -fx-text-fill: derive(-fx-text-base-color, 40%); }

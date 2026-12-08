@@ -338,6 +338,45 @@ lazy val platformDesktop = project
     Test / javaOptions ++= sys.env.get("JMAIL_TEST_CREDENTIALS").map(v => s"-Djmail.test.credentials=$v").toSeq
   )
 
+// --- Desktop view and application ------------------------------------------------------------------------------------
+
+/** The browser host of this build, for running from sbt; the installed one lies beside JMail.exe (14.4). */
+lazy val devBrowserHost: Def.Initialize[String] = Def.setting {
+  ((ThisBuild / baseDirectory).value / "target" / "native" / "browser" / "out" / "jmail-browser.exe").getAbsolutePath
+}
+
+/** The desktop view (12.7): plain JavaFX controls on the view models through the bridge of scala-ee-property, the web
+  * area on the browser host.
+  */
+lazy val uiDesktop = project
+  .in(file("modules/ui-desktop"))
+  .dependsOn(presentation, browserHost, spiTestkit.jvm(scalaV) % Test)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(cdiLibrarySettings)
+  .settings(
+    moduleName := "jmail-ui-desktop",
+    testSettings,
+    libraryDependencies ++= openJfxDependencies :+ ("com.anjunar" %% "scala-ee-property-javafx" % familyV)
+  )
+
+/** The desktop application (14.7): `cdiApplication := true` gathers the beans of every module. */
+lazy val appDesktop = project
+  .in(file("modules/app-desktop"))
+  .dependsOn(uiDesktop, platformDesktop, imap.jvm(scalaV), sasl.jvm(scalaV), spiTestkit.jvm(scalaV) % Test)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    moduleName          := "jmail-app-desktop",
+    cdiApplication      := true,
+    reflectionScope     := ReflectionScope.Annotated,
+    testSettings,
+    libraryDependencies += "com.anjunar" %% "scala-ee-cdi-testkit" % familyV % Test,
+    Compile / mainClass := Some("com.anjunar.jmail.app.Main"),
+    Compile / run / fork := true,
+    Compile / run / javaOptions ++= Seq("--enable-native-access=ALL-UNNAMED", s"-Djmail.browser.host=${devBrowserHost.value}"),
+    Test / run / fork    := true,
+    Test / run / javaOptions ++= Seq("--enable-native-access=ALL-UNNAMED", s"-Djmail.browser.host=${devBrowserHost.value}")
+  )
+
 /** D0.3: SQLite over FFM with FTS5 and a million rows; a list of a million ids in JavaFX. `Main` measures the store on
   * the console (JVM and Native Image), `ListMain` the list in a JavaFX window.
   */

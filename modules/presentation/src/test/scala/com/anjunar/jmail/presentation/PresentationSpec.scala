@@ -240,6 +240,56 @@ final class PresentationSpec extends AnyFunSuite:
         store.close()
       }
 
+  test("the first start: no account, the form adds one, its password goes to the secret store, its inbox opens"):
+    val server = MemoryImapServer(password = "geheim123")
+    server.create("INBOX")
+    server.deliver("INBOX", reply)
+    val files   = MemoryAppFiles()
+    val tasks   = InlineTasks()
+    val secrets = MemorySecretStore()
+    CdiTestKit
+      .of(
+        Reflection.of[JsonStateCodec],
+        Reflection.of[DefaultStateStore],
+        Reflection.of[DefaultAccounts],
+        Reflection.of[DefaultViewModels],
+        Reflection.of[ImapBackendFactory],
+        Reflection.of[PlainMechanism],
+        Reflection.of[LoginMechanism],
+        Reflection.of[ScramSha256Mechanism]
+      )
+      .mock[AppFiles](files)
+      .mock[Tasks](tasks)
+      .mock[AppThread](ManualAppThread())
+      .mock[Log](MemoryLog())
+      .mock[SecretStore](secrets)
+      .mock[Crypto](TestCrypto())
+      .mock[Charsets](JdkTestCharsets)
+      .mock[TransportConnector](server.connector)
+      .run { container =>
+        val store = container.select[StateStore].get
+        store.initialize()
+        val ws = container.select[ViewModels].get.workspace()
+        ws.start()
+        assert(ws.folders.rows.isEmpty && ws.navigation.folder.get.isEmpty)
+        val password = "geheim123".toCharArray
+        val id = ws.addAccount(AccountForm("", "ada@example.org", " imap.example.org ", 993,
+          com.anjunar.jmail.state.Security.Implicit, "ada", password))
+        assert(id == "a1")
+        assert(password.forall(_ == '\u0000'), "the form's password is overwritten")
+        assert(secrets.secrets.get("jmail/a1").contains("geheim123"))
+        val account = store.state.accounts(0)
+        assert(account.name.get == "ada@example.org" && account.incoming.get.host == "imap.example.org")
+        assert(ws.navigation.folder.get.contains(FolderKey("a1", "INBOX")))
+        assert(ws.messages.rows.snapshot.map(_.subject) == Seq("Re: Frage"))
+        tasks.advance(StateStore.DebounceMillis)
+        val saved = files.text(AppDirectory.Config, StateStore.FileName).getOrElse("")
+        assert(saved.contains("imap.example.org") && !saved.contains("geheim123"), "no secret in config.json")
+        ws.close()
+        container.select[com.anjunar.jmail.core.Accounts].get.close()
+        store.close()
+      }
+
   test("a defective config.json becomes a note; dismissing it removes it"):
     val files = MemoryAppFiles()
     files.files(AppDirectory.Config -> StateStore.FileName) = "{ broken".getBytes(StandardCharsets.UTF_8)

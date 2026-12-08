@@ -6,7 +6,7 @@ import com.anjunar.jmail.core.Accounts
 import com.anjunar.jmail.domain.{FolderRole, Message}
 import com.anjunar.jmail.mime.MimeCharsets
 import com.anjunar.jmail.spi.Charsets
-import com.anjunar.jmail.state.{FolderRef, StateStore}
+import com.anjunar.jmail.state.{AccountState, FolderRef, Identity, PasswordAuth, Security, ServerSettings, StateStore}
 import com.anjunar.scalaee.cdi.context.ApplicationScoped
 import com.anjunar.scalaee.property.{ListProperty, ReadOnlyListProperty, Subscription}
 import com.anjunar.scalaee.reflection.annotation.reflect
@@ -45,6 +45,21 @@ final class WorkspaceModel(accounts: Accounts, store: StateStore, charsets: Mime
   /** The password of an account, from the login prompt; the session tries again at once. */
   def login(account: String, password: Array[Char]): Unit = accounts.setPassword(account, password)
 
+  /** A new IMAP account with a password (phase 1), from the form of the view: into the state, its password into the
+    * secret store, and its session starts. The id is the next free `a<n>`.
+    */
+  def addAccount(form: AccountForm): String =
+    val taken = state.accounts.iterator.map(_.id.get).toSet
+    val id    = Iterator.from(1).map(n => s"a$n").find(!taken(_)).get
+    val name  = if form.name.trim.nonEmpty then form.name.trim else form.address.trim
+    state.accounts.add(AccountState.of(id, name, ServerSettings(form.host.trim, form.port, form.security),
+      ServerSettings(port = 465), PasswordAuth(form.user.trim, ""), Seq(Identity(name, form.address.trim, ""))))
+    store.scheduleSave()
+    accounts.setPassword(id, form.password)
+    java.util.Arrays.fill(form.password, '\u0000')
+    accounts.refresh()
+    id
+
   def close(): Unit =
     subscriptions.foreach(_.close())
     subscriptions = Vector.empty
@@ -80,6 +95,16 @@ final class WorkspaceModel(accounts: Accounts, store: StateStore, charsets: Mime
     if holder.get != ref then
       holder.set(ref)
       store.scheduleSave()
+
+/** What the view asks for a new account; the password is overwritten once it is stored. */
+final case class AccountForm(
+    name: String,
+    address: String,
+    host: String,
+    port: Int,
+    security: Security,
+    user: String,
+    password: Array[Char])
 
 object WorkspaceModel:
   def roleId(role: FolderRole): String = role.toString.toLowerCase(Locale.ROOT)
