@@ -79,6 +79,10 @@ lazy val spiTestkit = shared("spiTestkit", "modules/spi-testkit")
   .dependsOn(spi)
   .settings(publish / skip := true)
 
+/** MIME (8.7): reading for now; writing follows with SMTP. */
+lazy val mime = shared("mime", "modules/mime")
+  .dependsOn(spi)
+
 lazy val imap = shared("imap", "modules/protocol-imap")
   .dependsOn(spi, spiTestkit % Test)
 
