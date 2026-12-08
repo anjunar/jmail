@@ -196,12 +196,23 @@ class BrowserHostSpec extends AnyFunSuite:
     val f = Fixture()
     f.host.open(BrowserProfile.Mail, 0, Bounds(0, 0, 1, 1), Recorder())
     f.running()
-    f.host.shutdown()
-    assert(f.launcher.closed)
-    f.launcher.exit(0)
+    f.host.shutdown() // the scripted host exits when its input closes, as the real one does
+    assert(f.launcher.closed && !f.launcher.killed)
     f.tasks.advance(10 * 60 * 1000L)
     assert(f.launcher.launches == 1)
     assert(f.host.state == HostState.Stopped)
+  }
+
+  test("shutdown kills a host that does not end when asked") {
+    val f = Fixture()
+    f.running()
+    f.launcher.exitOnClose = false
+    f.launcher.exitOnKill = true
+    val started = System.nanoTime()
+    val quit    = Thread.ofPlatform().start(() => f.host.shutdown())
+    quit.join(3 * BrowserHost.ShutdownMillis)
+    assert(!quit.isAlive && f.launcher.killed)
+    assert(System.nanoTime() - started >= BrowserHost.ShutdownMillis * 1000000L)
   }
 
 object BrowserHostSpec:
@@ -224,6 +235,10 @@ object BrowserHostSpec:
     var launches = 0
     var closed   = false
     var killed   = false
+    /** A well-behaved host exits when its input closes; a hanging one only when killed. */
+    var exitOnClose = true
+    /** Most tests let the host's exit come when they say; one wants it as soon as the host is killed. */
+    var exitOnKill  = false
     val sent     = mutable.ArrayBuffer[Frame]()
     private var onFrame: Frame => Unit = _ => ()
     private var onExit: Int => Unit    = _ => ()
@@ -236,8 +251,12 @@ object BrowserHostSpec:
       onExit = exit
       new HostConnection:
         def send(frames: Seq[Frame]): Unit = sent ++= frames
-        def close(): Unit                  = closed = true
-        def kill(): Unit                   = killed = true
+        def close(): Unit =
+          closed = true
+          if exitOnClose then onExit(0)
+        def kill(): Unit =
+          killed = true
+          if exitOnKill then onExit(1)
 
     def frame(f: Frame): Unit            = onFrame(f)
     def say(fields: (String, Json)*): Unit = frame(Frame.message(0, Json.Obj(fields*)))

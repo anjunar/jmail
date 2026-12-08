@@ -10,22 +10,36 @@ import java.time.format.DateTimeFormatter
 import java.util.{Base64, Locale}
 import javax.imageio.ImageIO
 
+import com.anjunar.jmail.core.DefaultAccounts
 import com.anjunar.jmail.domain.Cancel
-import com.anjunar.jmail.platform.desktop.DesktopLocations
+import com.anjunar.jmail.imap.ImapBackendFactory
+import com.anjunar.jmail.platform.desktop.{DesktopAppFiles, DesktopLocations, DesktopLog}
+import com.anjunar.jmail.platform.jvm.{JcaCrypto, JvmCharsets, JvmTasks, SystemClock}
+import com.anjunar.jmail.presentation.DefaultViewModels
+import com.anjunar.jmail.sasl.{LoginMechanism, PlainMechanism, ScramSha256Mechanism}
 import com.anjunar.jmail.spi.{Endpoint, SecretStore, TlsInfo, Timeouts, Transport, TransportConnector, TransportSecurity}
 import com.anjunar.jmail.spi.testkit.{MemoryImapServer, MemorySecretStore}
+import com.anjunar.jmail.state.{DefaultStateStore, JsonStateCodec}
+import com.anjunar.jmail.ui.desktop.FxAppThread
 import com.anjunar.scalaee.cdi.testkit.CdiTestKit
+import com.anjunar.scalaee.reflection.Reflection
 
 /** The trial run of phase 1 without a mail server and without a real password: every bean of the application, the
   * browser host included, except the connector, which talks to an IMAP server in memory with a fixture mailbox, and
   * the secret store, which holds the fixture's password. The profile is a fresh folder unless one is given.
   *
-  * `appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain [profile folder]`
+  * `appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain [--tour] [profile folder]`: with `--tour` the window goes
+  * through [[DemoTour]], captures itself into `target/demo/` and closes.
   */
 object DemoMain:
   def main(args: Array[String]): Unit =
-    val profile = args.headOption.map(Path.of(_)).getOrElse(Files.createTempDirectory("jmail-demo"))
+    val tour    = args.contains("--tour")
+    val profile = args.filterNot(_ == "--tour").headOption.map(Path.of(_)).getOrElse(Files.createTempDirectory("jmail-demo"))
     Files.createDirectories(profile)
+    if tour then
+      val out = java.io.File("target/demo").getAbsoluteFile
+      out.mkdirs()
+      JMailApp.afterStart = Some(started => Thread.ofPlatform().name("demo-tour").start(() => DemoTour(started, out).run()))
     System.setProperty(DesktopLocations.ProfileProperty, profile.toString)
     val config = profile.resolve("config.json")
     if !Files.exists(config) then Files.writeString(config, DemoMailbox.config, StandardCharsets.UTF_8)
@@ -34,9 +48,25 @@ object DemoMain:
     val server  = DemoMailbox.server()
     val secrets = MemorySecretStore()
     secrets.secrets("jmail/a1") = server.password
+    // The beans of the application by name: default discovery would also find the test kit's own extension.
     JMailApp.launch(() =>
       val kit = CdiTestKit
-        .performDefaultDiscovery()
+        .of(
+          Reflection.of[JsonStateCodec],
+          Reflection.of[DefaultStateStore],
+          Reflection.of[DefaultAccounts],
+          Reflection.of[DefaultViewModels],
+          Reflection.of[ImapBackendFactory],
+          Reflection.of[PlainMechanism],
+          Reflection.of[LoginMechanism],
+          Reflection.of[ScramSha256Mechanism],
+          Reflection.of[JvmCharsets],
+          Reflection.of[JcaCrypto],
+          Reflection.of[JvmTasks],
+          Reflection.of[SystemClock],
+          Reflection.of[DesktopAppFiles],
+          Reflection.of[DesktopLog],
+          Reflection.of[FxAppThread])
         .mock[TransportConnector](Serialized(server))
         .mock[SecretStore](secrets)
         .start()
@@ -150,7 +180,8 @@ object DemoMailbox:
       "Content-Type: text/html; charset=utf-8", "",
       "<div style=\"font-family:Georgia,serif;max-width:560px\">",
       "<h1 style=\"color:#7a2e2e\">Neuigkeiten im Dezember</h1>",
-      "<p><img src=\"https://www.example.com/banner.png\" alt=\"[externes Banner]\" width=\"480\" height=\"60\"></p>",
+      // .invalid never resolves (RFC 2606): released, the request goes out and finds nothing, no host is contacted
+      "<p><img src=\"https://banner.invalid/dezember.png\" alt=\"[externes Banner]\" width=\"480\" height=\"60\"></p>",
       "<p>Dieser Brief lädt ein externes Bild. JMail blockiert es, bis du es erlaubst.</p>",
       "<p><a href=\"https://example.org/dezember\">Weiterlesen auf example.org</a></p>",
       "<img src=\"https://tracker.example/pixel.gif\" width=\"1\" height=\"1\">",

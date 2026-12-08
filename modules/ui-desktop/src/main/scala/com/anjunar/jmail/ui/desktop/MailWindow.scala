@@ -80,7 +80,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   head.setPadding(Insets(8, 10, 8, 10))
 
   private val remoteBar = HBox(8,
-    Label("Externe Bilder wurden blockiert."),
+    Label("Externe Inhalte wurden blockiert."),
     button("Einmal anzeigen")(workspace.reader.showRemoteOnce()),
     button("Absender vertrauen")(workspace.reader.trustSender()))
   remoteBar.getStyleClass.add("remote-bar")
@@ -134,7 +134,8 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     showNotices()
     accountsChanged()
     stage.show()
-    if workspace.folders.rows.isEmpty then Platform.runLater(() => addAccount())
+    // The first start asks for an account, once the sessions of the state are known (14.7: they open after the window).
+    Platform.runLater(() => if workspace.folders.rows.isEmpty then addAccount())
 
   def close(): Unit =
     subscriptions.foreach(_.close())

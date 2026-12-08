@@ -41,6 +41,8 @@ object StateStore:
   final val LockName = "config.json.lock"
   /** Changes within this window are written once. */
   final val DebounceMillis = 450L
+  /** How long `close` waits for the final save. */
+  final val FinalSaveMillis = 10000L
 
   /** Reads `config.json` through the port, before the app thread exists. */
   def read(files: AppFiles): Either[MailError, Option[String]] =
@@ -68,6 +70,7 @@ class DefaultStateStore(codec: StateCodec, files: AppFiles, tasks: Tasks, appThr
   private var finishing              = false
   private var closed                 = false
   private var pending                = Option.empty[Scheduled]
+  private var finalWrite             = Option.empty[java.util.concurrent.CountDownLatch]
 
   // Under `writing`: one write at a time, and the number of the last snapshot on disk.
   private val writing                = new AnyRef
@@ -140,7 +143,11 @@ class DefaultStateStore(codec: StateCodec, files: AppFiles, tasks: Tasks, appThr
         finishing = true
         pending.foreach(_.cancel())
         pending = None
-        last.foreach((number, json) => tasks.worker("state-write", () => write(number, json)))
+        last.foreach { (number, json) =>
+          val done = java.util.concurrent.CountDownLatch(1)
+          finalWrite = Some(done)
+          tasks.worker("state-write", () => try write(number, json) finally done.countDown())
+        }
     }
 
   def saveNow(): Unit =
@@ -174,7 +181,14 @@ class DefaultStateStore(codec: StateCodec, files: AppFiles, tasks: Tasks, appThr
       appThread.runOrEnqueue(() => if failure.get != shown then failure.set(shown))
     }
 
+  /** Waits for the final save, if one is queued: workers do not keep the process alive, and the state must reach the
+    * disk before JMail ends (14.7, step 7).
+    */
   def close(): Unit =
+    guard.synchronized(finalWrite).foreach { done =>
+      if !done.await(FinalSaveMillis, java.util.concurrent.TimeUnit.MILLISECONDS) then
+        log.log(LogLevel.Error, "state", s"the final save did not finish within $FinalSaveMillis ms")
+    }
     guard.synchronized {
       closed = true
       pending.foreach(_.cancel())

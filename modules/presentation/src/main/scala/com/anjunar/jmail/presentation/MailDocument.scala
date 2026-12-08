@@ -45,8 +45,11 @@ object MailDocument:
       "<meta charset=\"utf-8\">" +
       s"<meta http-equiv=\"Content-Security-Policy\" content=\"${policy(remote)}\">" +
       "<meta name=\"referrer\" content=\"no-referrer\">" +
+      // Mail is written for a light page; frames and plug-ins never load (11.8), so they take no room.
+      "<meta name=\"color-scheme\" content=\"light\">" +
       "<style>" +
-      "html{background:#fff;color:#1f1f1f}" +
+      "html{background:#fff;color:#1f1f1f;color-scheme:light}" +
+      "iframe,frame,frameset,object,embed{display:none!important}" +
       "body{margin:16px;font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;overflow-wrap:anywhere}" +
       ".jmail-plain{white-space:pre-wrap;font-family:inherit}" +
       ".jmail-plain blockquote{margin:0 0 0 .2em;padding-left:.8em;border-left:3px solid #c8c8c8;color:#555}" +

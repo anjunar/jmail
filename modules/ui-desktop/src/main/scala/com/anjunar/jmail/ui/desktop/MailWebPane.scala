@@ -28,6 +28,7 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
   private var sequence = 0
   private var placed   = Option.empty[Bounds]
   private var shown    = Option.empty[Boolean]
+  private var iconified = false
 
   /** The page the host may load, read on the host's workers. */
   @volatile private var page = Option.empty[LoadedPage]
@@ -78,7 +79,12 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
   /** While a dialog darkens the window or a divider moves, the child window steps aside (11.5). */
   def setBrowserVisible(visible: Boolean): Unit =
     shown = Some(visible)
-    view.foreach(_.setVisible(visible && isVisible))
+    refresh()
+
+  /** The child window shows only with a page, outside dialogs, and while the window is not minimised. */
+  private def refresh(): Unit =
+    view.foreach(_.setVisible(page.isDefined && shown.getOrElse(true) && !iconified && isVisible))
+
 
   private def attach(window: Window): Unit =
     window match
@@ -89,8 +95,11 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
             val v = host.open(profile, hwnd, bounds(), listener)
             view = Some(v)
             page.foreach(p => v.load(p.url))
+            refresh()
             stage.outputScaleXProperty().addListener(relayout)
-            stage.iconifiedProperty().addListener((_, _, iconified) => v.setVisible(!iconified && shown.getOrElse(true)))
+            stage.iconifiedProperty().addListener((_, _, now) =>
+              iconified = now
+              refresh())
         if stage.isShowing then open()
         else stage.showingProperty().addListener((_, _, showing) => if showing && view.isEmpty then open())
       case _ => ()
@@ -101,9 +110,11 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
       val next = LoadedPage(WebRules.documentUrl(origin, sequence), html, origin, content.remoteContent.get)
       page = Some(next)
       view.foreach(_.load(next.url))
+      refresh()
     case WebDocument.Blank =>
       page = None
-      view.foreach(_.load("about:blank"))
+      refresh()
+      view.foreach(_.load("about:blank")) // the last message leaves the renderer
     case WebDocument.Address(_) => () // the profile `web` comes with phase 5
 
   private def place(): Unit =

@@ -127,9 +127,16 @@ final class BrowserHost(launcher: HostLauncher, tasks: Tasks, appThread: AppThre
       current
     }
     cancelQuestions()
-    link.flatMap(l => Option(l.await())) match
-      case Some(c) => c.close()
-      case None    => setState(HostState.Stopped)
+    // Asked to end, the host closes its browsers and exits; JMail waits for it, so that its child windows are gone
+    // before the window that holds them and its last word arrives before the container closes (14.7, step 7).
+    link.flatMap(l => Option(l.await()).map(l -> _)) match
+      case Some((l, c)) =>
+        c.close()
+        if !l.awaitEnd(ShutdownMillis) then
+          log.log(LogLevel.Warn, "browser", "the host did not end when asked")
+          c.kill()
+          val _ = l.awaitEnd(ShutdownMillis)
+      case None => setState(HostState.Stopped)
 
   // --- views ---------------------------------------------------------------------------------------------------------
 
@@ -180,11 +187,13 @@ final class BrowserHost(launcher: HostLauncher, tasks: Tasks, appThread: AppThre
 
   private def exited(link: Link, code: Int): Unit =
     link.await()
-    if lock.synchronized(stopping && current.contains(link)) then
-      lock.synchronized { current = None; running = false }
-      cancelQuestions()
-      setState(HostState.Stopped)
-    else lost(link, s"exit $code")
+    try
+      if lock.synchronized(stopping && current.contains(link)) then
+        lock.synchronized { current = None; running = false }
+        cancelQuestions()
+        setState(HostState.Stopped)
+      else lost(link, s"exit $code")
+    finally link.ended()
 
   /** The host is gone without being asked: views report it, and the service tries again, more slowly each time. */
   private def lost(link: Link, reason: String): Unit =
@@ -334,6 +343,10 @@ private final class Link:
   def await(): HostConnection =
     ready.await()
     conn
+  private val gone = CountDownLatch(1)
+  /** The process of this start has exited and its exit is handled. */
+  def ended(): Unit = gone.countDown()
+  def awaitEnd(millis: Long): Boolean = gone.await(millis, java.util.concurrent.TimeUnit.MILLISECONDS)
 
 object BrowserHost:
   final val Protocol       = 1
@@ -343,6 +356,8 @@ object BrowserHost:
   final val MissedPongs    = 3
   final val RestartMillis  = 1000L
   final val MaxRestarts    = 5
+  /** How long quitting waits for the host to end when asked, and again after killing it. */
+  final val ShutdownMillis = 5000L
   final val MaxUrl         = 1 << 16
   /** Bytes per data frame, well below the frame limit of 1 MiB. */
   final val Chunk          = 256 * 1024

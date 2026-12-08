@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import org.scalatest.funsuite.AnyFunSuite
 
 import com.anjunar.jmail.domain.{MailError, Message}
-import com.anjunar.jmail.spi.AppDirectory
+import com.anjunar.jmail.spi.{AppDirectory, Scheduled, Tasks}
 import com.anjunar.jmail.spi.testkit.{ManualAppThread, ManualTasks, MemoryAppFiles, MemoryLog}
 import com.anjunar.scalaee.json.Json
 
@@ -215,7 +215,23 @@ final class StateSpec extends AnyFunSuite:
     f.store.queueFinalSave()
     f.store.state.trustedSenders.add("after@example.org")
     f.store.scheduleSave()
+    f.tasks.runWorkers()
     f.store.close()
     f.tasks.advance(StateStore.DebounceMillis)
     assert(f.files.writes == 1)
     assert(f.config.exists(c => c.contains("last@example.org") && !c.contains("after@example.org")))
+
+  test("closing waits for the final save: workers do not keep the process alive"):
+    val files  = MemoryAppFiles()
+    val timers = ManualTasks()
+    val slow = new Tasks:
+      def worker(name: String, work: () => Unit): Unit =
+        val _ = Thread.ofPlatform().daemon().start { () => Thread.sleep(300); work() }
+      def platform(name: String, work: () => Unit): Unit = worker(name, work)
+      def schedule(name: String, delayMillis: Long, work: () => Unit): Scheduled = timers.schedule(name, delayMillis, work)
+    val store = DefaultStateStore(JsonStateCodec(), files, slow, ManualAppThread(), MemoryLog())
+    store.initialize()
+    store.state.trustedSenders.add("last@example.org")
+    store.queueFinalSave()
+    store.close()
+    assert(files.text(AppDirectory.Config, StateStore.FileName).exists(_.contains("last@example.org")))

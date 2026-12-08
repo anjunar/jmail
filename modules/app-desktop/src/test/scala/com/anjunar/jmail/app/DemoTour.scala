@@ -1,0 +1,182 @@
+package com.anjunar.jmail.app
+
+import java.awt.image.BufferedImage
+import java.io.File
+import java.lang.foreign.{Arena, FunctionDescriptor, Linker, MemorySegment, SymbolLookup}
+import java.lang.foreign.ValueLayout.{ADDRESS, JAVA_INT, JAVA_SHORT}
+import java.util.concurrent.{LinkedBlockingQueue, TimeUnit}
+import javax.imageio.ImageIO
+
+import javafx.application.Platform
+
+import com.anjunar.jmail.browser.HostState
+import com.anjunar.jmail.presentation.FolderRow
+import com.anjunar.jmail.ui.desktop.NativeWindow
+
+/** The trial run as a script: the demo window goes through a normal day and is captured after each step into
+  * `target/demo/`. A capture is `PrintWindow` of JMail's own window: Windows renders that window's content, the
+  * browser's child window included, and never pixels of the screen, so nothing of another window can appear and the
+  * window need not be in front. The tour drives the view models as a click would.
+  */
+final class DemoTour(started: Started, out: File):
+  private val stage     = started.stage
+  private val workspace = started.workspace
+  @volatile private var hostState: HostState = HostState.Stopped
+  private var lines  = Vector.empty[String]
+  private var window = 0L
+
+  def run(): Unit =
+    try
+      started.host.watch(s => hostState = s)
+      waitFor("browser host running", 30)(hostState.isInstanceOf[HostState.Running])
+      say(s"host: $hostState")
+      window = onFx(NativeWindow.handle(stage))
+      waitFor("inbox listed", 30)(onFx(workspace.messages.rows.size > 0 && !workspace.messages.loading.get))
+      say(s"inbox: ${onFx(workspace.messages.rows.size)} rows, more=${onFx(workspace.messages.more.get)}")
+      pause(1500)
+      capture("01-inbox")
+
+      open("Quartalsbericht mit Grafik")
+      capture("02-html-cid-image-attachment")
+
+      open("Neuigkeiten im Dezember")
+      say(s"remote blocked: ${onFx(workspace.reader.remoteBlocked.get)}")
+      capture("03-external-images-blocked")
+      onFx(workspace.reader.showRemoteOnce())
+      pause(2000)
+      say(s"remote blocked after release: ${onFx(workspace.reader.remoteBlocked.get)}")
+      capture("04-external-images-once")
+
+      open("Bitte Konto bestätigen")
+      capture("05-script-form-frame-inert")
+
+      open("Re: Wie geht's?")
+      capture("06-plain-flowed-quote")
+
+      val before = onFx(workspace.messages.rows.size)
+      onFx(workspace.messages.loadMore())
+      waitFor("older messages", 20)(onFx(!workspace.messages.loading.get && workspace.messages.rows.size > before))
+      say(s"after load more: ${onFx(workspace.messages.rows.size)} rows, more=${onFx(workspace.messages.more.get)}")
+
+      onFx {
+        workspace.folders.rows.snapshot.collectFirst { case f: FolderRow.Folder if f.name == "Archiv" => f }
+          .foreach(workspace.folders.toggle)
+      }
+      pause(300)
+      onFx {
+        workspace.folders.rows.snapshot.collectFirst { case f: FolderRow.Folder if f.name == "2025" => f }
+          .foreach(workspace.folders.select)
+      }
+      waitFor("archive listed", 20)(onFx(workspace.messages.rows.size > 0 && !workspace.messages.loading.get))
+      pause(800)
+      capture("07-archive-subfolder")
+      say(s"folders: ${onFx(workspace.folders.rows.snapshot.map(rowText).mkString(" | "))}")
+      say("tour done")
+    catch case e: Throwable => say(s"tour failed: $e")
+    finally
+      java.nio.file.Files.writeString(File(out, "tour.txt").toPath, lines.mkString("", "\n", "\n"))
+      pause(500)
+      Platform.runLater(() => Platform.exit())
+
+  private def rowText(row: FolderRow): String = row match
+    case a: FolderRow.Account => s"[${a.name}: ${a.status}]"
+    case f: FolderRow.Folder  => ("  " * f.depth) + f.name + (if f.selectable then "" else " (x)")
+
+  private def open(subject: String): Unit =
+    val row = onFx(workspace.messages.rows.snapshot.find(_.subject == subject))
+    row match
+      case None => say(s"not in the list: $subject")
+      case Some(r) =>
+        onFx(workspace.messages.open(r))
+        waitFor(s"reader: $subject", 20)(onFx(workspace.reader.header.get.exists(_.subject == subject) && !workspace.reader.loading.get))
+        pause(1800)
+        say(s"opened: $subject (error ${onFx(workspace.reader.error.get)})")
+
+  private def capture(name: String): Unit =
+    if window == 0 then say(s"skipped $name: no window handle")
+    else
+      DemoTour.printWindow(window) match
+        case None    => say(s"skipped $name: PrintWindow failed")
+        case Some(i) =>
+          ImageIO.write(i, "png", File(out, s"$name.png"))
+          say(s"captured $name (${i.getWidth}x${i.getHeight})")
+
+  private def waitFor(what: String, seconds: Int)(condition: => Boolean): Unit =
+    val end = System.nanoTime() + seconds * 1000000000L
+    while !condition do
+      if System.nanoTime() > end then throw IllegalStateException(s"timed out: $what")
+      pause(200)
+
+  private def pause(millis: Long): Unit = Thread.sleep(millis)
+
+  private def say(line: String): Unit =
+    System.out.println("tour: " + line)
+    lines :+= line
+
+  private def onFx[T](body: => T): T =
+    val q = LinkedBlockingQueue[Either[Throwable, T]]()
+    Platform.runLater(() => q.put(try Right(body) catch case e: Throwable => Left(e)))
+    Option(q.poll(30, TimeUnit.SECONDS)).getOrElse(Left(IllegalStateException("app thread busy"))).fold(throw _, identity)
+
+object DemoTour:
+  private val linker = Linker.nativeLinker()
+  private val user32 = SymbolLookup.libraryLookup("user32", Arena.global())
+  private val gdi32  = SymbolLookup.libraryLookup("gdi32", Arena.global())
+
+  private def call(library: SymbolLookup, name: String, descriptor: FunctionDescriptor) =
+    linker.downcallHandle(library.find(name).get, descriptor)
+
+  private val getClientRect = call(user32, "GetClientRect", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS))
+  private val getDC         = call(user32, "GetDC", FunctionDescriptor.of(ADDRESS, ADDRESS))
+  private val releaseDC     = call(user32, "ReleaseDC", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS))
+  private val printWindowW  = call(user32, "PrintWindow", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT))
+  private val createDC      = call(gdi32, "CreateCompatibleDC", FunctionDescriptor.of(ADDRESS, ADDRESS))
+  private val createBitmap  = call(gdi32, "CreateCompatibleBitmap", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT))
+  private val selectObject  = call(gdi32, "SelectObject", FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS))
+  private val getDIBits     =
+    call(gdi32, "GetDIBits", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT))
+  private val deleteObject  = call(gdi32, "DeleteObject", FunctionDescriptor.of(JAVA_INT, ADDRESS))
+  private val deleteDC      = call(gdi32, "DeleteDC", FunctionDescriptor.of(JAVA_INT, ADDRESS))
+
+  /** PW_CLIENTONLY | PW_RENDERFULLCONTENT: the client area as the compositor has it, child windows included. */
+  private val ClientFullContent = 3
+
+  /** The client area of one window of this process, rendered by Windows; None if it cannot. */
+  def printWindow(hwnd: Long): Option[BufferedImage] =
+    val arena = Arena.ofConfined()
+    try
+      val window = MemorySegment.ofAddress(hwnd)
+      val rect   = arena.allocate(16)
+      val _      = getClientRect.invokeWithArguments(window, rect)
+      val w      = rect.get(JAVA_INT, 8) - rect.get(JAVA_INT, 0)
+      val h      = rect.get(JAVA_INT, 12) - rect.get(JAVA_INT, 4)
+      if w <= 0 || h <= 0 then None
+      else
+        val screen = getDC.invokeWithArguments(window).asInstanceOf[MemorySegment]
+        val memory = createDC.invokeWithArguments(screen).asInstanceOf[MemorySegment]
+        val bitmap = createBitmap.invokeWithArguments(screen, Integer.valueOf(w), Integer.valueOf(h)).asInstanceOf[MemorySegment]
+        try
+          val before  = selectObject.invokeWithArguments(memory, bitmap).asInstanceOf[MemorySegment]
+          val printed = printWindowW.invokeWithArguments(window, memory, Integer.valueOf(ClientFullContent)).asInstanceOf[Int]
+          val _       = selectObject.invokeWithArguments(memory, before) // GetDIBits wants the bitmap out of the DC
+          if printed == 0 then None
+          else
+            val info = arena.allocate(44) // BITMAPINFOHEADER, top-down 32 bits
+            info.set(JAVA_INT, 0, 40)
+            info.set(JAVA_INT, 4, w)
+            info.set(JAVA_INT, 8, -h)
+            info.set(JAVA_SHORT, 12, 1.toShort)
+            info.set(JAVA_SHORT, 14, 32.toShort)
+            val pixels = arena.allocate(JAVA_INT, w.toLong * h)
+            val lines  = getDIBits.invokeWithArguments(memory, bitmap, Integer.valueOf(0), Integer.valueOf(h), pixels, info,
+              Integer.valueOf(0)).asInstanceOf[Int]
+            if lines != h then None
+            else
+              val image = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
+              image.setRGB(0, 0, w, h, pixels.toArray(JAVA_INT), 0, w)
+              Some(image)
+        finally
+          val _ = deleteObject.invokeWithArguments(bitmap)
+          val _ = deleteDC.invokeWithArguments(memory)
+          val _ = releaseDC.invokeWithArguments(window, screen)
+    finally arena.close()

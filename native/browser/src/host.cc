@@ -37,6 +37,8 @@ constexpr int kProtocolVersion = 1;
 // What one answer of JMail may carry, and how long the host waits for it (appendix A: refusing is the default).
 constexpr size_t kMaxResource = 32u << 20;
 constexpr int kAnswerMillis = 30000;
+// Quitting waits this long for the browsers to close (JMail waits longer before it kills the host).
+constexpr int kQuitMillis = 3000;
 
 std::unique_ptr<jmail::FrameWriter> g_out;
 bool g_sandboxed = false;
@@ -251,6 +253,12 @@ class Resource : public CefResourceHandler {
 
 // --- One browser ----------------------------------------------------------------------------------------------------
 
+// Browsers that exist and are not closed yet (UI thread). CefShutdown needs every browser closed; quitting waits.
+int g_open = 0;
+bool g_quitting = false;
+void QuitIfDone();
+void Shutdown();
+
 class Client : public CefClient,
                public CefLifeSpanHandler,
                public CefLoadHandler,
@@ -296,6 +304,7 @@ class Client : public CefClient,
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
 
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
+    ++g_open;
     browser_ = browser;
     Apply();
     Msg("created").Int("browser", id_).Num("hwnd", double(reinterpret_cast<uintptr_t>(browser->GetHost()->GetWindowHandle())))
@@ -316,7 +325,9 @@ class Client : public CefClient,
   }
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
     browser_ = nullptr;
+    --g_open;
     Msg("closed").Int("browser", id_).Send();
+    QuitIfDone();
   }
   bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString& url, const CefString&,
                      CefLifeSpanHandler::WindowOpenDisposition, bool gesture, const CefPopupFeatures&, CefWindowInfo&,
@@ -435,12 +446,16 @@ class Client : public CefClient,
 std::map<int, CefRefPtr<Client>> g_browsers;
 CefRefPtr<CefRequestContext> g_mailContext;
 CefRefPtr<CefRequestContext> g_webContext;
-bool g_quitting = false;
+bool g_quit = false;
 
 // --- Commands from JMail (UI thread) --------------------------------------------------------------------------------
 
+// Once JMail asked to end (or went away) and the last browser has closed, the message loop ends, once.
 void QuitIfDone() {
-  if (g_quitting && g_browsers.empty()) CefQuitMessageLoop();
+  if (g_quitting && g_open == 0 && !g_quit) {
+    g_quit = true;
+    CefQuitMessageLoop();
+  }
 }
 
 void Handle(CefRefPtr<CefDictionaryValue> m) {
@@ -463,6 +478,8 @@ void Handle(CefRefPtr<CefDictionaryValue> m) {
     }
     info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;  // a foreign parent needs the Alloy style (11.5)
     CefBrowserSettings settings;
+    // A mail is written for paper: white until its page paints, whatever the system's dark mode says.
+    settings.background_color = CefColorSetARGB(255, 255, 255, 255);
     CefRefPtr<CefRequestContext> context;
     std::string url = "about:blank";
     if (profile == "mail") {
@@ -503,21 +520,28 @@ void Handle(CefRefPtr<CefDictionaryValue> m) {
   } else if (type == "ping") {
     Msg("pong").Int("ms", Elapsed()).Send();
   } else if (type == "shutdown") {
-    g_quitting = true;
-    for (auto& [_, c] : g_browsers)
-      if (c->browser()) c->browser()->GetHost()->CloseBrowser(true);
-    g_browsers.clear();
-    QuitIfDone();
+    Shutdown();
   }
   // welcome and anything newer: skipped (appendix A: unknown types are passed over).
 }
 
+// A browser that does not close in time does not keep the host alive.
+void ForceQuit() {
+  if (!g_quit) {
+    g_quit = true;
+    CefQuitMessageLoop();
+  }
+}
+
+// Asked by JMail, or JMail went away: every browser closes, then the message loop ends and CefShutdown runs.
 void Shutdown() {
+  if (g_quitting) return;
   g_quitting = true;
   for (auto& [_, c] : g_browsers)
     if (c->browser()) c->browser()->GetHost()->CloseBrowser(true);
   g_browsers.clear();
-  CefQuitMessageLoop();
+  CefPostDelayedTask(TID_UI, base::BindOnce(&ForceQuit), kQuitMillis);
+  QuitIfDone();
 }
 
 // The pipe reader: commands go onto the UI thread; answers to resource requests and their streams are handled here,

@@ -60,6 +60,7 @@ final class JMailApp extends Application:
     host.start()
     // 6. The account sessions connect.
     workspace.start()
+    JMailApp.afterStart.foreach(_(Started(stage, workspace, host)))
 
   /** 7. Quit: save the state, close the sessions, end the host, close the container. */
   override def stop(): Unit =
@@ -71,18 +72,39 @@ final class JMailApp extends Application:
     if beans != null then
       step("save")(beans.store.queueFinalSave())
       step("accounts")(beans.accounts.close())
-    if host != null then step("host")(host.shutdown())
+    if host != null then step("host")(whilePumping(host.shutdown()))
     if beans != null then
       step("store")(beans.store.close())
       step("container")(beans.close())
+
+  /** Waits for `work` on another thread while this thread keeps handling window messages. The browsers are child
+    * windows of this window, and Windows ties their threads together: a browser closing waits for this thread, so
+    * blocking it while the host ends would hold both until the host is killed.
+    */
+  private def whilePumping(work: => Unit): Unit =
+    val key     = new AnyRef
+    val failure = java.util.concurrent.atomic.AtomicReference[Throwable]()
+    val _ = Thread.ofPlatform().name("jmail-quit").start { () =>
+      try work
+      catch case e: Throwable => failure.set(e)
+      finally Platform.runLater(() => Platform.exitNestedEventLoop(key, null))
+    }
+    val _ = Platform.enterNestedEventLoop(key)
+    Option(failure.get).foreach(e => throw e)
 
   /** Only after the question of the window (11.8); only `http` and `https`. */
   private def openExternal(url: String): Unit =
     val lower = url.toLowerCase(Locale.ROOT)
     if lower.startsWith("https://") || lower.startsWith("http://") then getHostServices.showDocument(url)
 
+/** The running window, for the smoke test and the trial run. */
+final case class Started(stage: Stage, workspace: WorkspaceModel, host: BrowserHost)
+
 object JMailApp:
   @volatile private var prepared = Option.empty[(Beans, Either[MailError, Option[String]])]
+
+  /** Called on the app thread once the window shows and the sessions connect. */
+  @volatile var afterStart: Option[Started => Unit] = None
 
   /** Starts the container, reads `config.json` (14.7, step 2) and hands over to JavaFX; returns when JMail ends. */
   def launch(boot: () => Beans): Unit =
