@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Hauptfenster: Lesen · dunkel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;margin:0;cursor:pointer}
+input,textarea,select{font:inherit;color:inherit;margin:0}
+ul,ol{margin:0;padding:0;list-style:none}
+h1,h2,h3,p{margin:0}
+a{color:#a2bcff}a:hover{color:#a2bcff}
+html{background:#101114}
+</style>
+</head>
+<body>
+<div style="height: 100vh; min-height: 600px; display: flex; flex-direction: column; background: #101114; color: #f0eee9; font: 13px/1.4 'Segoe UI','Open Sans',system-ui,sans-serif; -webkit-font-smoothing: antialiased">
+<header style="flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; min-height: 40px; padding: 0 0 0 12px; background: #101114; border-bottom: 1px solid #272a31">
+<span aria-hidden="true" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 5px; background: #93aef8; color: #101114"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: currentColor; "><rect x="2" y="3.5" width="12" height="9" rx="1"></rect><path d="M2.5 4.5 8 8.5l5.5-4"></path></svg></span>
+<nav aria-label="Menü" style="flex: 0 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0; margin-left: 2px">
+<button type="button" style="flex: none; height: 28px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #babcc4; font-size: 13px">Datei</button><button type="button" style="flex: none; height: 28px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #babcc4; font-size: 13px">Bearbeiten</button><button type="button" style="flex: none; height: 28px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #babcc4; font-size: 13px">Ansicht</button><button type="button" style="flex: none; height: 28px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #babcc4; font-size: 13px">Gehe zu</button><button type="button" style="flex: none; height: 28px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #babcc4; font-size: 13px">Nachricht</button><button type="button" style="flex: none; height: 28px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #babcc4; font-size: 13px">Extras</button><button type="button" style="flex: none; height: 28px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #babcc4; font-size: 13px">Hilfe</button>
+</nav>
+<div style="flex: 1 1 170px; min-width: 0; display: flex; justify-content: center; padding: 0 8px">
+<label style="display: flex; align-items: center; gap: 8px; width: 100%; max-width: 460px; height: 28px; padding: 0 6px 0 10px; background: #131519; border: 1px solid; border-color: #34373f; border-radius: 6px; color: #9c9fa9">
+<svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: currentColor; "><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path></svg>
+<input type="search" aria-label="Suchen" value="" placeholder="In allen Konten suchen" style="flex: 1; min-width: 0; height: 24px; padding: 0; border: 0; outline: 0; background: transparent; font-size: 13px; color: #f0eee9">
+<span style="flex: none; font: 10.5px/16px 'Cascadia Mono','Cascadia Code',Consolas,'JetBrains Mono',ui-monospace,monospace; padding: 0 5px; border-radius: 3px; background: #181a20; border: 1px solid #34373f; color: #9c9fa9; white-space: nowrap">Strg+K</span>
+</label>
+</div>
+<div style="flex: none; display: flex; align-items: center; margin-left: auto">
+<div style="flex: none; display: flex; align-items: center; gap: 2px">
+<button type="button" aria-label="Alle Konten abgleichen" title="Alle Konten abgleichen" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M13.2 6.2A5.5 5.5 0 0 0 3.6 5"></path><path d="M2.8 9.8A5.5 5.5 0 0 0 12.4 11"></path><path d="M13.4 2.6v3.6H9.8"></path><path d="M2.6 13.4V9.8h3.6"></path></svg></button>
+<button type="button" aria-label="Einstellungen" title="Einstellungen" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M2.5 4.5h4.8"></path><path d="M10.8 4.5h2.7"></path><circle cx="9" cy="4.5" r="1.7"></circle><path d="M2.5 11.5h2.2"></path><path d="M8.2 11.5h5.3"></path><circle cx="6.4" cy="11.5" r="1.7"></circle></svg></button>
+<button type="button" aria-label="Konten: Ada Beispiel" style="flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; margin-left: 4px; padding: 0 4px 0 2px; border: 0; border-radius: 14px; background: transparent; color: #9c9fa9"><span aria-hidden="true" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #2c3243; color: #a2bcff; font-size: 9px; font-weight: 600; letter-spacing: 0.01em">AB</span><svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: currentColor; "><path d="M3.5 6 8 10.5 12.5 6"></path></svg></button>
+</div>
+<div style="flex: none; display: flex; margin-left: 6px">
+<button type="button" aria-label="Minimieren" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 40px; padding: 0; border: 0; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: currentColor; "><path d="M4 8h8"></path></svg></button><button type="button" aria-label="Maximieren" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 40px; padding: 0; border: 0; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: currentColor; "><rect x="4" y="4" width="8" height="8" rx="0.8"></rect></svg></button><button type="button" aria-label="Schließen" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 40px; padding: 0; border: 0; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: currentColor; "><path d="M4.2 4.2l7.6 7.6"></path><path d="M11.8 4.2l-7.6 7.6"></path></svg></button>
+</div>
+</div>
+</header>
+<main style="flex: 1 1 0; min-height: 0; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; padding: 8px 8px 0 6px; overflow: auto">
+<nav aria-label="Ordner" style="flex: 1 1 236px; min-width: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 0 0 8px 0">
+<div style="flex: none; padding: 0 2px 4px 2px">
+<button type="button" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 6px; font-size: 13px; white-space: nowrap; background: #93aef8; border: 1px solid #93aef8; color: #101114; font-weight: 600;"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: currentColor; "><path d="M13.5 8.8v3.7a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3.7"></path><path d="M11.8 2.2l2 2L8 10l-2.6.6L6 8z"></path></svg><span>Neue Nachricht</span><span style="flex: none; font: 10.5px/16px 'Cascadia Mono','Cascadia Code',Consolas,'JetBrains Mono',ui-monospace,monospace; padding: 0 5px; border-radius: 3px; background: rgba(16,17,20,0.12); border: 1px solid rgba(16,17,20,0.2); color: #101114; white-space: nowrap">Strg+N</span></button>
+</div>
+<ul style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 1px">
+<li style="padding: 10px 9px 4px 26px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: #9c9fa9">Alle Konten</li>
+<li><button type="button" aria-current="true" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: #24272e; border: 1px solid #34373f; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#a2bcff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #a2bcff; "><path d="M8 2.5 13.5 5.5 8 8.5 2.5 5.5z"></path><path d="M2.5 8.5 8 11.5l5.5-3"></path><path d="M2.5 11.2 8 14.2l5.5-3"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600">Gemeinsamer Eingang</span>
+<span style="flex: none; font-size: 12px; font-weight: 600; color: #a2bcff; font-variant-numeric: tabular-nums;">5</span>
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M4 14V2.5"></path><path d="M4 3h7.8l-1.9 2.8L11.8 8.6H4"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Markiert</span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-variant-numeric: tabular-nums;">2</span>
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M4 2.5h5l3 3v8H4z"></path><path d="M9 2.5v3h3"></path><path d="M6.2 9h3.6"></path><path d="M6.2 11.2h2.4"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Entwürfe</span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-variant-numeric: tabular-nums;">1</span>
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><circle cx="8" cy="8" r="6"></circle><path d="M8 4.6V8l2.4 1.5"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Postausgang</span>
+
+</button></li>
+<li style="margin-top: 10px"><button type="button" aria-expanded="true" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 9px 0 5px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #f0eee9; text-align: left">
+<svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; margin: 0 2px;"><path d="M3.5 6 8 10.5 12.5 6"></path></svg>
+<span aria-hidden="true" style="flex: none; display: inline-flex; width: 16px; justify-content: center"><span aria-hidden="true" style="flex: none; width: 9px; height: 9px; border-radius: 50%; background: #59c5bf; "></span></span>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600">Privat</span>
+
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M2.5 9.5 4.3 3.5h7.4l1.8 6"></path><path d="M2.5 9.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3"></path><path d="M2.5 9.5h3.2l.8 1.5h3l.8-1.5h3.2"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600">Posteingang</span>
+<span style="flex: none; font-size: 12px; font-weight: 600; color: #a2bcff; font-variant-numeric: tabular-nums;">3</span>
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M4 2.5h5l3 3v8H4z"></path><path d="M9 2.5v3h3"></path><path d="M6.2 9h3.6"></path><path d="M6.2 11.2h2.4"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Entwürfe</span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-variant-numeric: tabular-nums;">1</span>
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M14 2 7 9"></path><path d="M14 2 9.5 14 7 9 2 6.5z"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Gesendet</span>
+
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; margin: 0 2px;"><path d="M3.5 6 8 10.5 12.5 6"></path></svg><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><rect x="2.5" y="3" width="11" height="3.2" rx="0.8"></rect><path d="M3.5 6.2v6.3a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V6.2"></path><path d="M6.5 9h3"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Archiv</span>
+
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 21px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">2026</span>
+
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 21px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Rechnungen</span>
+
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M5.5 2.5h5l3 3v5l-3 3h-5l-3-3v-5z"></path><path d="M8 5.4v3.4"></path><circle cx="8" cy="10.9" r="0.9" fill="currentColor" stroke="none"></circle></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Spam</span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-variant-numeric: tabular-nums;">12</span>
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M3 4.5h10"></path><path d="M6 4.5V3h4v1.5"></path><path d="M4.4 4.5 5 13.5h6l.6-9"></path><path d="M6.9 7v4"></path><path d="M9.1 7v4"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Papierkorb</span>
+
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Verein</span>
+
+</button></li>
+<li style="margin-top: 10px"><button type="button" aria-expanded="true" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 9px 0 5px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #f0eee9; text-align: left">
+<svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; margin: 0 2px;"><path d="M3.5 6 8 10.5 12.5 6"></path></svg>
+<span aria-hidden="true" style="flex: none; display: inline-flex; width: 16px; justify-content: center"><span aria-hidden="true" style="flex: none; width: 9px; height: 9px; border-radius: 50%; background: #c0a1e4; "></span></span>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600">Arbeit</span>
+<span style="flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: #9c9fa9"><svg role="img" aria-label="gleicht ab" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: currentColor; "><path d="M13.2 6.2A5.5 5.5 0 0 0 3.6 5"></path><path d="M2.8 9.8A5.5 5.5 0 0 0 12.4 11"></path><path d="M13.4 2.6v3.6H9.8"></path><path d="M2.6 13.4V9.8h3.6"></path></svg></span>
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M2.5 9.5 4.3 3.5h7.4l1.8 6"></path><path d="M2.5 9.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3"></path><path d="M2.5 9.5h3.2l.8 1.5h3l.8-1.5h3.2"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600">Posteingang</span>
+<span style="flex: none; font-size: 12px; font-weight: 600; color: #a2bcff; font-variant-numeric: tabular-nums;">2</span>
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M4 2.5h5l3 3v8H4z"></path><path d="M9 2.5v3h3"></path><path d="M6.2 9h3.6"></path><path d="M6.2 11.2h2.4"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Entwürfe</span>
+
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M14 2 7 9"></path><path d="M14 2 9.5 14 7 9 2 6.5z"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Gesendet</span>
+
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; margin: 0 2px;"><path d="M6 3.5 10.5 8 6 12.5"></path></svg><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><rect x="2.5" y="3" width="11" height="3.2" rx="0.8"></rect><path d="M3.5 6.2v6.3a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V6.2"></path><path d="M6.5 9h3"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Archiv</span>
+
+</button></li>
+<li><button type="button" style="display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px 0 5px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; width: 14px"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M3 4.5h10"></path><path d="M6 4.5V3h4v1.5"></path><path d="M4.4 4.5 5 13.5h6l.6-9"></path><path d="M6.9 7v4"></path><path d="M9.1 7v4"></path></svg>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Papierkorb</span>
+
+</button></li>
+</ul>
+</nav>
+<section aria-label="Nachrichten" style="flex: 1 1 384px; min-width: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; background: #181a20; border: 1px solid #434f73; border-radius: 8px">
+<div style="flex: none; border-bottom: 1px solid #272a31">
+<div style="display: flex; align-items: center; gap: 8px; padding: 8px 8px 0 14px">
+<h2 style="flex: none; font-size: 15px; font-weight: 600">Gemeinsamer Eingang</h2>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">5 ungelesen</span>
+<button type="button" aria-label="Ansicht: Liste oder Tabelle" title="Ansicht: Liste oder Tabelle" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><rect x="2" y="3" width="12" height="10" rx="1"></rect><path d="M6.2 3v10"></path></svg></button>
+<button type="button" aria-label="Weitere Befehle" title="Weitere Befehle" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><circle cx="3.5" cy="8" r="1.15" fill="currentColor" stroke="none"></circle><circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none"></circle><circle cx="12.5" cy="8" r="1.15" fill="currentColor" stroke="none"></circle></svg></button>
+</div>
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 8px 10px 14px">
+<div style="flex: none; display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 2px; background: #131519; border: 1px solid #34373f; border-radius: 6px"><button type="button" aria-pressed="true" style="height: 20px; padding: 0 10px; border: 0; border-radius: 4px; font-size: 12px; white-space: nowrap; background: #2c3243; color: #a2bcff; font-weight: 600">Alle</button><button type="button" aria-pressed="false" style="height: 20px; padding: 0 10px; border: 0; border-radius: 4px; font-size: 12px; white-space: nowrap; background: transparent; color: #9c9fa9; font-weight: 400">Ungelesen</button><button type="button" aria-pressed="false" style="height: 20px; padding: 0 10px; border: 0; border-radius: 4px; font-size: 12px; white-space: nowrap; background: transparent; color: #9c9fa9; font-weight: 400">Markiert</button></div>
+<span style="flex: 1"></span>
+<button type="button" style="flex: none; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: #babcc4; font-size: 12px">Neueste zuerst<svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: currentColor; "><path d="M3.5 6 8 10.5 12.5 6"></path></svg></button>
+</div>
+</div>
+<div style="position: relative; flex: 1; min-height: 0; overflow: hidden">
+<ul>
+<li style="display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 12px 0 26px; background: #1b1d22; border-bottom: 1px solid #272a31; font-size: 11.5px; font-weight: 600; color: #9c9fa9">Heute</li>
+<li><button type="button" aria-current="true" style="display: flex; width: 100%; padding: 8px 12px 9px 0; border: 0; border-bottom: 1px solid #272a31; background: #2c3243; box-shadow: inset 2px 0 0 #93aef8; color: #f0eee9; text-align: left">
+<span style="flex: none; display: flex; justify-content: center; width: 26px; padding-top: 5px"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="display: flex; align-items: center; gap: 7px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Jonas Richter</span>
+
+<span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #59c5bf; "></span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-weight: 400; font-variant-numeric: tabular-nums;">14:07</span>
+</span>
+<span style="display: flex; align-items: center; gap: 6px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: #babcc4">Angebot Solaranlage: Rückfragen zum Speicher</span>
+<span style="flex: none; min-width: 18px; height: 16px; padding: 0 5px; border-radius: 8px; background: #181a20; color: #babcc4; font-size: 11px; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums;">3</span><svg role="img" aria-label="Mit Anhang" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M12.6 7.4 8 12a2.6 2.6 0 0 1-3.7-3.7l5-5a1.75 1.75 0 0 1 2.5 2.5L6.9 10.7a.9.9 0 0 1-1.3-1.3l4.3-4.3"></path></svg>
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Hallo Frau Beispiel, anbei das überarbeitete Angebot mit dem größeren Speicher. Die wichtigsten Änderungen …</span>
+
+</span>
+</span>
+</button></li>
+<li><button type="button" style="display: flex; width: 100%; padding: 8px 12px 9px 0; border: 0; border-bottom: 1px solid #272a31; background: #181a20; box-shadow: inset 2px 0 0 transparent; color: #f0eee9; text-align: left">
+<span style="flex: none; display: flex; justify-content: center; width: 26px; padding-top: 5px"><span aria-hidden="true" style="flex: none; width: 8px; height: 8px; border-radius: 50%; background: #93aef8; "></span></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="display: flex; align-items: center; gap: 7px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600">Lena Brandt</span>
+
+<span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #c0a1e4; "></span>
+<span style="flex: none; font-size: 12px; color: #a2bcff; font-weight: 600; font-variant-numeric: tabular-nums;">13:42</span>
+</span>
+<span style="display: flex; align-items: center; gap: 6px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: #f0eee9">Sprintplanung: Themen für Donnerstag</span>
+
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Kurze Liste vorab, damit wir am Donnerstag schneller durchkommen: Abgleich, Postausgang, Suche …</span>
+
+</span>
+</span>
+</button></li>
+<li><button type="button" style="display: flex; width: 100%; padding: 8px 12px 9px 0; border: 0; border-bottom: 1px solid #272a31; background: #181a20; box-shadow: inset 2px 0 0 transparent; color: #f0eee9; text-align: left">
+<span style="flex: none; display: flex; justify-content: center; width: 26px; padding-top: 5px"><span aria-hidden="true" style="flex: none; width: 8px; height: 8px; border-radius: 50%; background: #93aef8; "></span></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="display: flex; align-items: center; gap: 7px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600">Mira Okafor</span>
+
+<span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #59c5bf; "></span>
+<span style="flex: none; font-size: 12px; color: #a2bcff; font-weight: 600; font-variant-numeric: tabular-nums;">11:15</span>
+</span>
+<span style="display: flex; align-items: center; gap: 6px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: #f0eee9">Fotos vom Wochenende</span>
+<svg role="img" aria-label="Mit Anhang" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M12.6 7.4 8 12a2.6 2.6 0 0 1-3.7-3.7l5-5a1.75 1.75 0 0 1 2.5 2.5L6.9 10.7a.9.9 0 0 1-1.3-1.3l4.3-4.3"></path></svg>
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Die Auswahl ist fertig! Im Anhang die besten zwölf, den Rest bringe ich am Freitag auf dem Stick mit.</span>
+
+</span>
+</span>
+</button></li>
+<li><button type="button" style="display: flex; width: 100%; padding: 8px 12px 9px 0; border: 0; border-bottom: 1px solid #272a31; background: #181a20; box-shadow: inset 2px 0 0 transparent; color: #f0eee9; text-align: left">
+<span style="flex: none; display: flex; justify-content: center; width: 26px; padding-top: 5px"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="display: flex; align-items: center; gap: 7px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Buchhandlung Seitenweise</span>
+
+<span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #59c5bf; "></span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-weight: 400; font-variant-numeric: tabular-nums;">09:30</span>
+</span>
+<span style="display: flex; align-items: center; gap: 6px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: #babcc4">Neuigkeiten im Dezember</span>
+
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Lesungen, Geschenktipps und unsere Öffnungszeiten zwischen den Jahren</span>
+
+</span>
+</span>
+</button></li>
+<li><button type="button" style="display: flex; width: 100%; padding: 8px 12px 9px 0; border: 0; border-bottom: 1px solid #272a31; background: #181a20; box-shadow: inset 2px 0 0 transparent; color: #f0eee9; text-align: left">
+<span style="flex: none; display: flex; justify-content: center; width: 26px; padding-top: 5px"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="display: flex; align-items: center; gap: 7px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Tomás Vega</span>
+
+<span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #c0a1e4; "></span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-weight: 400; font-variant-numeric: tabular-nums;">08:52</span>
+</span>
+<span style="display: flex; align-items: center; gap: 6px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: #babcc4">Protokoll Architekturrunde</span>
+<svg role="img" aria-label="Mit Anhang" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M12.6 7.4 8 12a2.6 2.6 0 0 1-3.7-3.7l5-5a1.75 1.75 0 0 1 2.5 2.5L6.9 10.7a.9.9 0 0 1-1.3-1.3l4.3-4.3"></path></svg><svg role="img" aria-label="Markiert" width="14" height="14" viewBox="0 0 16 16" fill="#e0bb84" stroke="#e0bb84" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #e0bb84; "><path d="M4 14V2.5"></path><path d="M4 3h7.8l-1.9 2.8L11.8 8.6H4"></path></svg>
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Anbei das Protokoll von gestern. Die offenen Punkte stehen am Ende, bitte bis Freitag ergänzen.</span>
+
+</span>
+</span>
+</button></li>
+<li style="display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 12px 0 26px; background: #1b1d22; border-bottom: 1px solid #272a31; font-size: 11.5px; font-weight: 600; color: #9c9fa9">Gestern</li>
+<li><button type="button" style="display: flex; width: 100%; padding: 8px 12px 9px 0; border: 0; border-bottom: 1px solid #272a31; background: #181a20; box-shadow: inset 2px 0 0 transparent; color: #f0eee9; text-align: left">
+<span style="flex: none; display: flex; justify-content: center; width: 26px; padding-top: 5px"><span aria-hidden="true" style="flex: none; width: 8px; height: 8px; border-radius: 50%; background: #93aef8; "></span></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="display: flex; align-items: center; gap: 7px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600">Stadtwerke Nordhafen</span>
+
+<span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #59c5bf; "></span>
+<span style="flex: none; font-size: 12px; color: #a2bcff; font-weight: 600; font-variant-numeric: tabular-nums;">Mo.</span>
+</span>
+<span style="display: flex; align-items: center; gap: 6px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: #f0eee9">Ihre Abrechnung für November</span>
+<svg role="img" aria-label="Mit Anhang" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M12.6 7.4 8 12a2.6 2.6 0 0 1-3.7-3.7l5-5a1.75 1.75 0 0 1 2.5 2.5L6.9 10.7a.9.9 0 0 1-1.3-1.3l4.3-4.3"></path></svg>
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Guten Tag, Ihre Abrechnung liegt als PDF bei. Der Betrag wird am 15. Dezember abgebucht.</span>
+
+</span>
+</span>
+</button></li>
+<li><button type="button" style="display: flex; width: 100%; padding: 8px 12px 9px 0; border: 0; border-bottom: 1px solid #272a31; background: #181a20; box-shadow: inset 2px 0 0 transparent; color: #f0eee9; text-align: left">
+<span style="flex: none; display: flex; justify-content: center; width: 26px; padding-top: 5px"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="display: flex; align-items: center; gap: 7px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Verein Alte Mühle e. V.</span>
+<svg role="img" aria-label="Beantwortet" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M6.5 4l-4 4 4 4"></path><path d="M2.5 8h7a4 4 0 0 1 4 4v.5"></path></svg>
+<span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #59c5bf; "></span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-weight: 400; font-variant-numeric: tabular-nums;">Mo.</span>
+</span>
+<span style="display: flex; align-items: center; gap: 6px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: #babcc4">Einladung zur Mitgliederversammlung</span>
+
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Liebe Mitglieder, wir laden herzlich ein zur Versammlung am 16. Januar um 19 Uhr im Mühlensaal.</span>
+
+</span>
+</span>
+</button></li>
+<li><button type="button" style="display: flex; width: 100%; padding: 8px 12px 9px 0; border: 0; border-bottom: 1px solid #272a31; background: #181a20; box-shadow: inset 2px 0 0 transparent; color: #f0eee9; text-align: left">
+<span style="flex: none; display: flex; justify-content: center; width: 26px; padding-top: 5px"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="display: flex; align-items: center; gap: 7px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Henrike Sommer</span>
+
+<span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #c0a1e4; "></span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-weight: 400; font-variant-numeric: tabular-nums;">Mo.</span>
+</span>
+<span style="display: flex; align-items: center; gap: 6px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: #babcc4">Re: Zugang zum Testsystem</span>
+<span style="flex: none; min-width: 18px; height: 16px; padding: 0 5px; border-radius: 8px; background: #24272e; color: #babcc4; font-size: 11px; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums;">4</span>
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Danke, hat geklappt. Ich melde mich, falls noch etwas fehlt.</span>
+
+</span>
+</span>
+</button></li>
+<li style="display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 12px 0 26px; background: #1b1d22; border-bottom: 1px solid #272a31; font-size: 11.5px; font-weight: 600; color: #9c9fa9">Letzte Woche</li>
+<li><button type="button" style="display: flex; width: 100%; padding: 8px 12px 9px 0; border: 0; border-bottom: 1px solid #272a31; background: #181a20; box-shadow: inset 2px 0 0 transparent; color: #f0eee9; text-align: left">
+<span style="flex: none; display: flex; justify-content: center; width: 26px; padding-top: 5px"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="display: flex; align-items: center; gap: 7px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Reiseportal Fernweh</span>
+
+<span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #59c5bf; "></span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-weight: 400; font-variant-numeric: tabular-nums;">So.</span>
+</span>
+<span style="display: flex; align-items: center; gap: 6px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: #babcc4">Buchungsbestätigung: Ferienhaus an der Ostsee</span>
+<svg role="img" aria-label="Markiert" width="14" height="14" viewBox="0 0 16 16" fill="#e0bb84" stroke="#e0bb84" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #e0bb84; "><path d="M4 14V2.5"></path><path d="M4 3h7.8l-1.9 2.8L11.8 8.6H4"></path></svg>
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Ihre Buchung vom 27. Dezember bis 3. Januar ist bestätigt. Anreise ist ab 16 Uhr möglich.</span>
+
+</span>
+</span>
+</button></li>
+<li><button type="button" style="display: flex; width: 100%; padding: 8px 12px 9px 0; border: 0; border-bottom: 1px solid #272a31; background: #181a20; box-shadow: inset 2px 0 0 transparent; color: #f0eee9; text-align: left">
+<span style="flex: none; display: flex; justify-content: center; width: 26px; padding-top: 5px"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="display: flex; align-items: center; gap: 7px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Paul Lindqvist</span>
+
+<span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #59c5bf; "></span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-weight: 400; font-variant-numeric: tabular-nums;">Sa.</span>
+</span>
+<span style="display: flex; align-items: center; gap: 6px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: #babcc4">Wanderung im Januar?</span>
+
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Hättest du am zweiten Wochenende Zeit? Ich würde die Hütte reservieren.</span>
+
+</span>
+</span>
+</button></li>
+<li><button type="button" style="display: flex; width: 100%; padding: 8px 12px 9px 0; border: 0; border-bottom: 1px solid #272a31; background: #181a20; box-shadow: inset 2px 0 0 transparent; color: #f0eee9; text-align: left">
+<span style="flex: none; display: flex; justify-content: center; width: 26px; padding-top: 5px"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="display: flex; align-items: center; gap: 7px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400">Lena Brandt</span>
+
+<span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #c0a1e4; "></span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-weight: 400; font-variant-numeric: tabular-nums;">Fr.</span>
+</span>
+<span style="display: flex; align-items: center; gap: 6px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: #babcc4">Urlaubsplanung erstes Quartal</span>
+
+</span>
+<span style="display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Bitte tragt eure Wünsche bis zum 12. Dezember in die Liste ein.</span>
+
+</span>
+</span>
+</button></li>
+</ul>
+<span aria-hidden="true" style="position: absolute; top: 4px; right: 3px; width: 5px; height: 190px; border-radius: 3px; background: #444852; opacity: 0.8"></span>
+</div>
+</section>
+<section aria-label="Lesen und Schreiben" style="flex: 999 1 560px; min-width: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; background: #181a20; border: 1px solid #34373f; border-radius: 8px">
+<div style="flex: none; display: flex; align-items: stretch; min-height: 36px; background: #1b1d22; border-bottom: 1px solid #272a31; border-radius: 7px 7px 0 0; overflow: hidden">
+<div style="flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 12px 0 12px; box-shadow: inset 0 -2px 0 #93aef8; background: #181a20; border-right: 1px solid #272a31">
+<button type="button" aria-current="true" style="min-width: 0; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0; border: 0; background: transparent; color: #f0eee9; font-size: 13px; font-weight: 600"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#a2bcff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #a2bcff; "><rect x="2" y="3.5" width="12" height="9" rx="1"></rect><path d="M2.5 4.5 8 8.5l5.5-4"></path></svg><span style="min-width: 0; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Lesen</span></button>
+
+</div>
+<div style="flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px 0 12px; box-shadow: inset 0 -2px 0 transparent; background: transparent; border-right: 1px solid #272a31">
+<button type="button" style="min-width: 0; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0; border: 0; background: transparent; color: #9c9fa9; font-size: 13px; font-weight: 400"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M10.8 2.7l2.5 2.5L5.5 13l-3 .5.5-3z"></path></svg><span style="min-width: 0; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Re: Angebot Solaranlage</span><span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #9c9fa9; "></span></button>
+<button type="button" aria-label="Re: Angebot Solaranlage schließen" title="Re: Angebot Solaranlage schließen" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #9c9fa9"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M4 4l8 8"></path><path d="M12 4l-8 8"></path></svg></button>
+</div>
+<div style="flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px 0 12px; box-shadow: inset 0 -2px 0 transparent; background: transparent; border-right: 1px solid #272a31">
+<button type="button" style="min-width: 0; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0; border: 0; background: transparent; color: #9c9fa9; font-size: 13px; font-weight: 400"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><circle cx="8" cy="8" r="6"></circle><path d="M2 8h12"></path><path d="M8 2c2.2 2 2.2 10 0 12"></path><path d="M8 2c-2.2 2-2.2 10 0 12"></path></svg><span style="min-width: 0; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Förderrechner</span></button>
+<button type="button" aria-label="Förderrechner schließen" title="Förderrechner schließen" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #9c9fa9"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="#9c9fa9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #9c9fa9; "><path d="M4 4l8 8"></path><path d="M12 4l-8 8"></path></svg></button>
+</div>
+<span style="flex: 1"></span>
+
+</div>
+<div style="flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden">
+<div style="flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 2px; min-height: 40px; padding: 4px 8px 4px 12px; border-bottom: 1px solid #272a31">
+<button type="button" style="flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 7px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #f0eee9; font-size: 13px; white-space: nowrap"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M6.5 4l-4 4 4 4"></path><path d="M2.5 8h7a4 4 0 0 1 4 4v.5"></path></svg>Antworten</button><button type="button" style="flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 7px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #f0eee9; font-size: 13px; white-space: nowrap"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M5.2 4.3 1.5 8l3.7 3.7"></path><path d="M9 4 5 8l4 4"></path><path d="M5 8h5.5a3.5 3.5 0 0 1 3.5 3.5v1"></path></svg>Allen antworten</button><button type="button" style="flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 7px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #f0eee9; font-size: 13px; white-space: nowrap"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M9.5 4l4 4-4 4"></path><path d="M13.5 8h-7a4 4 0 0 0-4 4v.5"></path></svg>Weiterleiten</button>
+<span aria-hidden="true" style="flex: none; width: 1px; height: 18px; margin: 0 4px; background: #34373f"></span>
+<button type="button" aria-label="Archivieren" title="Archivieren" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><rect x="2.5" y="3" width="11" height="3.2" rx="0.8"></rect><path d="M3.5 6.2v6.3a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V6.2"></path><path d="M6.5 9h3"></path></svg></button><button type="button" aria-label="Löschen" title="Löschen" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M3 4.5h10"></path><path d="M6 4.5V3h4v1.5"></path><path d="M4.4 4.5 5 13.5h6l.6-9"></path><path d="M6.9 7v4"></path><path d="M9.1 7v4"></path></svg></button><button type="button" aria-label="Als Spam melden" title="Als Spam melden" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M5.5 2.5h5l3 3v5l-3 3h-5l-3-3v-5z"></path><path d="M8 5.4v3.4"></path><circle cx="8" cy="10.9" r="0.9" fill="currentColor" stroke="none"></circle></svg></button><button type="button" aria-label="Verschieben" title="Verschieben" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"></path><path d="M6 9h4.2"></path><path d="M8.7 7.4 10.3 9l-1.6 1.6"></path></svg></button>
+<span aria-hidden="true" style="flex: none; width: 1px; height: 18px; margin: 0 4px; background: #34373f"></span>
+<button type="button" aria-label="Markieren" title="Markieren" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M4 14V2.5"></path><path d="M4 3h7.8l-1.9 2.8L11.8 8.6H4"></path></svg></button><button type="button" aria-label="Als ungelesen kennzeichnen" title="Als ungelesen kennzeichnen" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M9.5 3.5H3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V8"></path><path d="M2.5 4.8 8 8.6l2-1.4"></path><circle cx="13" cy="3.8" r="2" fill="currentColor" stroke="none"></circle></svg></button>
+<span style="flex: 1"></span>
+<button type="button" aria-label="Vorherige Nachricht" title="Vorherige Nachricht" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M8 13V3"></path><path d="M4 7l4-4 4 4"></path></svg></button><button type="button" aria-label="Nächste Nachricht" title="Nächste Nachricht" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M8 3v10"></path><path d="M4 9l4 4 4-4"></path></svg></button><button type="button" aria-label="Weitere Befehle" title="Weitere Befehle" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><circle cx="3.5" cy="8" r="1.15" fill="currentColor" stroke="none"></circle><circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none"></circle><circle cx="12.5" cy="8" r="1.15" fill="currentColor" stroke="none"></circle></svg></button>
+</div>
+<div style="flex: none; padding: 14px 20px 12px 20px">
+<h1 style="font-size: 18px; line-height: 1.3; font-weight: 600; text-wrap: balance">Angebot Solaranlage: Rückfragen zum Speicher</h1>
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 7px">
+<span style="flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: 10px; background: #24272e; color: #babcc4; font-size: 11.5px; white-space: nowrap"><span aria-hidden="true" style="flex: none; width: 6px; height: 6px; border-radius: 50%; background: #59c5bf; "></span>Privat</span><span style="flex: none; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: 10px; background: #24272e; color: #babcc4; font-size: 11.5px; white-space: nowrap">Posteingang</span>
+<span style="font-size: 12px; color: #9c9fa9; margin-left: 2px">3 Nachrichten</span>
+</div>
+</div>
+<ul aria-label="Unterhaltung" style="flex: none">
+<li><button type="button" aria-expanded="false" style="display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 20px; border: 0; border-top: 1px solid #272a31; background: transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #2c3243; color: #a2bcff; font-size: 9px; font-weight: 600; letter-spacing: 0.01em">AB</span>
+<span style="flex: none; width: 132px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #babcc4">Ada Beispiel</span>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Guten Tag Herr Richter, vielen Dank für das Angebot. Zwei Rückfragen: Lässt sich der Speicher …</span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-variant-numeric: tabular-nums;">30. Nov.</span>
+</button></li>
+<li><button type="button" aria-expanded="false" style="display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 20px; border: 0; border-top: 1px solid #272a31; background: transparent; color: #f0eee9; text-align: left">
+<span aria-hidden="true" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #24272e; color: #babcc4; font-size: 9px; font-weight: 600; letter-spacing: 0.01em">JR</span>
+<span style="flex: none; width: 132px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #babcc4">Jonas Richter</span>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">Hallo Frau Beispiel, gern: Der Speicher lässt sich später erweitern, günstiger ist es aber …</span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-variant-numeric: tabular-nums;">2. Dez.</span>
+</button></li>
+</ul>
+<div style="flex: none; display: flex; gap: 12px; padding: 12px 20px 10px 20px; border-top: 1px solid #272a31">
+<span aria-hidden="true" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: #24272e; color: #babcc4; font-size: 14px; font-weight: 600; letter-spacing: 0.01em">JR</span>
+<div style="flex: 1; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="flex: none; font-weight: 600">Jonas Richter</span>
+<span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #9c9fa9">&lt;jonas.richter@solarkontor-nordlicht.example&gt;</span>
+<span style="flex: none; font-size: 12px; color: #9c9fa9; font-variant-numeric: tabular-nums;">Heute, 14:07</span>
+</div>
+<div style="display: flex; align-items: center; gap: 6px; margin-top: 1px; font-size: 12px; color: #babcc4">
+<span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">An: Ada Beispiel · Kopie: Lena Brandt</span>
+<button type="button" aria-expanded="false" style="flex: none; display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: #9c9fa9; font-size: 12px">Details<svg aria-hidden="true" width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: currentColor; "><path d="M3.5 6 8 10.5 12.5 6"></path></svg></button>
+</div>
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px">
+<div style="flex: none; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 4px 0 8px; max-width: 100%; background: #131519; border: 1px solid #34373f; border-radius: 6px">
+<span aria-hidden="true" style="flex: none; min-width: 30px; height: 18px; padding: 0 4px; border-radius: 3px; background: #24272e; color: #9c9fa9; font: 600 9.5px/18px 'Segoe UI','Open Sans',system-ui,sans-serif; letter-spacing: 0.04em; text-align: center">PDF</span>
+<span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: #f0eee9">Angebot_Solaranlage_v2.pdf</span>
+<span style="flex: none; font-size: 11.5px; color: #9c9fa9; font-variant-numeric: tabular-nums;">248 KB</span>
+<button type="button" aria-label="Angebot_Solaranlage_v2.pdf speichern" title="Angebot_Solaranlage_v2.pdf speichern" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M8 2.5v8"></path><path d="M4.5 7.2 8 10.7l3.5-3.5"></path><path d="M3 13.5h10"></path></svg></button>
+</div>
+<div style="flex: none; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 4px 0 8px; max-width: 100%; background: #131519; border: 1px solid #34373f; border-radius: 6px">
+<span aria-hidden="true" style="flex: none; min-width: 30px; height: 18px; padding: 0 4px; border-radius: 3px; background: #24272e; color: #9c9fa9; font: 600 9.5px/18px 'Segoe UI','Open Sans',system-ui,sans-serif; letter-spacing: 0.04em; text-align: center">XLSX</span>
+<span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: #f0eee9">Ertragsprognose.xlsx</span>
+<span style="flex: none; font-size: 11.5px; color: #9c9fa9; font-variant-numeric: tabular-nums;">31 KB</span>
+<button type="button" aria-label="Ertragsprognose.xlsx speichern" title="Ertragsprognose.xlsx speichern" style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #babcc4"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#babcc4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #babcc4; "><path d="M8 2.5v8"></path><path d="M4.5 7.2 8 10.7l3.5-3.5"></path><path d="M3 13.5h10"></path></svg></button>
+</div>
+</div>
+</div>
+</div>
+<div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 40px; padding: 5px 12px 5px 14px; background: #2c2515; border-top: 1px solid #5a4a22; border-bottom: 1px solid #5a4a22; color: #e9c77d"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#e2b565" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #e2b565; "><path d="M8 2l5 1.8V8c0 2.9-2 5-5 6-3-1-5-3.1-5-6V3.8z"></path></svg><span style="flex: 1 1 200px; min-width: 0; font-size: 13px">Externe Inhalte wurden blockiert.</span><button type="button" style="flex: none; height: 26px; padding: 0 10px; border: 1px solid #5a4a22; border-radius: 6px; background: #181a20; color: #e9c77d; font-size: 12px; font-weight: 600; white-space: nowrap">Einmal anzeigen</button><button type="button" style="flex: none; height: 26px; padding: 0 10px; border: 1px solid #5a4a22; border-radius: 6px; background: #181a20; color: #e9c77d; font-size: 12px; font-weight: 600; white-space: nowrap">Absender vertrauen</button></div>
+<div style="flex: 1; min-height: 0; padding: 12px; background: #131519">
+<article id="mail" style="height: 100%; overflow: hidden; background: #f0f0f0; color: #1f1f1f; border: 1px solid #34373f; padding: 16px 28px; font: 14px/1.55 'Segoe UI','Open Sans',system-ui,sans-serif">
+<div style="display: flex; align-items: center; gap: 14px; padding-bottom: 12px; border-bottom: 3px solid #1f1f1f">
+<span style="flex: none; display: inline-flex; align-items: center; gap: 6px; width: 118px; height: 34px; padding: 0 8px; border: 1px dashed #b9b9b9; color: #6a6a6a; font: 11px/1.2 'Segoe UI','Open Sans',system-ui,sans-serif; background: rgba(0,0,0,0.03)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: #7a7a7a; "><path d="M5 3h8a1 1 0 0 1 1 1v8"></path><path d="M12.5 13H3a1 1 0 0 1-1-1V4.5"></path><path d="M2 2l12 12"></path><path d="M2.5 11.6 5.6 9"></path></svg><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Logo</span></span>
+<span style="font: 700 21px/1.2 Georgia,'Times New Roman',serif; color: #7a2d24">Solarkontor Nordlicht</span>
+</div>
+<p style="margin-top: 14px">Hallo Frau Beispiel,</p>
+<p style="margin-top: 10px">anbei das überarbeitete Angebot mit dem größeren Speicher. Die wichtigsten Änderungen auf einen Blick:</p>
+<table style="margin-top: 12px; border-collapse: collapse; font-size: 13.5px; min-width: 420px"><thead><tr style="text-align: left; color: #5c5c5c"><th style="padding: 7px 12px; border-bottom: 1px solid #d9d9d9; font-weight: 600">Position</th><th style="padding: 7px 12px; border-bottom: 1px solid #d9d9d9; font-weight: 600">Bisher</th><th style="padding: 7px 12px; border-bottom: 1px solid #d9d9d9; font-weight: 600">Neu</th></tr></thead><tbody><tr><td style="padding: 7px 12px; border-bottom: 1px solid #d9d9d9;">Speicher</td><td style="padding: 7px 12px; border-bottom: 1px solid #d9d9d9;">7,5 kWh</td><td style="padding: 7px 12px; border-bottom: 1px solid #d9d9d9; font-weight: 600">10 kWh</td></tr><tr><td style="padding: 7px 12px; border-bottom: 1px solid #d9d9d9;">Montage</td><td style="padding: 7px 12px; border-bottom: 1px solid #d9d9d9;">Kalenderwoche 9</td><td style="padding: 7px 12px; border-bottom: 1px solid #d9d9d9; font-weight: 600">Kalenderwoche 7</td></tr></tbody></table>
+<p style="margin-top: 12px">Die Förderung der Stadt können Sie mit unserem Rechner abschätzen: <a href="#mail" style="color: #1a4fb4">Förderrechner öffnen</a>. Passt Ihnen ein Telefonat am Donnerstag gegen 10 Uhr?</p>
+<p style="margin-top: 12px">Viele Grüße<br>Jonas Richter</p>
+<p style="margin-top: 12px; padding-top: 8px; border-top: 1px solid #d9d9d9; font-size: 12px; color: #5c5c5c">Solarkontor Nordlicht GmbH · Hafenstraße 12 · 24103 Kiel</p>
+</article>
+</div>
+</div>
+</section>
+</main>
+<footer style="flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 0 18px; min-height: 28px; padding: 0 14px; font-size: 12px; color: #9c9fa9">
+<span style="flex: 1 1 240px; min-width: 0; display: flex; align-items: center; gap: 14px"><span style="display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; display: block; color: currentColor; "><path d="M13.2 6.2A5.5 5.5 0 0 0 3.6 5"></path><path d="M2.8 9.8A5.5 5.5 0 0 0 12.4 11"></path><path d="M13.4 2.6v3.6H9.8"></path><path d="M2.6 13.4V9.8h3.6"></path></svg>Arbeit: Archiv wird abgeglichen · 1.240 von 5.300</span></span>
+<span style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap"><span aria-hidden="true" style="flex: none; width: 7px; height: 7px; border-radius: 50%; background: #9fdbcd; "></span>Privat verbunden</span><span style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap"><span aria-hidden="true" style="flex: none; width: 7px; height: 7px; border-radius: 50%; background: #9fdbcd; "></span>Arbeit verbunden</span><span style="white-space: nowrap; font-variant-numeric: tabular-nums;">Zuletzt abgeglichen 14:32</span>
+</footer>
+</div>
+</body>
+</html>

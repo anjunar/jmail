@@ -1,0 +1,64 @@
+/* JMail, Thema dunkel (Graphit): die Farbmarken des Designs als nachgeschlagene Farben (DESIGN.md, Abschnitt 3).
+   Erzeugt aus docs/design/generator/tokens.mjs. Die Regeln für Controls stehen in einem gemeinsamen jmail.css,
+   das nur diese Namen kennt; dieses Blatt allein wechselt das Thema. Noch nicht im Fenster geprüft. */
+.root {
+  -jm-canvas: #101114;
+  -jm-panel: #181a20;
+  -jm-well: #131519;
+  -jm-raised: #24272e;
+  -jm-strip: #1b1d22;
+  -jm-hover: #20232a;
+  -jm-pressed: #2d3038;
+  -jm-select: #2c3243;
+  -jm-select-edge: #434f73;
+  -jm-nav-sel: #24272e;
+  -jm-nav-sel-edge: #34373f;
+  -jm-edge: #34373f;
+  -jm-line: #272a31;
+  -jm-text: #f0eee9;
+  -jm-subtle: #babcc4;
+  -jm-muted: #9c9fa9;
+  -jm-accent: #93aef8;
+  -jm-accent-hover: #a2bcff;
+  -jm-accent-text: #a2bcff;
+  -jm-on-accent: #101114;
+  -jm-focus: #93aef8;
+  -jm-warn: #e9c77d;
+  -jm-warn-icon: #e2b565;
+  -jm-warn-soft: #2c2515;
+  -jm-warn-edge: #5a4a22;
+  -jm-danger: #f2a391;
+  -jm-danger-soft: #33201c;
+  -jm-danger-edge: #6b3a30;
+  -jm-danger-fill: #f2a391;
+  -jm-on-danger: #1d0f0b;
+  -jm-ok: #9fdbcd;
+  -jm-ok-soft: #17302a;
+  -jm-ok-edge: #2f5a4e;
+  -jm-flag: #e0bb84;
+  -jm-paper: #f0f0f0;
+  -jm-paper-text: #1f1f1f;
+  -jm-paper-muted: #5c5c5c;
+  -jm-paper-line: #d9d9d9;
+  -jm-paper-link: #1a4fb4;
+  -jm-thumb: #444852;
+  -jm-account-1: #59c5bf;
+  -jm-account-2: #c0a1e4;
+  -jm-account-3: #d6a866;
+  -jm-account-4: #e996a2;
+  -jm-account-5: #82c38f;
+  -jm-account-6: #6dbbe8;
+
+  /* Modena auf die Marken gesetzt, damit auch ungestaltete Controls zum Thema passen. */
+  -fx-base: -jm-raised;
+  -fx-background: -jm-panel;
+  -fx-control-inner-background: -jm-well;
+  -fx-text-base-color: -jm-text;
+  -fx-text-background-color: -jm-text;
+  -fx-accent: -jm-accent;
+  -fx-selection-bar: -jm-select;
+  -fx-selection-bar-non-focused: -jm-raised;
+  -fx-focus-color: -jm-focus;
+  -fx-faint-focus-color: transparent;
+  -fx-background-color: -jm-canvas;
+}
