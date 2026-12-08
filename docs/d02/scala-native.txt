@@ -1,0 +1,84 @@
+# D0.2 IMAP spike on Scala Native
+## conformance
+S: status Ok [CAPABILITY IMAP4rev1 SASL-IR LOGIN-REFERRALS ID ENABLE IDLE LITERAL+ AUTH=PLAIN] "Dovecot ready."
+C: A0001 CAPABILITY
+S: data CAPABILITY IMAP4rev1 SASL-IR LOGIN-REFERRALS ID ENABLE IDLE LITERAL+ AUTH=PLAIN
+S: tagged A0001 Ok "Pre-login capabilities listed, post-login capabilities have more."
+C: A0002 LOGIN <hidden>
+S: tagged A0002 Ok [CAPABILITY IMAP4rev1 SASL-IR LOGIN-REFERRALS ID ENABLE IDLE SORT THREAD=REFERENCES MULTIAPPEND UNSELECT CHILDREN NAMESPACE UIDPLUS LIST-EXTENDED I18NLEVEL=1 CONDSTORE QRESYNC ESEARCH SPECIAL-USE MOVE LITERAL+] "Logged in"
+= capabilities CHILDREN CONDSTORE ENABLE ESEARCH I18NLEVEL=1 ID IDLE IMAP4REV1 LIST-EXTENDED LITERAL+ LOGIN-REFERRALS MOVE MULTIAPPEND NAMESPACE QRESYNC SASL-IR SORT SPECIAL-USE THREAD=REFERENCES UIDPLUS UNSELECT
+C: A0003 LIST "" "*"
+S: data LIST (\HasNoChildren) "/" INBOX
+S: data LIST (\HasNoChildren \Sent) "/" "Gesendete Objekte"
+S: data LIST (\HasNoChildren) "/" "Entw&APw-rfe"
+S: data LIST (\HasChildren \Noselect) NIL {6}Archiv
+S: tagged A0003 Ok "List completed (0.001 + 0.000 secs)."
+= mailbox INBOX delimiter=/ \HasNoChildren
+= mailbox Gesendete Objekte delimiter=/ \HasNoChildren \Sent
+= mailbox Entw\u00fcrfe delimiter=/ \HasNoChildren
+= mailbox Archiv delimiter=NIL \HasChildren \Noselect
+C: A0004 EXAMINE "INBOX"
+S: data FLAGS (\Answered \Flagged \Deleted \Seen \Draft $Forwarded)
+S: status Ok [PERMANENTFLAGS ()] "Read-only mailbox."
+S: data 3 EXISTS
+S: data 0 RECENT
+S: status Ok [UIDVALIDITY 1733650000] "UIDs valid"
+S: status Ok [UIDNEXT 104] "Predicted next UID"
+S: status Ok [HIGHESTMODSEQ 4711] "Highest"
+S: tagged A0004 Ok [READ-ONLY] "Examine completed (0.001 + 0.000 secs)."
+= selected Selected(3,Some(1733650000),Some(104),Some(4711),Vector(\Answered, \Flagged, \Deleted, \Seen, \Draft, $Forwarded),true)
+C: A0005 UID FETCH 1:* (UID FLAGS RFC822.SIZE ENVELOPE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])
+S: data 1 FETCH (UID 101 FLAGS (\Seen) RFC822.SIZE 2048 ENVELOPE ("Mon, 7 Dec 2026 10:00:00 +0100" "=?UTF-8?Q?Gr=C3=BC=C3=9Fe?=" (("Ada" NIL "ada" "example.org")) (("Ada" NIL "ada" "example.org")) NIL ((NIL NIL "bob" "example.net")) NIL NIL NIL "<1@example.org>") BODY[HEADER.FIELDS (FROM SUBJECT)] {69}From: Ada <ada@example.org>\r\nSubject: =?UTF-8?Q?Gr=C3=BC=C3=9Fe?=\r\n\r\n)
+S: data 2 FETCH (UID 102 FLAGS () RFC822.SIZE 99 ENVELOPE (NIL "no date" NIL NIL NIL NIL NIL NIL NIL NIL) BODY[HEADER.FIELDS (FROM SUBJECT)] {0})
+S: data 3 FETCH (UID 103 FLAGS (\Flagged $Forwarded) RFC822.SIZE 1 ENVELOPE (NIL {11}line\r\nbreak NIL NIL NIL NIL NIL NIL NIL NIL) BODY[HEADER.FIELDS (FROM SUBJECT)] "")
+S: tagged A0005 Ok "Fetch completed (0.001 + 0.000 secs)."
+= message seq=1 uid=101 size=2048 flags=\Seen
+=   envelope date=Mon, 7 Dec 2026 10:00:00 +0100 subject==?UTF-8?Q?Gr=C3=BC=C3=9Fe?= from=Ada<ada@example.org> to=<bob@example.net> cc= id=<1@example.org>
+=   header {69}From: Ada <ada@example.org>\r\nSubject: =?UTF-8?Q?Gr=C3=BC=C3=9Fe?=\r\n\r\n
+= message seq=2 uid=102 size=99 flags=
+=   envelope date=- subject=no date from= to= cc= id=-
+=   header {0}
+= message seq=3 uid=103 size=1 flags=\Flagged,$Forwarded
+=   envelope date=- subject=line\r\nbreak from= to= cc= id=-
+=   header ""
+C: A0006 LOGOUT
+S: status Bye "Logging out"
+S: tagged A0006 Ok "Logout completed."
+= script finished: true
+corpus * 12 FETCH (FLAGS (\Seen) UID 4827313 X-GM-LABELS (\Inbox "\\Important" "Fu&AN8-ball")) -> data 12 FETCH (FLAGS (\Seen) UID 4827313 X-GM-LABELS (\Inbox "\Important" "Fu&AN8-ball"))
+corpus * ok   [ALERT]   lower-case status and extra spaces -> status Ok [ALERT] "lower-case status and extra spaces"
+corpus * NO [OVERQUOTA] Quota exceeded -> status No [OVERQUOTA] "Quota exceeded"
+corpus + Ready for literal data -> continuation "Ready for literal data"
+corpus + -> continuation ""
+corpus * SEARCH -> data SEARCH
+corpus * SEARCH 2 84 882 -> data SEARCH 2 84 882
+corpus * ESEARCH (TAG "A282") UID MIN 2 MAX 47 ALL 2,10:15,47 -> data ESEARCH (TAG "A282") UID MIN 2 MAX 47 ALL 2,10:15,47
+corpus * VANISHED (EARLIER) 41,43:116,118,120:211,214:540 -> data VANISHED (EARLIER) 41,43:116,118,120:211,214:540
+corpus * STATUS "Sent Items" (MESSAGES 231 UIDNEXT 44292 HIGHESTMODSEQ 7011231777) -> data STATUS "Sent Items" (MESSAGES 231 UIDNEXT 44292 HIGHESTMODSEQ 7011231777)
+corpus * NAMESPACE (("" "/")) NIL (("#shared/" "/")) -> data NAMESPACE (("" "/")) NIL (("#shared/" "/"))
+corpus * ID ("name" "Dovecot" "version" NIL) -> data ID ("name" "Dovecot" "version" NIL)
+corpus * 5 FETCH (BODY[1.2.MIME]<0> {3}\r\nabc BINARY[2] ~{2}\r\n\x0\x1) -> data 5 FETCH (BODY[1.2.MIME]<0> {3}abc BINARY[2] {2}\x0\x1)
+corpus A0042 BAD [PARSE] Unexpected ) in list -> tagged A0042 Bad [PARSE] "Unexpected ) in list"
+corpus * OK [COPYUID 38505 304,319:320 3956:3958] Done -> status Ok [COPYUID 38505 304,319:320 3956:3958] "Done"
+corpus * BYE [UNAVAILABLE] Shutting down -> status Bye [UNAVAILABLE] "Shutting down"
+corpus * 1 FETCH (ENVELOPE ("date" "quote \" and backslash \\" NIL NIL NIL NIL NIL NIL NIL NIL)) -> data 1 FETCH (ENVELOPE ("date" "quote " and backslash \" NIL NIL NIL NIL NIL NIL NIL NIL))
+corpus * LIST (\Noselect) "." "" -> data LIST (\Noselect) "." ""
+corpus * 99999999999999999999 EXISTS -> ! ProtocolViolation(number too long: 99999999999999999999)
+corpus * 1 FETCH (FLAGS (\Seen) -> ! ProtocolViolation(unclosed list)
+corpus * 1 FETCH (FLAGS "unclosed) -> ! ProtocolViolation(unclosed quoted string)
+corpus garbage-without-status -> ! ProtocolViolation(space expected at 22)
+limit long line -> ! LimitExceeded(imap.line,107)
+limit big literal -> ! LimitExceeded(imap.literal,17)
+limit many literals -> ! LimitExceeded(imap.literals,3)
+limit deep nesting -> ! LimitExceeded(imap.depth,5)
+limit huge literal len -> ! LimitExceeded(imap.literal,9223372036854775807)
+mutf7 INBOX -> INBOX -> INBOX
+mutf7 Entw\u00fcrfe -> Entw&APw-rfe -> Entw\u00fcrfe
+mutf7 Gesendete Objekte -> Gesendete Objekte -> Gesendete Objekte
+mutf7 ~peter/mail/\u53f0\u5317/\u65e5\u672c\u8a9e -> ~peter/mail/&U,BTFw-/&ZeVnLIqe- -> ~peter/mail/\u53f0\u5317/\u65e5\u672c\u8a9e
+mutf7 A&B -> A&-B -> A&B
+mutf7 \u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac -> &A5UDuwO7A7cDvQO5A7oDrA- -> \u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac
+mutf7 malformed &Jjo!- -> &Jjo!-
+## throughput
+throughput parsed=20000 of 20000 in 291 ms
+throughput ~68000 FETCH responses with ENVELOPE per second (8867 KiB)

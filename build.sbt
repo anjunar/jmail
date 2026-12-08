@@ -1,0 +1,113 @@
+// JMail: mail client on the Scala EE family (ARCHITECTURE.md, draft 0.2).
+//
+// Layout (19.1): the shared core under modules/ is a projectMatrix for the JVM and Scala Native, the domain also for
+// Scala.js (5.3, 19.2). Platform modules are JVM-only. Phase-0 spikes live under spikes/ and are throw-away code (23.1).
+//
+// Scala Native needs LLVM (from PowerShell: $env:LLVM_BIN = 'C:/Program Files/LLVM/bin'), as in the family.
+// Settings are scoped to ThisBuild or to a project: a bare setting would apply to every subproject (sbt 2).
+
+val scalaV           = "3.9.0"
+val familyV          = "1.0.0-SNAPSHOT" // the Scala EE family, from the local Ivy repository (3.4)
+val scalaTestVersion = "3.2.20"
+
+ThisBuild / scalaVersion := scalaV
+ThisBuild / organization := "com.anjunar"
+ThisBuild / version      := "0.1.0-SNAPSHOT"
+ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-encoding", "UTF-8")
+// ScalaTest 3.2.20 was built against Scala Native 0.5.10; 0.5.x is binary compatible within the series.
+ThisBuild / libraryDependencySchemes += "org.scala-native" % "test-interface_native0.5_3" % VersionScheme.Always
+
+lazy val nativeImage = taskKey[File]("Build the GraalVM native executable of a spike into target/native-image")
+
+/** A tool of the JDK that runs sbt (`native-image`), with the Windows suffix if needed (as in JCommander). */
+def jdkTool(javaHome: Option[File], name: String): String = {
+  val windows = sys.props("os.name").toLowerCase(java.util.Locale.ROOT).startsWith("windows")
+  val names   = if (windows) Seq(s"$name.exe", s"$name.cmd") else Seq(name)
+  val homes   = javaHome.toSeq ++ sys.env.get("JAVA_HOME").map(file).toSeq ++ sys.props.get("java.home").map(file).toSeq
+  homes.flatMap(home => names.map(n => home / "bin" / n)).find(_.isFile).map(_.getAbsolutePath).getOrElse(names.head)
+}
+
+val testSettings: Seq[Def.Setting[?]] = Seq(
+  libraryDependencies += "org.scalatest" %% "scalatest-funsuite" % scalaTestVersion % Test
+)
+
+/** A module of the shared core: JVM and Scala Native (5.3). */
+def shared(id: String, dir: String): ProjectMatrix =
+  ProjectMatrix(id, file(dir), getClass.getClassLoader)
+    .settings(moduleName := s"jmail-${file(dir).getName}")
+    .settings(testSettings)
+    .jvmPlatform(scalaVersions = Seq(scalaV))
+    .nativePlatform(scalaVersions = Seq(scalaV))
+
+// --- Shared core -----------------------------------------------------------------------------------------------------
+
+lazy val domain = shared("domain", "modules/domain")
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
+lazy val spi = shared("spi", "modules/spi")
+  .dependsOn(domain)
+
+lazy val spiTestkit = shared("spiTestkit", "modules/spi-testkit")
+  .dependsOn(spi)
+  .settings(publish / skip := true)
+
+lazy val imap = shared("imap", "modules/protocol-imap")
+  .dependsOn(spi, spiTestkit % Test)
+
+// --- Platform modules ------------------------------------------------------------------------------------------------
+
+lazy val platformJvm = project
+  .in(file("modules/platform-jvm"))
+  .dependsOn(spi.jvm(scalaV))
+  .settings(moduleName := "jmail-platform-jvm", testSettings)
+
+// --- Phase 0 spikes (23.1) -------------------------------------------------------------------------------------------
+
+/** D0.2: IMAP on three runtimes. The same scripted session prints the same protocol on HotSpot, in the Native Image and
+  * on Scala Native; on the JVM rows it can also talk to a real server.
+  */
+lazy val spikeImap = ProjectMatrix("spikeImap", file("spikes/d02-imap"), getClass.getClassLoader)
+  .dependsOn(imap, spiTestkit)
+  .settings(
+    moduleName          := "spike-d02-imap",
+    publish / skip      := true,
+    Compile / mainClass := Some("com.anjunar.jmail.spike.imap.Main")
+  )
+  .jvmPlatform(
+    scalaVersions = Seq(scalaV),
+    axisValues    = Nil,
+    configure     = _.dependsOn(platformJvm).settings(
+      run / fork := true,
+      nativeImage := Def.uncached {
+        val converter = fileConverter.value
+        val classpath = (Runtime / fullClasspath).value
+          .map(entry => converter.toPath(entry.data).toFile.getAbsolutePath.replace('\\', '/'))
+          .mkString(java.io.File.pathSeparator)
+        val base   = (ThisBuild / baseDirectory).value
+        val output = base / "target" / "native-image" / "d02-imap"
+        IO.createDirectory(output)
+        val arguments = target.value / "native-image.args"
+        IO.writeLines(
+          arguments,
+          Seq(
+            "-march=compatibility",
+            "--no-fallback",
+            "-H:+UnlockExperimentalVMOptions",
+            "-H:+AddAllCharsets",
+            "-H:IncludeLocales=de,en",
+            "-H:-UnlockExperimentalVMOptions",
+            "--enable-url-protocols=https",
+            "-cp",
+            "\"" + classpath + "\"",
+            "-o",
+            "\"" + (output / "d02-imap").getAbsolutePath.replace('\\', '/') + "\"",
+            (Compile / mainClass).value.get
+          )
+        )
+        val exit = scala.sys.process.Process(Seq(jdkTool(javaHome.value, "native-image"), "@" + arguments.getAbsolutePath), base).!
+        if (exit != 0) sys.error(s"Native Image exited with code $exit")
+        output / (if (sys.props("os.name").toLowerCase.startsWith("windows")) "d02-imap.exe" else "d02-imap")
+      }
+    )
+  )
+  .nativePlatform(scalaVersions = Seq(scalaV))

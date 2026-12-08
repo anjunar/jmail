@@ -1,0 +1,267 @@
+package com.anjunar.jmail.imap
+
+import com.anjunar.jmail.domain.{Cancel, MailError, MailException}
+import com.anjunar.jmail.spi.{TlsInfo, Transport}
+import ImapResponse.*
+import ImapValue.*
+
+/** The result of one command: the untagged responses it caused and its tagged completion. */
+final case class Completion(untagged: Vector[ImapResponse], tagged: Tagged):
+  def ok: Boolean = tagged.status == Status.Ok
+
+  def data(name: String): Vector[Data] = untagged.collect { case d: Data if d.name == name => d }
+
+/** A mailbox in a LIST response (RFC 3501 7.2.2, RFC 6154 for the roles). */
+final case class ListEntry(attributes: Set[String], delimiter: Option[Char], encodedName: String):
+  def name: String = MailboxName.decode(encodedName)
+
+/** What SELECT or EXAMINE reports (RFC 3501 6.3.1, RFC 7162 for HIGHESTMODSEQ). */
+final case class Selected(
+    exists: Long,
+    uidValidity: Option[Long],
+    uidNext: Option[Long],
+    highestModSeq: Option[Long],
+    flags: Vector[String],
+    readOnly: Boolean)
+
+/** One FETCH response: its sequence number and its items by upper-case name. */
+final case class FetchItem(sequence: Long, items: Map[String, ImapValue]):
+  def uid: Option[Long] = items.get("UID").collect { case Number(n) => n }
+  def flags: Vector[String] = items.get("FLAGS").collect { case ListV(vs) => vs.flatMap(_.text) }.getOrElse(Vector.empty)
+  def size: Option[Long] = items.get("RFC822.SIZE").collect { case Number(n) => n }
+  def envelope: Option[Envelope] = items.get("ENVELOPE").flatMap(Envelope.from)
+
+/** The ENVELOPE structure (RFC 3501 7.4.2). Strings stay raw: decoding encoded words is the work of jmail-mime. */
+final case class Envelope(
+    date: Option[String],
+    subject: Option[String],
+    from: Vector[EnvelopeAddress],
+    to: Vector[EnvelopeAddress],
+    cc: Vector[EnvelopeAddress],
+    inReplyTo: Option[String],
+    messageId: Option[String])
+
+final case class EnvelopeAddress(name: Option[String], mailbox: Option[String], host: Option[String])
+
+object Envelope:
+  def from(value: ImapValue): Option[Envelope] = value match
+    case ListV(v) if v.size >= 10 =>
+      def s(i: Int) = v(i) match
+        case ImapValue.NilV => None
+        case other         => other.text
+      def addresses(i: Int) = v(i) match
+        case ListV(as) => as.collect { case ListV(a) if a.size >= 4 =>
+          def f(k: Int) = if a(k) == ImapValue.NilV then None else a(k).text
+          EnvelopeAddress(f(0), f(2), f(3))
+        }
+        case _ => Vector.empty
+      Some(Envelope(s(0), s(1), addresses(2), addresses(5), addresses(6), s(8), s(9)))
+    case _ => None
+
+/** Something that watches the protocol: every line the client sends (passwords masked) and every response. */
+trait ProtocolTrace:
+  def sent(line: String): Unit
+  def received(response: ImapResponse): Unit
+
+object ProtocolTrace:
+  val none: ProtocolTrace = new ProtocolTrace:
+    def sent(line: String): Unit                = ()
+    def received(response: ImapResponse): Unit = ()
+
+/** A connection to an IMAP server: a state machine over a blocking [[Transport]] (ARCHITECTURE.md 8.3). One thread at
+  * a time. It knows the protocol, not the account: which commands to run is the backend's business.
+  */
+final class ImapSession private (transport: Transport, limits: ImapLimits, trace: ProtocolTrace):
+  private val framer                = ResponseFramer(limits)
+  private val readBuffer            = new Array[Byte](16384)
+  private var queue                 = Vector.empty[Array[Byte]]
+  private var tagCounter            = 0
+  private var caps: Set[String]     = Set.empty
+  private var greetingResponse: ImapResponse = null
+
+  def capabilities: Set[String]             = caps
+  def has(capability: String): Boolean      = caps.contains(Ascii.upper(capability))
+  def greeting: ImapResponse                = greetingResponse
+  def tls: Option[TlsInfo]                  = transport.tls
+
+  private def open(cancel: Cancel): Unit =
+    greetingResponse = next(cancel)
+    greetingResponse match
+      case UntaggedStatus(Status.Ok | Status.PreAuth, code, _) => code.foreach(learn)
+      case UntaggedStatus(Status.Bye, _, text) => MailException.raise(MailError.Rejected(text))
+      case other => MailException.raise(MailError.ProtocolViolation(s"greeting expected, got $other"))
+
+  /** Runs a command to its tagged completion. Synchronizing literals wait for the server's continuation. */
+  def execute(name: String, args: Seq[Arg] = Nil, cancel: Cancel = Cancel.none, sensitive: Boolean = false): Completion =
+    cancel.check()
+    tagCounter += 1
+    val tag    = f"A$tagCounter%04d"
+    val pieces = CommandEncoder.encode(tag, name, args, literalPlus = has("LITERAL+"))
+    trace.sent(if sensitive then s"$tag $name <hidden>" else describe(pieces))
+    val untagged = Vector.newBuilder[ImapResponse]
+    var done: Tagged = null // set early if the server refuses a synchronizing literal
+    val parts        = pieces.iterator
+    while done == null && parts.hasNext do
+      parts.next() match
+        case Piece.Line(bytes) =>
+          transport.write(bytes, 0, bytes.length)
+        case Piece.Literal(bytes, synchronizing) =>
+          var waiting = synchronizing
+          if waiting then transport.flush()
+          while waiting do
+            next(cancel) match
+              case Continuation(_)            => waiting = false
+              case t: Tagged if t.tag == tag => done = t; waiting = false
+              case other                      => untagged += other
+          if done == null then transport.write(bytes, 0, bytes.length)
+    transport.flush()
+    while done == null do
+      next(cancel) match
+        case t: Tagged if t.tag == tag => done = t
+        case t: Tagged => MailException.raise(MailError.ProtocolViolation(s"completion for unknown tag ${t.tag}"))
+        case UntaggedStatus(Status.Bye, _, text) if name != "LOGOUT" =>
+          MailException.raise(MailError.Unreachable(s"server closed the connection: $text"))
+        case other => untagged += other
+    done.code.foreach(learn)
+    untagged.result().foreach {
+      case Data(None, "CAPABILITY", vs) => caps = vs.flatMap(_.text).map(Ascii.upper).toSet
+      case _ =>
+    }
+    Completion(untagged.result(), done)
+
+  /** Runs a command and turns NO and BAD into the error kinds of the domain. */
+  def require(name: String, args: Seq[Arg] = Nil, cancel: Cancel = Cancel.none, sensitive: Boolean = false): Completion =
+    val c = execute(name, args, cancel, sensitive)
+    c.tagged.status match
+      case Status.Ok => c
+      case _ =>
+        val text = c.tagged.text
+        c.tagged.code.map(_.name) match
+          case Some("AUTHENTICATIONFAILED" | "AUTHORIZATIONFAILED") => MailException.raise(MailError.AuthenticationFailed(text))
+          case Some("EXPIRED")                                     => MailException.raise(MailError.AccessExpired(text))
+          case Some("OVERQUOTA")                                   => MailException.raise(MailError.QuotaExceeded(text))
+          case Some("NONEXISTENT")                                 => MailException.raise(MailError.FolderNotFound(text))
+          case _ if name == "LOGIN" || name == "AUTHENTICATE"      => MailException.raise(MailError.AuthenticationFailed(text))
+          case _                                                   => MailException.raise(MailError.Rejected(text))
+
+  // --- Commands of the first stage: reading (ARCHITECTURE.md 8.2, "erst lesen") -----------------------------------
+
+  def capability(cancel: Cancel = Cancel.none): Set[String] =
+    require("CAPABILITY", cancel = cancel)
+    caps
+
+  /** STARTTLS (RFC 3501 6.2.1): upgrades the connection; capabilities from before do not count afterwards. Bytes the
+    * server sent after the completion would be an injection attack (CVE-2011-0411 class), so they end the session.
+    */
+  def startTls(cancel: Cancel = Cancel.none): TlsInfo =
+    require("STARTTLS", cancel = cancel)
+    if queue.nonEmpty || framer.pending then
+      MailException.raise(MailError.ProtocolViolation("data after the STARTTLS completion"))
+    val info = transport.startTls()
+    caps = Set.empty
+    capability(cancel)
+    info
+
+  def login(user: String, password: String, cancel: Cancel = Cancel.none): Unit =
+    if has("LOGINDISABLED") then MailException.raise(MailError.Unsupported("LOGIN (the server announced LOGINDISABLED)"))
+    require("LOGIN", Seq(Arg.Text(user), Arg.Text(password)), cancel, sensitive = true)
+    if caps.isEmpty || !caps.contains("IMAP4REV1") && !caps.contains("IMAP4REV2") then capability(cancel)
+
+  def list(reference: String = "", pattern: String = "*", cancel: Cancel = Cancel.none): Vector[ListEntry] =
+    val c = require("LIST", Seq(Arg.Text(reference), Arg.Text(pattern)), cancel)
+    c.data("LIST").flatMap { d =>
+      d.values match
+        case Vector(ListV(attrs), delim, mailbox, _*) =>
+          val delimiter = delim match
+            case s: Str if s.bytes.length == 1 => Some(s.bytes(0).toChar)
+            case _                             => None
+          mailbox.text.map(n => ListEntry(attrs.flatMap(_.text).toSet, delimiter, n))
+        case _ => None
+    }
+
+  def select(mailbox: String, readOnly: Boolean = true, cancel: Cancel = Cancel.none): Selected =
+    val c = require(if readOnly then "EXAMINE" else "SELECT", Seq(Arg.Text(MailboxName.encode(mailbox))), cancel)
+    var exists                    = 0L
+    var uidValidity: Option[Long] = None
+    var uidNext: Option[Long]     = None
+    var modSeq: Option[Long]      = None
+    var flags                     = Vector.empty[String]
+    def number(code: ResponseCode) = code.values.headOption.collect { case Number(n) => n }
+    c.untagged.foreach {
+      case Data(Some(n), "EXISTS", _)           => exists = n
+      case Data(None, "FLAGS", Vector(ListV(f))) => flags = f.flatMap(_.text)
+      case UntaggedStatus(Status.Ok, Some(code), _) =>
+        code.name match
+          case "UIDVALIDITY"   => uidValidity = number(code)
+          case "UIDNEXT"       => uidNext = number(code)
+          case "HIGHESTMODSEQ" => modSeq = number(code)
+          case _               =>
+      case _ =>
+    }
+    val ro = c.tagged.code.exists(_.name == "READ-ONLY")
+    Selected(exists, uidValidity, uidNext, modSeq, flags, ro)
+
+  /** UID FETCH of a set (`1:*`, `100:200`) with the given items (`UID FLAGS RFC822.SIZE ENVELOPE`). */
+  def uidFetch(set: String, items: String, cancel: Cancel = Cancel.none): Vector[FetchItem] =
+    val c = require("UID FETCH", Seq(Arg.Raw(set), Arg.Raw(s"($items)")), cancel)
+    fetchItems(c)
+
+  def fetch(set: String, items: String, cancel: Cancel = Cancel.none): Vector[FetchItem] =
+    val c = require("FETCH", Seq(Arg.Raw(set), Arg.Raw(s"($items)")), cancel)
+    fetchItems(c)
+
+  def logout(): Unit =
+    try execute("LOGOUT")
+    catch case _: MailException => ()
+    finally transport.close()
+
+  def close(): Unit = transport.close()
+
+  // --- Reading ---------------------------------------------------------------------------------------------------
+
+  private def fetchItems(c: Completion): Vector[FetchItem] =
+    c.data("FETCH").map { d =>
+      val pairs = d.values match
+        case Vector(ListV(vs)) => vs
+        case other             => other
+      val map = pairs.grouped(2).collect { case Vector(k, v) => Ascii.upper(k.text.getOrElse("")) -> v }.toMap
+      FetchItem(d.number.getOrElse(0L), map)
+    }
+
+  private def learn(code: ResponseCode): Unit =
+    if code.name == "CAPABILITY" then caps = code.values.flatMap(_.text).map(Ascii.upper).toSet
+
+  private def next(cancel: Cancel): ImapResponse =
+    while queue.isEmpty do
+      cancel.check()
+      val n =
+        try transport.read(readBuffer, 0, readBuffer.length)
+        catch case e: MailException => throw e
+      if n < 0 then MailException.raise(MailError.Unreachable("the server closed the connection"))
+      queue = framer.feed(readBuffer, 0, n)
+    val frame = queue.head
+    queue = queue.tail
+    val response = ResponseParser.parse(frame, limits)
+    trace.received(response)
+    response
+
+  private def describe(pieces: Vector[Piece]): String =
+    pieces.map {
+      case Piece.Line(bytes)        => String(bytes, java.nio.charset.StandardCharsets.UTF_8).stripSuffix("\r\n")
+      case Piece.Literal(bytes, _)  => s"<${bytes.length} bytes>"
+    }.mkString
+
+object ImapSession:
+  /** Reads the greeting of a freshly opened transport. With implicit TLS the transport is already encrypted. */
+  def open(
+      transport: Transport,
+      limits: ImapLimits = ImapLimits.default,
+      trace: ProtocolTrace = ProtocolTrace.none,
+      cancel: Cancel = Cancel.none): ImapSession =
+    val session = ImapSession(transport, limits, trace)
+    try session.open(cancel)
+    catch
+      case e: Throwable =>
+        transport.close()
+        throw e
+    session
