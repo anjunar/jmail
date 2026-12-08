@@ -1,0 +1,263 @@
+package com.anjunar.jmail.imap
+
+import java.nio.charset.StandardCharsets.UTF_8
+
+import scala.collection.mutable
+
+import org.scalatest.funsuite.AnyFunSuite
+
+import com.anjunar.jmail.domain.*
+import com.anjunar.jmail.mime.MimeCharsets
+import com.anjunar.jmail.sasl.{LoginMechanism, PlainMechanism, ScramSha256Mechanism}
+import com.anjunar.jmail.spi.*
+import com.anjunar.jmail.spi.testkit.{MemoryImapServer, TestCrypto}
+
+/** The reading IMAP backend against the server in memory, in the three ways of 10.3. The test keeps a replica as the
+  * core will: it applies every batch and must end where the server is.
+  */
+class ImapBackendSpec extends AnyFunSuite:
+  private val account = AccountConfig(AccountId("a1"), "imap", ServerConfig("imap.example.org", 993, TransportSecurity.ImplicitTls), "ada")
+
+  private final class Credentials(password: String) extends CredentialSource:
+    var rejected = Vector.empty[String]
+    def current(cancel: Cancel): Credential = Credential.Password("ada", password)
+    def rejected(credential: Credential, serverText: String): Unit = rejected :+= serverText
+
+  private def message(i: Int): Array[Byte] =
+    Vector(
+      "From: \"Ada Beispiel\" <ada@example.org>",
+      "To: bob@example.org, =?UTF-8?Q?J=C3=BCrgen?= <juergen@example.org>",
+      s"Subject: =?UTF-8?Q?Gr=C3=BC=C3=9Fe?= $i",
+      "Date: Tue, 08 Dec 2026 10:00:00 +0100",
+      s"Message-ID: <m$i@example.org>",
+      "References: <a@example.org>",
+      " <b@example.org>",
+      "List-Unsubscribe: <https://example.org/u>",
+      "MIME-Version: 1.0",
+      "Content-Type: multipart/mixed; boundary=\"b1\"",
+      "",
+      "--b1",
+      "Content-Type: text/plain; charset=utf-8",
+      "",
+      s"Hallo $i",
+      "--b1",
+      "Content-Type: application/pdf; name=\"Bericht.pdf\"",
+      "Content-Disposition: attachment; filename=\"Bericht.pdf\"",
+      "Content-Transfer-Encoding: base64",
+      "",
+      "JVBERi0=",
+      "--b1--",
+      "").mkString("\r\n").getBytes(UTF_8)
+
+  private def server(caps: Set[String], messages: Int): MemoryImapServer =
+    val s = MemoryImapServer(caps)
+    s.create("INBOX")
+    s.create("Sent", Some("\\Sent"))
+    s.create("Papierkorb")
+    s.create("Archiv/2025")
+    (1 to messages).foreach(i => s.deliver("INBOX", message(i), if i % 3 == 0 then Set("\\Seen") else Set.empty))
+    s
+
+  private def backend(s: MemoryImapServer, credentials: CredentialSource = Credentials("secret")): ImapBackend =
+    val crypto = TestCrypto()
+    ImapBackend(account, credentials, s.connector, MimeCharsets.builtin,
+      Seq(PlainMechanism(), LoginMechanism(), ScramSha256Mechanism(crypto)), ImapSettings())
+
+  /** The core's view of a folder: UID to flags. */
+  private final class Replica:
+    val entries = mutable.Map[Long, Flags]()
+    var token   = Option.empty[SyncToken]
+    var created = Vector.empty[Long]
+    var batches = 0
+
+    def round(b: MailBackend, folder: RemoteFolder, limit: Int): Unit =
+      var more = true
+      while more do
+        val batch = b.changes(folder, token, limit, Cancel.none)
+        batches += 1
+        assert(batches < 1000, "the backend does not end its round")
+        assert(batch.created.size <= limit, s"a step reported ${batch.created.size} > $limit")
+        if batch.reset then entries.clear()
+        val ids = batch.created.map(_.value.toLong)
+        assert(ids == ids.sorted.reverse, "created comes newest first")
+        created ++= ids
+        b.envelopes(folder, batch.created, Cancel.none).foreach(e => entries(e.id.value.toLong) = e.flags)
+        batch.updated.foreach(u => if entries.contains(u.id.value.toLong) then entries(u.id.value.toLong) = u.flags)
+        batch.destroyed.foreach(d => entries.remove(d.value.toLong))
+        token = Some(batch.next)
+        more = batch.more
+
+  private def serverView(s: MemoryImapServer, name: String): Map[Long, Flags] =
+    s.mailbox(name).messages.map { m =>
+      m.uid -> Flags(m.flags.flatMap(SystemFlag.fromImap).foldLeft(0)(_ | _.bit), m.flags.filterNot(_.startsWith("\\")))
+    }.toMap
+
+  private def inbox(b: MailBackend): RemoteFolder = b.folders(Cancel.none).folders.find(_.role == FolderRole.Inbox).get
+
+  private val modes = Seq("qresync" -> MemoryImapServer.Full, "condstore" -> MemoryImapServer.CondStore, "windows" -> MemoryImapServer.Plain)
+
+  test("folders: paths, roles from SPECIAL-USE and else from names") {
+    modes.foreach { (_, caps) =>
+      val folders = backend(server(caps, 0)).folders(Cancel.none).folders
+      def role(name: String) = folders.find(_.name == name).map(_.role)
+      assert(role("INBOX").contains(FolderRole.Inbox))
+      assert(role("Sent").contains(FolderRole.Sent))
+      assert(role("Papierkorb").contains(FolderRole.Trash))
+      assert(folders.find(_.name == "2025").map(_.path).contains(Seq("Archiv", "2025")))
+    }
+  }
+
+  test("the strategy follows the server's capabilities") {
+    modes.foreach { (name, caps) => assert(backend(server(caps, 0)).capabilities.syncStrategy == name) }
+  }
+
+  test("first contact: every message once, newest first, in steps of at most the limit") {
+    modes.foreach { (name, caps) =>
+      val s = server(caps, 47)
+      val b = backend(s)
+      val r = Replica()
+      r.round(b, inbox(b), 10)
+      assert(r.created == (47L to 1L by -1).toVector, name)
+      assert(r.entries.toMap == serverView(s, "INBOX"), name)
+    }
+  }
+
+  test("a later round: new mail, changed flags and expunged messages, in every mode") {
+    modes.foreach { (name, caps) =>
+      val s = server(caps, 30)
+      val b = backend(s)
+      val r = Replica()
+      val f = inbox(b)
+      r.round(b, f, 8)
+      r.created = Vector.empty
+      (31 to 34).foreach(i => s.deliver("INBOX", message(i)))
+      s.setFlags("INBOX", 5, Set("\\Seen", "\\Flagged", "$Work"))
+      s.setFlags("INBOX", 31, Set("\\Answered"))
+      s.expunge("INBOX", 7)
+      s.expunge("INBOX", 33)
+      r.round(b, f, 8)
+      assert(r.created == Vector(34L, 32L, 31L), name)
+      assert(r.entries.toMap == serverView(s, "INBOX"), name)
+      assert(r.entries(5L) == Flags(SystemFlag.Seen.bit | SystemFlag.Flagged.bit, Set("$Work")), name)
+      // a quiet round changes nothing
+      val before = r.entries.toMap
+      r.round(b, f, 8)
+      assert(r.entries.toMap == before, name)
+    }
+  }
+
+  test("a round under many random changes ends where the server is") {
+    modes.foreach { (name, caps) =>
+      val random = scala.util.Random(42)
+      val s      = server(caps, 120)
+      val b      = backend(s)
+      val r      = Replica()
+      val f      = inbox(b)
+      (1 to 6).foreach { roundNo =>
+        r.round(b, f, 1 + random.nextInt(25))
+        assert(r.entries.toMap == serverView(s, "INBOX"), s"$name, round $roundNo")
+        (1 to random.nextInt(30)).foreach { k =>
+          val uids = s.mailbox("INBOX").uids
+          random.nextInt(3) match
+            case 0 => s.deliver("INBOX", message(1000 + k))
+            case 1 if uids.nonEmpty => s.setFlags("INBOX", uids(random.nextInt(uids.size)), Set("\\Seen") ++ (if random.nextBoolean() then Set("\\Flagged") else Set()))
+            case _ if uids.nonEmpty => s.expunge("INBOX", uids(random.nextInt(uids.size)))
+            case _ => ()
+        }
+      }
+      r.round(b, f, 7)
+      assert(r.entries.toMap == serverView(s, "INBOX"), name)
+    }
+  }
+
+  test("a new UID validity resets the folder") {
+    val s = server(MemoryImapServer.Full, 12)
+    val b = backend(s)
+    val r = Replica()
+    val f = inbox(b)
+    r.round(b, f, 5)
+    s.renumber("INBOX")
+    s.expunge("INBOX", 1)
+    r.round(b, f, 5)
+    assert(r.entries.toMap == serverView(s, "INBOX"))
+  }
+
+  test("envelopes: decoded text, addresses, date, references, server ids, structure") {
+    val s = server(MemoryImapServer.Full, 3)
+    val b = backend(s)
+    val f = inbox(b)
+    val e = b.envelopes(f, Seq(RemoteId("2")), Cancel.none).head
+    assert(e.subject == "Grüße 2")
+    assert(e.from == Seq(Address(Some("Ada Beispiel"), "ada", "example.org")))
+    assert(e.to.map(_.name) == Seq(None, Some("Jürgen")))
+    assert(e.date == Timestamp(1796720400000L))
+    assert(e.received == Timestamp(1796720400000L))
+    assert(e.messageId.contains("<m2@example.org>"))
+    assert(e.references == Seq("<a@example.org>", "<b@example.org>"))
+    assert(e.headers.get("List-Unsubscribe").contains("<https://example.org/u>"))
+    assert(e.contentId.contains("M2") && e.threadId.contains("T2"))
+    val parts = e.structure.get.walk
+    assert(parts.map(p => p.path.value -> p.mimeType) ==
+      Seq("TEXT" -> "multipart/mixed", "1" -> "text/plain", "2" -> "application/pdf"))
+    assert(parts(2).filename.contains("Bericht.pdf") && parts(2).disposition.contains("attachment"))
+    assert(parts(1).params.get("charset").contains("utf-8"))
+  }
+
+  test("content: the whole message and one part") {
+    val s = server(MemoryImapServer.Full, 2)
+    val b = backend(s)
+    val f = inbox(b)
+    val out = java.io.ByteArrayOutputStream()
+    val sink = new ByteSink:
+      def write(bytes: Array[Byte], offset: Int, length: Int): Unit = out.write(bytes, offset, length)
+    b.content(f, RemoteId("1"), PartPath.whole, sink, Cancel.none)
+    assert(java.util.Arrays.equals(out.toByteArray, message(1)))
+    out.reset()
+    b.content(f, RemoteId("1"), PartPath("2"), sink, Cancel.none)
+    assert(String(out.toByteArray, UTF_8).trim == "JVBERi0=")
+    assert(intercept[MailException](b.content(f, RemoteId("99"), PartPath.whole, sink, Cancel.none)).error.isInstanceOf[MailError.MessageGone])
+  }
+
+  test("login: AUTHENTICATE PLAIN where offered, IMAP LOGIN otherwise; a refused password is reported, not retried") {
+    val withSasl = server(MemoryImapServer.Full, 0)
+    backend(withSasl).folders(Cancel.none)
+    assert(withSasl.commands.exists(_.startsWith("AUTHENTICATE PLAIN")))
+    val withoutSasl = server(MemoryImapServer.Full - "AUTH=PLAIN", 0)
+    backend(withoutSasl).folders(Cancel.none)
+    assert(withoutSasl.commands.contains("LOGIN <hidden>"))
+    val wrong = Credentials("wrong")
+    val e     = intercept[MailException](backend(server(MemoryImapServer.Full, 0), wrong).folders(Cancel.none))
+    assert(e.error.isInstanceOf[MailError.AuthenticationFailed])
+    assert(wrong.rejected.size == 1)
+  }
+
+  test("QRESYNC is enabled and used; CONDSTORE alone compares UID sets") {
+    val q = server(MemoryImapServer.Full, 5)
+    val r = Replica()
+    val b = backend(q)
+    r.round(b, inbox(b), 10)
+    q.setFlags("INBOX", 2, Set("\\Seen"))
+    r.round(b, inbox(b), 10)
+    assert(q.commands.contains("ENABLE QRESYNC"))
+    assert(q.commands.exists(c => c.startsWith("UID FETCH 1:5 (UID FLAGS) (CHANGEDSINCE") && c.endsWith("VANISHED)")))
+    val c  = server(MemoryImapServer.CondStore, 5)
+    val rc = Replica()
+    val bc = backend(c)
+    rc.round(bc, inbox(bc), 10)
+    c.expunge("INBOX", 3)
+    rc.round(bc, inbox(bc), 10)
+    assert(c.commands.exists(_.startsWith("UID SEARCH RETURN (ALL) UID 1:5")))
+    assert(!rc.entries.contains(3L))
+  }
+
+  test("UID sets and tokens") {
+    val a = UidSet.parse("1:5,7,9:12")
+    assert(a.size == 10 && a.contains(7) && !a.contains(8) && a.render == "1:5,7,9:12")
+    assert((a -- UidSet.parse("3,10:11")).render == "1:2,4:5,7,9,12")
+    assert((a ++ UidSet.of(Seq(6L, 8L))).render == "1:12")
+    assert(a.largest(4).render == "9:12" && a.largest(5).render == "7,9:12")
+    assert(a.within(4, 9).render == "4:5,7,9")
+    val t = ImapToken(7, 100, 90, UidSet.parse("1:40"), Some(55), Some(UidSet.parse("41:99")), Some(60), swept = true)
+    assert(ImapToken.decode(t.encode).contains(t))
+    assert(ImapToken.decode(SyncToken("jmap:xyz")).isEmpty)
+  }

@@ -95,6 +95,17 @@ object Parameters:
       else if name.nonEmpty && !raw.contains(name) then raw(name) = ("", false)
     rfc2231(raw, cs)
 
+  /** Parameters already split into names and values, as IMAP's BODYSTRUCTURE gives them: RFC 2231 pieces joined and
+    * decoded, encoded words in values decoded (8.4).
+    */
+  def fromPairs(pairs: Seq[(String, String)], cs: MimeCharsets): Map[String, String] =
+    val raw = scala.collection.mutable.LinkedHashMap[String, (String, Boolean)]()
+    pairs.foreach { (n, v) =>
+      val name = lower(n)
+      if name.nonEmpty && !raw.contains(name) then raw(name) = (v, true)
+    }
+    rfc2231(raw, cs)
+
   private def rfc2231(raw: scala.collection.mutable.LinkedHashMap[String, (String, Boolean)], cs: MimeCharsets): Map[String, String] =
     val plain  = Map.newBuilder[String, String]
     val pieces = scala.collection.mutable.LinkedHashMap[String, scala.collection.mutable.TreeMap[Int, (String, Boolean)]]()

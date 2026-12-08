@@ -168,7 +168,9 @@ final class ImapSession private (transport: Transport, limits: ImapLimits, trace
     if caps.isEmpty || !caps.contains("IMAP4REV1") && !caps.contains("IMAP4REV2") then capability(cancel)
 
   def list(reference: String = "", pattern: String = "*", cancel: Cancel = Cancel.none): Vector[ListEntry] =
-    val c = require("LIST", Seq(Arg.Text(reference), Arg.Text(pattern)), cancel)
+    listEntries(require("LIST", Seq(Arg.Text(reference), Arg.Text(pattern)), cancel))
+
+  private def listEntries(c: Completion): Vector[ListEntry] =
     c.data("LIST").flatMap { d =>
       d.values match
         case Vector(ListV(attrs), delim, mailbox, _*) =>
@@ -180,7 +182,9 @@ final class ImapSession private (transport: Transport, limits: ImapLimits, trace
     }
 
   def select(mailbox: String, readOnly: Boolean = true, cancel: Cancel = Cancel.none): Selected =
-    val c = require(if readOnly then "EXAMINE" else "SELECT", Seq(Arg.Text(MailboxName.encode(mailbox))), cancel)
+    selected(require(if readOnly then "EXAMINE" else "SELECT", Seq(Arg.Text(MailboxName.encode(mailbox))), cancel))
+
+  private def selected(c: Completion): Selected =
     var exists                    = 0L
     var uidValidity: Option[Long] = None
     var uidNext: Option[Long]     = None
@@ -209,6 +213,97 @@ final class ImapSession private (transport: Transport, limits: ImapLimits, trace
   def fetch(set: String, items: String, cancel: Cancel = Cancel.none): Vector[FetchItem] =
     val c = require("FETCH", Seq(Arg.Raw(set), Arg.Raw(s"($items)")), cancel)
     fetchItems(c)
+
+  // --- Commands of the backend (8.4) -----------------------------------------------------------------------------
+
+  /** AUTHENTICATE (RFC 3501 6.2.2) with the initial response in the command where the server allows it (SASL-IR,
+    * RFC 4959). Challenges and responses are Base64 lines; `respond` answers each challenge, `success` sees the data
+    * of the tagged OK.
+    */
+  def authenticate(
+      mechanism: String,
+      initial: Option[Array[Byte]],
+      respond: Array[Byte] => Array[Byte],
+      success: Array[Byte] => Unit = _ => (),
+      cancel: Cancel = Cancel.none): Unit =
+    cancel.check()
+    tagCounter += 1
+    val tag     = f"A$tagCounter%04d"
+    val b64     = java.util.Base64.getEncoder
+    val inlined = initial.filter(_ => has("SASL-IR"))
+    val line    = inlined match
+      case Some(bytes) => s"$tag AUTHENTICATE $mechanism ${if bytes.isEmpty then "=" else b64.encodeToString(bytes)}"
+      case None        => s"$tag AUTHENTICATE $mechanism"
+    trace.sent(s"$tag AUTHENTICATE $mechanism <hidden>")
+    writeLine(line)
+    var pendingInitial = if inlined.isDefined then None else initial
+    var done: Tagged   = null
+    val untagged       = Vector.newBuilder[ImapResponse]
+    while done == null do
+      next(cancel) match
+        case Continuation(text) =>
+          val answer = pendingInitial match
+            case Some(bytes) =>
+              pendingInitial = None
+              bytes
+            case None =>
+              val challenge =
+                try java.util.Base64.getDecoder.decode(text.trim)
+                catch case _: IllegalArgumentException => MailException.raise(MailError.ProtocolViolation("challenge is not Base64"))
+              respond(challenge)
+          trace.sent("<sasl response>")
+          writeLine(b64.encodeToString(answer))
+        case t: Tagged if t.tag == tag => done = t
+        case other                     => untagged += other
+    done.code.foreach(learn)
+    val c = Completion(untagged.result(), done)
+    if !c.ok then
+      if done.code.exists(_.name == "EXPIRED") then MailException.raise(MailError.AccessExpired(done.text))
+      MailException.raise(MailError.AuthenticationFailed(done.text))
+    if caps.isEmpty || !caps.contains("IMAP4REV1") && !caps.contains("IMAP4REV2") then capability(cancel)
+
+  /** ENABLE (RFC 5161); the extensions the server enabled. */
+  def enable(extensions: Seq[String], cancel: Cancel = Cancel.none): Set[String] =
+    val c = require("ENABLE", extensions.map(Arg.Raw(_)), cancel)
+    c.data("ENABLED").flatMap(_.values.flatMap(_.text)).map(Ascii.upper).toSet
+
+  /** LIST with RETURN (SPECIAL-USE) where the server has LIST-EXTENDED and SPECIAL-USE (RFC 5258, RFC 6154). */
+  def listAll(cancel: Cancel = Cancel.none): Vector[ListEntry] =
+    val args =
+      if has("LIST-EXTENDED") && has("SPECIAL-USE") then Seq(Arg.Text(""), Arg.Text("*"), Arg.Raw("RETURN (SPECIAL-USE)"))
+      else Seq(Arg.Text(""), Arg.Text("*"))
+    listEntries(require("LIST", args, cancel))
+
+  /** EXAMINE or SELECT of a mailbox by its name on the wire (modified UTF-7 already applied); `(CONDSTORE)` asks for
+    * HIGHESTMODSEQ where the server has CONDSTORE (RFC 7162 3.1.8).
+    */
+  def open(encodedName: String, readOnly: Boolean, cancel: Cancel = Cancel.none): Selected =
+    val args = Seq(Arg.Text(encodedName)) ++ (if has("CONDSTORE") then Seq(Arg.Raw("(CONDSTORE)")) else Nil)
+    selected(require(if readOnly then "EXAMINE" else "SELECT", args, cancel))
+
+  /** UID FETCH with modifiers (`CHANGEDSINCE 7 VANISHED`, RFC 7162); the items and the UIDs a VANISHED reported. */
+  def uidFetchChanged(set: String, items: String, modifiers: String, cancel: Cancel = Cancel.none): (Vector[FetchItem], Vector[Long]) =
+    val args = Seq(Arg.Raw(set), Arg.Raw(s"($items)")) ++ (if modifiers.isEmpty then Nil else Seq(Arg.Raw(s"($modifiers)")))
+    val c    = require("UID FETCH", args, cancel)
+    val vanished = c.data("VANISHED").flatMap { d =>
+      d.values.lastOption.flatMap(_.text).toVector.flatMap(UidSet.parse(_).toVector)
+    }
+    (fetchItems(c), vanished)
+
+  /** UID SEARCH; with ESEARCH (RFC 4731) the result comes as compact ranges. */
+  def uidSearch(criteria: String, cancel: Cancel = Cancel.none): UidSet =
+    if has("ESEARCH") then
+      val c = require("UID SEARCH", Seq(Arg.Raw(s"RETURN (ALL) $criteria")), cancel)
+      c.data("ESEARCH").foldLeft(UidSet.empty) { (acc, d) =>
+        val i = d.values.indexWhere(_.text.exists(t => Ascii.upper(t) == "ALL"))
+        if i < 0 then acc else acc ++ d.values.lift(i + 1).flatMap(_.text).map(UidSet.parse).getOrElse(UidSet.empty)
+      }
+    else
+      val c = require("UID SEARCH", Seq(Arg.Raw(criteria)), cancel)
+      UidSet.of(c.data("SEARCH").flatMap(_.values.collect { case Number(n) => n }))
+
+  /** NOOP: what the server reports meanwhile (EXISTS, EXPUNGE, FETCH, VANISHED). */
+  def noop(cancel: Cancel = Cancel.none): Completion = require("NOOP", cancel = cancel)
 
   def logout(): Unit =
     try execute("LOGOUT")
@@ -244,6 +339,11 @@ final class ImapSession private (transport: Transport, limits: ImapLimits, trace
     val response = ResponseParser.parse(frame, limits)
     trace.received(response)
     response
+
+  private def writeLine(line: String): Unit =
+    val bytes = (line + "\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII)
+    transport.write(bytes, 0, bytes.length)
+    transport.flush()
 
   private def describe(pieces: Vector[Piece]): String =
     pieces.map {

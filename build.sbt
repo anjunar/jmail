@@ -85,24 +85,43 @@ def shared(id: String, dir: String): ProjectMatrix =
     .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(forbiddenApiCheck := forbiddenApiScan(selfTest = false).value))
     .nativePlatform(scalaVersions = Seq(scalaV))
 
+/** A module with beans or `@reflect` types (18.1, 18.2): the CDI plugin with Reflection's, as JCommander has it. Only
+  * the app modules set `cdiApplication := true`.
+  */
+val cdiLibrarySettings: Seq[Def.Setting[?]] = Seq(
+  cdiApplication  := false,
+  reflectionScope := ReflectionScope.Annotated
+)
+
+def sharedCdi(id: String, dir: String): ProjectMatrix =
+  shared(id, dir).enablePlugins(ScalaEeCdiPlugin).settings(cdiLibrarySettings)
+
 // --- Shared core -----------------------------------------------------------------------------------------------------
 
 lazy val domain = shared("domain", "modules/domain")
   .jsPlatform(scalaVersions = Seq(scalaV))
 
-lazy val spi = shared("spi", "modules/spi")
+lazy val spi = sharedCdi("spi", "modules/spi")
   .dependsOn(domain)
 
+/** Contract suites, the in-memory IMAP server and test backends (6). It reads messages with jmail-mime, so that the
+  * server describes them as the own reader sees them.
+  */
 lazy val spiTestkit = shared("spiTestkit", "modules/spi-testkit")
-  .dependsOn(spi)
+  .dependsOn(spi, mime)
   .settings(publish / skip := true)
 
 /** MIME (8.7): reading for now; writing follows with SMTP. */
 lazy val mime = shared("mime", "modules/mime")
   .dependsOn(spi)
 
-lazy val imap = shared("imap", "modules/protocol-imap")
+/** SASL (8.6): one bean per mechanism. */
+lazy val sasl = sharedCdi("sasl", "modules/protocol-sasl")
   .dependsOn(spi, spiTestkit % Test)
+
+/** IMAP (8.3, 8.4): codec, session, and the reading backend with its factory bean. */
+lazy val imap = sharedCdi("imap", "modules/protocol-imap")
+  .dependsOn(spi, mime, sasl, spiTestkit % Test)
 
 // --- Platform modules ------------------------------------------------------------------------------------------------
 
