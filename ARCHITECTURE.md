@@ -4,7 +4,7 @@ Mail-Client für den Desktop, für Android und für iOS, geschrieben in **Scala 
 
 | | |
 | --- | --- |
-| **Stand** | Entwurf 0.2 vom 2026-12-08. Nichts ist gebaut. Sechs Grundsatzfragen hat der Eigentümer am 2026-12-08 entschieden (24.3); was nicht als **[D]** markiert ist, ist ein Vorschlag. |
+| **Stand** | Entwurf 0.3 vom 2026-12-08. Die Durchstiche D0.1 und D0.2 sind gelaufen, D0.3 zur Hälfte (`docs/d01`, `docs/d02`, `docs/d03`). Sieben Grundsatzfragen hat der Eigentümer am 2026-12-08 entschieden (24.3); was nicht als **[D]** markiert ist, ist ein Vorschlag. |
 | **Auftrag** | Zwei Nachrichten des Eigentümers vom 2026-12-08: (1) ein Architekturdokument für einen Mail-Client auf `scala-ee-*`, der später als Native Image mit der GraalVM läuft und Chrome als Browser integriert; (2) der Client soll auch auf iOS und Android laufen, Scala EE UI wird beide unterstützen. |
 | **Grundlage** | Gelesen am 2026-12-08: `HANDOVER.md` (Stand 2026-12-07) und `RELEASE-1.0.md` (2026-12-08) im Wurzelordner; README, Guides und Architekturdokumente der neun `scala-ee-*`-Projekte, vor allem Scala EE UI, Draft 0.12 (Abschnitte 4, 5, 14, 15, 21, 22); `jcommander` (`ARCHITECTURE.md`, `HANDOVER.md`, `build.sbt`) als Vorbild einer Native-Image-Anwendung auf der Familie; `scalajs-ember` (README). Dazu die Webseiten im Abschnitt „Quellen". |
 | **Root-Package** | `com.anjunar.jmail` (Q-M14) |
@@ -63,7 +63,7 @@ JMail in zwölf Sätzen:
 5. **Mobil ist die Web-Engine die des Systems** **[D]** (Q-M6). Unter Android ist das die System-WebView, die aus Chromium gebaut ist (k). Unter iOS ist es WKWebView auf WebKit: Apple lässt dort keine andere Engine zu, auch Chrome für iOS läuft auf WebKit (k). „Chrome als Browser" ist auf iOS deshalb nicht erfüllbar; das Dokument sagt es hier offen.
 6. **Die Web-Engine hat drei Rollen mit drei getrennten Profilen** **[P]**: `mail` zeigt fremde HTML-Post ohne Skripte, ohne Cookies und ohne Netz; `app` trägt den Verfasser, eine eigene Scala.js-Anwendung auf `scalajs-ember`; `web` sind echte Browser-Tabs für Links (zunächst nur Desktop). Die Profile teilen nichts (Abschnitt 11.1).
 7. **Sicherheit der HTML-Post wird in der Engine durchgesetzt, nicht im Text** **[P]**: kein Skript, jede Ressourcenanfrage wird abgefangen, Navigation wird abgefangen, dazu eine Content Security Policy. Ein Bereinigen des HTML ist die zweite Verteidigungslinie, nicht die erste (Abschnitt 11.8).
-8. **Lokal zuerst** **[P]**. Die Oberfläche liest ausschließlich aus dem lokalen Bestand: einer SQLite-Datenbank mit Volltextindex und einer Blob-Ablage für Inhalte. SQLite gibt es auf allen drei Laufzeiten; ein schmaler Treiber-Port verbirgt, wie man es erreicht (Abschnitt 9). Das ORM der Familie ist für PostgreSQL 19 gebaut (doc) und kommt im Client nicht vor.
+8. **Lokal zuerst** **[P]**. Die Oberfläche liest ausschließlich aus dem lokalen Bestand: einer SQLite-Datenbank mit Volltextindex und einer Blob-Ablage für Inhalte. SQLite gibt es auf allen drei Laufzeiten; ein schmaler Treiber-Port verbirgt, wie man es erreicht. Darüber liegt das ORM der Familie, `scala-ee-orm`, das dafür SQLite als zweites Ziel bekommt **[D]** (Q-M19, Abschnitt 9).
 9. **Die Mail-Protokolle sind eigene Module in reinem Scala** **[D]** (Q-M3): IMAP, SMTP-Submission, MIME und SASL, ohne Reflection und ohne Fremdbibliothek, für JVM und Scala Native. Der Grund ist iOS: Dort gibt es keine JVM, also kein Jakarta Mail. Zwei verschiedene Protokollstapel hinter einem Port würden die heikelste Logik des Clients, den Abgleich, doppelt ausprägen. Angus Mail, die Referenz für Jakarta Mail, dient auf der JVM als Vergleichsmaßstab in den Tests, so wie die Familie sich an Weld, Undertow, RESTEasy und Hibernate Validator misst (Abschnitt 8).
 10. **Jede Benutzeraktion ist eine Operation in einem Protokoll** **[P]**: Sie wirkt sofort lokal, wird in die Warteschlange geschrieben und später gegen den Server ausgeführt. Dadurch arbeitet JMail ohne Netz, und der Abgleich bleibt unterbrechbar, was mobile Hintergrundfenster von wenigen Sekunden verlangen (Abschnitt 10).
 11. **Angemeldet wird über OAuth 2.0 im Systembrowser, nie im eingebetteten** **[P]**. Google sperrt die Anmeldung aus CEF-basierten eingebetteten Ansichten und verweist auf den Systembrowser (web). Auf dem Desktop nimmt ein kurzlebiger Loopback-Empfänger auf `scala-ee-http` die Antwort entgegen. Bei Google und Microsoft wird JMail vom Eigentümer registriert **[D]** (Q-M9). Geheimnisse liegen im Schlüsselspeicher des Betriebssystems (Abschnitt 8.6).
@@ -158,14 +158,15 @@ Stand nach `HANDOVER.md` und `RELEASE-1.0.md` (doc). „Erwartet" heißt: Scala 
 | **JSON, JSON Mapper** | J0 bis J7 fertig, API eingefroren | `config.json`, Anbieterdaten, OAuth- und JMAP-Dokumente, Browser-Host-Protokoll, Host-Brücke | ja | erwartet | keine Zeile (XR-UI4) |
 | **JAX-RS-Client** | fertig | OAuth-Token-Endpunkte, Autokonfiguration, Update-Manifest; später JMAP | ja, auf dem HTTP-Client des JDK | braucht eine Engine (XR-UI3) | braucht eine Engine (XR-UI3) |
 | **HTTP und Servlet** | S0 bis S7 fertig | Nur Desktop: der Loopback-Empfänger der OAuth-Anmeldung auf `scala-ee-http` | ja | entfällt | entfällt |
-| **JAX-RS-Server, ORM, Property Policy** | RS0 bis RS5; ORM Phase 3; PP1 bis PP3 | Im Client keine. Erst in einem optionalen Begleitdienst für Push (Phase 9) | entfällt | entfällt | entfällt |
+| **ORM** | Phasen 1 bis 5 fertig, nur PostgreSQL 19 (doc) | Der lokale Speicher auf SQLite, sobald das ORM dieses Ziel hat (Q-M19, XR-M8) | ja, nach XR-M8 | ja, nach XR-M8 und D0.7 | nach XR-M8 und XR-M4 |
+| **JAX-RS-Server, Property Policy** | RS0 bis RS5; PP1 bis PP3 | Im Client keine. Erst in einem optionalen Begleitdienst für Push (Phase 9) | entfällt | entfällt | entfällt |
 | **UI** | UI0 bis UI5 und UI8 fertig, 1.0 vorbereitet | Die Oberfläche | `javafx*` ja; JCommander läuft damit als Native Image | UI6 nicht gebaut, S3 nicht gelaufen | UI7 nicht gebaut, S4 nicht gelaufen |
 | **scalajs-ember** (kein Mitglied) | 1.0.4; auf Scala EE UI als Patch aus UI8 | Verfasser für HTML-Post in der Web-Engine | über CEF | über WebView | über WKWebView |
 
 ### 3.2 Befunde
 
-* **Ein Mail-Client ist eine Client-Anwendung.** Die serverseitigen Mitglieder (Servlet-Container, JAX-RS-Server, ORM, Policy) haben darin keine tragende Rolle. Der Auftrag „mit scala-ee-*" ist dort erfüllt, wo die Familie dem Client dient: Reflection, CDI, Property, Validation, JSON Mapper, JAX-RS-Client, UI, dazu `scala-ee-http` für die Anmeldung. Wer die Server-Mitglieder im Produkt sehen will, bekommt sie mit dem Begleitdienst (Q-M10).
-* **Das ORM passt nicht auf ein Gerät.** Es bildet Aggregate auf PostgreSQL 19 ab und nutzt dessen Eigenheiten (doc). Ein Client braucht eine eingebettete Datenbank. JMail hat deshalb einen eigenen, kleinen Speicher auf SQLite (Abschnitt 9).
+* **Ein Mail-Client ist eine Client-Anwendung.** Die serverseitigen Mitglieder (Servlet-Container, JAX-RS-Server, Policy) haben darin keine tragende Rolle. Der Auftrag „mit scala-ee-*" ist dort erfüllt, wo die Familie dem Client dient: Reflection, CDI, Property, Validation, JSON Mapper, JAX-RS-Client, UI, das ORM für den lokalen Speicher, dazu `scala-ee-http` für die Anmeldung. Wer die Server-Mitglieder im Produkt sehen will, bekommt sie mit dem Begleitdienst (Q-M10).
+* **Das ORM kommt mit SQLite auf das Gerät.** Es bildet Aggregate heute nur auf PostgreSQL 19 ab und nutzt dessen Eigenheiten: eine schreibende Anweisung mit CTEs je Speichern, `jsonb_to_recordset`, `error_on_null` (doc). Ein Client braucht eine eingebettete Datenbank. Entwurf 0.2 hatte deshalb einen eigenen Speicher vorgesehen; der Eigentümer hat am 2026-12-08 entschieden, dass JMail das ORM nutzt und das ORM dafür angepasst wird (Q-M19). Was es braucht, steht in 9.2 und XR-M8.
 * **Android und iOS stehen noch nicht.** Scala EE UI nennt beide „feasible in principle and unproven in practice"; ihre Backends sind nach 1.0 als experimentelle Zeilen geplant, die Machbarkeitsstudien S3 (Android) und S4 (iOS) sind nicht gelaufen, und für iOS fehlt dem Eigentümer bisher ein Mac (Q-UI7) (doc). JMail kann diese Plattformen vorbereiten, aber nicht vor Scala EE UI betreten.
 * **Auf Scala Native fehlt der Familie ein Teil.** Validation und JSON Mapper haben dort keine Zeile, der JAX-RS-Client keine Engine (doc). Für eine iOS-App mit Kontoeinrichtung, `config.json` und OAuth braucht JMail alle drei. Die Richtung ist in Q-UI8 schon benannt (Property, Validation, Mapper, Client); JMail ist der Verbraucher, der sie nötig macht (Q-M13).
 * **JCommander ist der Bauplan für den Desktop.** Er läuft auf `scala-ee-ui-javafx`, CDI, Property und dem JSON Mapper als Native Image von rund 92 MB mit MSI-Installer, bindet eine C++-Bibliothek über FFM an und wählt Plattform-Backends über CDI (doc).
@@ -355,7 +356,7 @@ Die Anwendungsmodule binden zusätzlich die Protokollmodule ein; im Bild fehlen 
 | `jmail-protocol-smtp` | Sitzung, `MailSubmission` auf SMTP | `domain`, `spi`, `protocol-sasl` | JVM, Native |
 | `jmail-spi` | Ports nach außen: `MailBackend`, `MailSubmission`, `TransportConnector`, `SqliteDriver`, `AppFiles`, `SecretStore`, `Crypto`, `Charsets`, `Tasks`, `AppThread`, `Connectivity`, `BackgroundScheduler`, `Notifier`, `AuthorizationUi`, `ExternalBrowser`, `Interaction`, `Log`, `Clock`; Annotationen `@Backend`, `@Candidate`. Blockierend und ohne Properties | `domain`, `scala-ee-cdi-api`, `scala-ee-reflection-api` | JVM, Native |
 | `jmail-spi-testkit` | Vertrags-Suites je Port, geskripteter IMAP- und SMTP-Server im Speicher, deterministischer `AppThread`, geskriptete `Interaction` | `spi`, Testbibliothek | JVM, Native |
-| `jmail-store` | Schema, Migrationen, Abfragen, Blob-Ablage, Volltext, Änderungsbus | `spi`, `domain` | JVM, Native |
+| `jmail-store` | Aggregate und ihre Abbildung, Abfragen, Migrationen, Blob-Ablage, Volltext, Änderungsbus | `spi`, `domain`, `scala-ee-orm-core`, `scala-ee-orm-sqlite` (XR-M8) | JVM; Native nach XR-M4 und XR-M8 |
 | `jmail-state` | Zustandsmodell (`AppState`, Einstellungen, Konten ohne Geheimnisse, Sitzung), `StateStore`, Codec auf dem JSON Mapper, Migrationen | `spi`, `scala-ee-property`, `scala-ee-json-mapper` | JVM; Native nach XR-UI4 |
 | `jmail-core` | Anwendungsdienste: `Accounts`, `SyncEngine`, `OperationQueue`, `Outbox`, `SearchService`, `Conversations`, `Contacts`, `AutoConfig`, `OAuth`, `CommandRegistry`, `Keymap`, `BackendSelector` | `spi`, `state`, `store`, `mime`, JAX-RS-Client (nur die API) | JVM; Native nach XR-UI3, XR-UI4 |
 | `jmail-presentation` | View-Models auf `scala-ee-property`, der Vertrag `WebContent`, Formulare auf `scala-ee-ui-forms` | `core`, `scala-ee-ui-forms`, `scala-ee-validation`; **kein UI-Toolkit** | JVM; Native nach XR-UI4 |
@@ -564,15 +565,24 @@ Angus Mail 2.0.5 implementiert Jakarta Mail 2.1 (web) und steht nur im Test-Clas
 
 ## 9. Lokaler Speicher
 
-### 9.1 SQLite überall (Q-M12)
+### 9.1 SQLite überall, darüber das ORM der Familie (Q-M12, Q-M19)
 
 Der lokale Bestand ist eine SQLite-Datenbank mit Volltextindex, daneben eine Blob-Ablage für Inhalte **[P]**. SQLite ist die eine Datenbank, die es auf allen drei Laufzeiten gibt, mit demselben SQL und demselben Dateiformat.
 
-**Verworfen:** das ORM der Familie (PostgreSQL 19, ein Server); eine Datenbank in reinem JVM-Code (läuft nicht auf iOS); nur Dateien mit eigenem Index (Abfragen, Volltext und Transaktionen wären nachzubauen); die Speicher der Plattformen (drei Speicher, drei Schemata).
+Darüber liegt **Scala EE ORM** **[D]** (Q-M19): Konten, Ordner, Inhalte, Exemplare, Operationen und der Postausgang sind Aggregate aus Property-Klassen, geladen in Schritten und gespeichert als Unterschied gegen ihren Schnappschuss, wie auf dem Server. Das ORM bekommt dafür SQLite als zweites Ziel (XR-M8). Was sich nicht als Aggregat lohnt, bleibt SQL im ORM (`sql"…"`, `Session.rows`): der Volltext (9.5) und der Index der Nachrichtenliste mit bis zu einer Million Kennungen (12.4).
 
-### 9.2 Der Treiber-Port
+**Verworfen:** ein eigener Speicher neben dem ORM (Entwurf 0.2: eine zweite Abbildungsschicht in der Familie); eine Datenbank in reinem JVM-Code (läuft nicht auf iOS); nur Dateien mit eigenem Index (Abfragen, Volltext und Transaktionen wären nachzubauen); die Speicher der Plattformen (drei Speicher, drei Schemata).
 
-Der Port bildet die Kernfunktionen der C-API nach: öffnen, vorbereiten, binden, schrittweise lesen. Rückrufe gibt es nicht, damit der Desktop mit FFM-Downcalls auskommt (14.1).
+### 9.2 Schichten und Treiber-Port
+
+```
+jmail-store              Aggregate, Abfragen, Volltext, Änderungsbus, Blob-Ablage
+  scala-ee-orm-core      Abbildung, Ladeschritte, Unterschied, Abfragesprache; die SQL-Variante SQLite (XR-M8)
+  scala-ee-orm-sqlite    ConnectionSource des ORM über den Treiber-Port; Schreibausführung als Folge in einer Transaktion
+    SqliteDriver         der Port: FFM auf dem Desktop, AndroidX auf Android, @extern auf iOS
+```
+
+Der Port bildet die Kernfunktionen der C-API nach: öffnen, vorbereiten, binden, schrittweise lesen. Rückrufe gibt es nicht, damit der Desktop mit FFM-Downcalls auskommt (14.1). Der Port wandert mit XR-M8 ins ORM (`scala-ee-orm-sqlite`), weil das ORM ihn ebenso braucht und ihn in seinen eigenen Tests bedienen muss; JMail setzt ihn je Plattform um. Bis dahin steht er in `jmail-spi`, gebaut und gemessen in D0.3.
 
 ```scala
 // jmail-spi
@@ -604,6 +614,19 @@ trait SqliteStatement:
 | Android | Der mitgelieferte SQLite-Treiber von AndroidX, der dieselbe Form hat **[A]** (A-M7); sonst die Plattform-API |
 | iOS | Die Systembibliothek `libsqlite3` über `@extern` |
 
+**Was das ORM für SQLite braucht** (XR-M8; die Antwort steht im Architekturdokument des ORM):
+
+| Stelle | Heute auf PostgreSQL 19 (doc) | Auf SQLite |
+| --- | --- | --- |
+| Speichern | Eine Anweisung mit schreibenden CTEs, atomar ohne Transaktion | SQLite kennt keine schreibenden CTEs: der Schreibplan als Folge von Anweisungen in `BEGIN IMMEDIATE` … `COMMIT`. Der Wächter prüft die Version mit `RETURNING`, die Zusicherung aus 5.4 des ORM vergleicht die Zähler im Code und rollt zurück. Rundreisen kosten eingebettet Mikrosekunden, nicht das Netz |
+| Ladeschritt | `json_build_array`, `json_agg`, `= any($1::uuid[])` | `json_array`, `json_group_array`, `IN (SELECT value FROM json_each(?1))`; dieselben Positionen im JSON, derselbe Decoder |
+| Parameter | `jsonb_to_recordset` mit Maske | Gebundene Werte je Zeile oder `json_each` mit `json_extract`; die Maske wählt die Spalten |
+| Typen | `uuid`, `timestamptz`, `numeric`, `jsonb` | UUID als 16-Byte-BLOB, Zeitpunkte als Millisekunden UTC, Dezimalzahlen als Text, JSON als Text |
+| Eindeutigkeit in einem Aggregat | Aufschiebbare Constraints | SQLite schiebt nur Fremdschlüssel auf: die Folge ordnet Löschen, Umsetzen und Einfügen so, dass keine Zwischenstufe kollidiert |
+| Schema | DDL von PostgreSQL, Änderungspläne | DDL von SQLite; Änderungen, die `ALTER TABLE` nicht kann, als Neuaufbau der Tabelle. FTS5 ist keine Abbildung, sondern ein Migrationsschritt in SQL |
+| Laufzeiten | JVM, Native Image, Node.js | Dazu ART (D0.7) und Scala Native (nach Property auf Native, XR-M4) |
+| Verbindungen | Pool von pgJDBC oder node-postgres | Ein Schreiber, ein kleiner Pool von Lesern (9.6) |
+
 ### 9.3 Schema
 
 Das Schema steht als Skizze in Anhang B. Seine Tabellen:
@@ -631,7 +654,7 @@ FTS5 mit dem Tokenizer `unicode61` ohne Diakritika, über Betreff, Beteiligte, T
 
 ### 9.6 Nebenläufigkeit
 
-Write-Ahead-Log. **Ein** Schreiber: der Speicher-Thread, ein Plattform-Thread, weil ein FFM-Downcall den Träger eines virtuellen Threads festhält (doc). Dazu ein kleiner Pool von Leseverbindungen. Alle Zugriffe gehen über `Store.read { … }` und `Store.write { … }`; SQL steht nur in `jmail-store`. Eine Schreib-Transaktion ist klein: eine Seite Kopfdaten, eine Operation, ein Inhalt.
+Write-Ahead-Log. **Ein** Schreiber: der Speicher-Thread, ein Plattform-Thread, weil ein FFM-Downcall den Träger eines virtuellen Threads festhält (doc). Dazu ein kleiner Pool von Leseverbindungen. Alle Zugriffe gehen über `Store.read { … }` und `Store.write { … }`, die eine Sitzung des ORM auf der passenden Verbindung öffnen; Abbildungen und SQL stehen nur in `jmail-store`. Eine Schreib-Transaktion ist klein: eine Seite Kopfdaten, eine Operation, ein Inhalt.
 
 ### 9.7 Der Änderungsbus
 
@@ -982,7 +1005,7 @@ final class MessageListModel(store: Store, changes: ChangeBus, app: AppThread):
   def row(ref: RowRef): ReadOnlyProperty[RowState]         // Loading | Loaded(MessageRow); für die Dauer einer Zelle
 ```
 
-Ob eine `ListProperty` mit einer Million Kennungen auf jeder Plattform trägt, misst der Durchstich D0.3. Trägt sie nicht, braucht Scala EE UI für seine Zellen-Hosts eine virtuelle Listenquelle: Größe, Zugriff über den Index, Bereichsmeldungen (XR-M3). Mobil hält die Aufbewahrungsregel (9.9) die Listen ohnehin kleiner.
+Ob eine `ListProperty` mit einer Million Kennungen auf jeder Plattform trägt, misst der Durchstich D0.3. Auf dem Desktop trägt sie **[V]** (D0.3, `docs/d03`): 40 ms zum Aufbau, rund 30 MB, durchgehend 60 Bilder je Sekunde beim Rollen, wie eine einfache Liste von JavaFX. XR-M3 bleibt für Android und iOS offen. Mobil hält die Aufbewahrungsregel (9.9) die Listen ohnehin kleiner. Den Index liest der Speicher am ORM vorbei als Spalte von Zahlen (`Session.rows` oder ein schmaler Weg, den XR-M8 nennt): eine Million Zeilen kosten über FFM 51 ms auf HotSpot und 100 ms im Native Image (D0.3).
 
 Der gemeinsame Eingang, eine Suche und ein Filter sind dieselbe Mechanik mit einer anderen Abfrage.
 
@@ -1696,6 +1719,7 @@ Anforderungen an Geschwisterprojekte. Geändert wird dort nichts ohne das Wort d
 | XR-M5 | `scala-ee-http` | Lauschen auf Port 0 und Abfrage des gebundenen Ports, falls es das nicht schon gibt (A-M14) | Loopback-Empfänger (8.6) |
 | XR-M6 | `scalajs-ember` | Eine veröffentlichte Fassung auf Scala EE UI (heute ein Patch aus UI8) (doc). Zu klären: Ausgabe als HTML und als Text, Einlesen von fremdem HTML in das Schema, Meldung des Zustands an der Schreibmarke, Verhalten mit Bildschirmtastaturen | Verfasser (11.9) |
 | XR-M7 | `scala-ee-ui-android` | Nichts über UI6 hinaus: Den Web-Bereich schreibt JMail als eigene Komponente über `ViewComponent` | Vermerk |
+| XR-M8 | `scala-ee-orm` | SQLite als zweites Ziel (9.2): die SQL-Variante für Ladeschritte und Abfragen, eine Schreibausführung als Folge in einer Transaktion mit derselben Bedeutung (Wächter, `StaleAggregate`, `AggregateDamaged`), SQLite-Typen und -DDL, der Treiber-Port als `scala-ee-orm-sqlite` mit einer FFM-Umsetzung für JVM und Native Image, ein schmaler Weg für eine Spalte von Zahlen ohne JSON; später Scala Native und ART. Vom Eigentümer am 2026-12-08 freigegeben | Lokaler Speicher (9) |
 
 Der JAX-RS-Client und der JSON Mapper tragen, was JMail heute von ihnen braucht. Für JMAP in Phase 9 ist zu prüfen, wie der Client große Antworten strömt.
 
@@ -1711,7 +1735,7 @@ Wegwerf-Code. Jeder Durchstich hinterlässt einen Bericht unter `docs/`, der sag
 | --- | --- | --- | --- |
 | D0.1 | **Chromium im JavaFX-Fenster.** Das Startprogramm von CEF mit Client-DLL und Sandbox, als Kindfenster einer JavaFX-Anwendung im Native Image, gesteuert über die Pipe; dazu der Off-Screen-Weg | Hält die Einbettung bei Größe, Skalierung, Fokus und Tastatur? Was kosten Start, Speicher und Bildübertragung? | Q-M1, Q-M2; A-M1 bis A-M3; B-M2 |
 | D0.2 | **IMAP in drei Laufzeiten.** Codec und Sitzung gegen Dovecot auf HotSpot, im Native Image und auf Scala Native; TLS und Vertrauensspeicher im Image | Trägt der eigene Stapel? Welcher Vertrauensweg gilt im Image? | Q-M3; A-M5, A-M8; B-M4 |
-| D0.3 | **SQLite über FFM.** Im Native Image, mit FTS5 und einer Million Zeilen; eine Liste mit einer Million Kennungen in JavaFX | Reichen Downcalls je Zeile? Trägt die Liste? | Q-M12; A-M4; B-M3, B-M6; XR-M3 |
+| D0.3 | **SQLite über FFM, darüber das ORM.** Im Native Image, mit FTS5 und einer Million Zeilen; eine Liste mit einer Million Kennungen in JavaFX; dieselben Messungen über das ORM mit dem Ziel SQLite | Reichen Downcalls je Zeile? Trägt die Liste? Was kostet das ORM auf SQLite? | Q-M12, Q-M19; A-M4, A-M19; B-M3, B-M6; XR-M3, XR-M8 |
 | D0.4 | **Querbau.** `domain`, `mime`, die Protokolle und `store` für Scala Native, die Domäne für Scala.js; probeweise die geteilten Quellen von Mapper und Validation | Stimmt die Liste aus 5.3? Wie groß ist die Lücke der Familie? | A-M8; Q-M13 |
 | D0.5 | **MIME gegen die Referenz.** Ein Korpus durch den eigenen Leser und durch Angus Mail; alle Zeichensätze im Image | Wie weit ist der eigene Leser? Was kostet `AddAllCharsets`? | Q-M3; A-M6, A-M15 |
 | D0.6 | **Anmeldung.** OAuth über Systembrowser und Loopback-Empfänger bei Google und Microsoft mit einer eigenen Test-Kennung; `XOAUTH2` und `OAUTHBEARER` gegen die echten Server | Trägt der Weg? Was verlangen die Anbieter? | Q-M9; A-M14 |
@@ -1769,6 +1793,7 @@ Jede Phase endet mit einem Programm, das sich benutzen lässt. Phase 3 und Phase
 | R-M13 | **Ein Eigentümer, ein sehr breites Vorhaben:** Client, Protokolle, Browser, drei Plattformen | Die Reihenfolge (Q-M8). Jede Phase liefert ein benutzbares Programm. Die Nicht-Ziele (4.3) |
 | R-M14 | **ember trägt auf mobilen Engines nicht:** Bildschirmtastatur, Autokorrektur, Auswahl | Früh prüfen (D0.7, D0.8). Rückfall: Verfasser nur für Text |
 | R-M15 | **Im Off-Screen-Weg fehlen die Bedienungshilfen** | Kindfenster, wo es geht. Die Textfassung als Ausweg. Später eine Brücke für den Zugänglichkeitsbaum |
+| R-M17 | **Das ORM auf SQLite kostet mehr als gedacht** oder verzögert den Speicher: Schreibfolge statt einer Anweisung, eine zweite SQL-Variante, Scala Native und ART als neue Laufzeiten des ORM | D0.3 misst zuerst das ORM auf SQLite, bevor `jmail-store` darauf baut. Volltext und Listenindex bleiben SQL. Rückfall für einzelne Pfade: `sql"…"` im ORM, nicht ein zweiter Speicher |
 | R-M16 | **Lücken in der Engine oder im eigenen Host** | Sandbox und Aktualisierung. Der Host hält keine Geheimnisse und entscheidet nichts. JMail prüft jede Nachricht des Hosts wie fremde Eingabe: Rahmengröße, Schema, Kennungen |
 
 ### 24.2 Annahmen
@@ -1793,6 +1818,7 @@ Jede Phase endet mit einem Programm, das sich benutzen lässt. Phase 3 und Phase
 | A-M16 | Unter Linux mit X11 lässt sich ein Kindfenster einhängen wie unter Windows | Phase 9 |
 | A-M17 | Die Netzwerk-API von iOS lässt sich über den C-Shim blockierend nutzen, auch für STARTTLS | D0.8 |
 | A-M18 | Die Größen aus B-M7 | Phase 6 |
+| A-M19 | Das ORM auf SQLite hält die Budgets: Speichern eines Aggregats und Ladeschritte in Bruchteilen einer Millisekunde, Erstabgleich über `saveAll` mit mindestens 500 Kopfdatensätzen je Sekunde (B-M4) | D0.3 |
 
 Dazu gelten die Annahmen von Scala EE UI für Android und iOS (A-UI8 bis A-UI20) (doc).
 
@@ -1808,6 +1834,7 @@ Dazu gelten die Annahmen von Scala EE UI für Android und iOS (A-UI8 bis A-UI20)
 | Q-M6 | Welche Web-Engine nutzen Android und iOS? | (a) Die des Systems: WKWebView unter iOS, System-WebView und Custom Tabs unter Android (11.2) | Kompatibilität |
 | Q-M8 | In welcher Reihenfolge kommen die Plattformen? | (a) Windows, Android, iOS, danach Linux und macOS (23) | Produktivität |
 | Q-M9 | Wer registriert JMail bei Google und Microsoft? | (a) Der Eigentümer, mit eigener Registrierung (8.6) | Benutzerfreundlichkeit |
+| Q-M19 | Worauf steht der lokale Speicher? | Auf Scala EE ORM; was das ORM dafür braucht, wird im ORM gebaut (9.1, 9.2, XR-M8) | „Wir haben Scala EE ORM, wir sollten das in dem Mailclient nutzen, wenn dafür eine Anpassung sein muss, dann machen wir das für ORM“ |
 
 **Offen:**
 
@@ -1992,7 +2019,7 @@ CREATE VIRTUAL TABLE content_fts USING fts5(    -- rowid = content.id
 | Angus Mail auf der JVM und eine C-Bibliothek auf iOS | 8.2 | Zwei Stapel unter einer Abgleichslogik; C liest fremde Eingaben |
 | Eine C-Bibliothek für Mail überall | 8.2 | Drei Bindungstechniken; C liest fremde Eingaben |
 | Die JVM-Artefakte über Substrate nach iOS | 8.2 | Nicht der Weg von Scala EE UI |
-| Das ORM der Familie als lokaler Speicher | 9.1 | Für PostgreSQL 19 gebaut, braucht einen Server |
+| Ein eigener Speicher neben dem ORM | 9.1 | Entwurf 0.2 sah ihn vor, weil das ORM nur PostgreSQL kannte; der Eigentümer hat das ORM gewählt und dessen Anpassung freigegeben (Q-M19) |
 | Eine Datenbank in reinem JVM-Code | 9.1 | Läuft nicht auf iOS |
 | Der Speicher jeder Plattform | 9.1 | Drei Speicher, drei Schemata |
 | Anmeldung in der eingebetteten Engine | 8.6 | Von Google gesperrt; der Nutzer könnte die Adresszeile nicht prüfen |
@@ -2039,3 +2066,4 @@ CREATE VIRTUAL TABLE content_fts USING fts5(    -- rowid = content.id
 | --- | --- | --- |
 | 0.1 | 2026-12-08 | Erster Entwurf nach dem Auftrag des Eigentümers: Mail-Client auf der Scala-EE-Familie, Desktop als GraalVM Native Image mit eingebettetem Chromium, dazu Android und iOS |
 | 0.2 | 2026-12-08 | Sechs Entscheidungen des Eigentümers eingetragen, jeweils mit seiner Begründung: Q-M1, Q-M3, Q-M5, Q-M6, Q-M8, Q-M9. Kurzfassung und 24.3 zeigen sie als entschieden; die Marken in 1, 8.2, 8.6, 11.2, 11.4 und 11.9 stehen jetzt auf [D] |
+| 0.3 | 2026-12-08 | Entscheidung Q-M19 des Eigentümers: der lokale Speicher auf Scala EE ORM, das dafür SQLite als zweites Ziel bekommt. Geändert: Grundsatz 8, 3.1, 3.2, das Modul `jmail-store`, 9.1, 9.2, 9.6, 12.4 (Ergebnis von D0.3 zur Liste), XR-M8, D0.3, R-M17, A-M19, Anhang C |
