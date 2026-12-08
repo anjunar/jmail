@@ -14,7 +14,13 @@ val ormV             = "1.1.0-SNAPSHOT" // scala-ee-orm with SQLite (XR-M8), fro
 ThisBuild / scalaVersion := scalaV
 ThisBuild / organization := "com.anjunar"
 // Reflection 1.0.1 with the family (project/plugins.sbt): api, runtime and compiler plugin from one release.
-ThisBuild / reflectionVersion := "1.0.1-SNAPSHOT"
+ThisBuild / reflectionVersion := "1.0.1"
+// The family's 1.0.0 snapshots still name the snapshot of Reflection 1.0.1, scala-ee-orm 1.1.0-SNAPSHOT its release:
+// one release for all modules.
+ThisBuild / dependencyOverrides ++= Seq(
+  "com.anjunar" %% "scala-ee-reflection-api"     % "1.0.1",
+  "com.anjunar" %% "scala-ee-reflection-runtime" % "1.0.1"
+)
 ThisBuild / version      := "0.1.0-SNAPSHOT"
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-encoding", "UTF-8")
 // ScalaTest 3.2.20 was built against Scala Native 0.5.10; 0.5.x is binary compatible within the series.
@@ -25,6 +31,8 @@ lazy val NativeImageSupport = config("nativeImageSupport").hide
 
 lazy val nativeImage = taskKey[File]("Build the GraalVM native executable of a spike into target/native-image")
 lazy val nativeImageLean = taskKey[File]("The same executable without -H:+AddAllCharsets, to measure what they cost (A-M6)")
+lazy val nativeImageSmoke = taskKey[Unit]("Build the native image of JMail and run its smoke test (14.5)")
+lazy val installer = taskKey[Seq[File]]("Build the installer of this system from the native image of JMail: MSI with WiX 7 (14.5)")
 
 /** A tool of the JDK that runs sbt (`native-image`), with the Windows suffix if needed (as in JCommander). */
 def jdkTool(javaHome: Option[File], name: String): String = {
@@ -378,25 +386,120 @@ lazy val uiDesktop = project
     moduleName := "jmail-ui-desktop",
     testSettings,
     libraryDependencies ++= openJfxDependencies :+ ("com.anjunar" %% "scala-ee-property-javafx" % familyV),
-    // The colour tokens and the glyphs come from the design (DESIGN.md, appendix B), as generated there: one source.
+    // The colour tokens, the glyphs and the window icon come from the design (DESIGN.md, appendix B), as generated there: one source.
     Compile / resourceGenerators += Def.task {
       val design = (ThisBuild / baseDirectory).value / "docs" / "design"
+      val icons  = (ThisBuild / baseDirectory).value / "packaging" / "icons" / "png"
       val target = (Compile / resourceManaged).value / "com" / "anjunar" / "jmail" / "ui" / "desktop"
       val files = Seq(
         design / "javafx" / "jmail-tokens-light.css" -> target / "jmail-tokens-light.css",
         design / "javafx" / "jmail-tokens-dark.css"  -> target / "jmail-tokens-dark.css",
-        design / "icons.json"                        -> target / "icons.json")
+        design / "icons.json"                        -> target / "icons.json") ++
+        // the window icon from the application icon (packaging/icons)
+        Seq(16, 32, 48, 64, 256).map(n =>
+          icons / s"jmail-$n.png" -> target / s"jmail-$n.png")
       IO.copy(files, CopyOptions().withOverwrite(true))
       files.map(_._2)
     }.taskValue
   )
+
+/** The smoke test of 14.5: the delivered program with `--smoke-test <empty folder>` must end with code 0. */
+def smokeTest(executable: File): Unit = {
+  val folder = IO.createTemporaryDirectory
+  try {
+    val exit = scala.sys.process.Process(Seq(executable.getAbsolutePath, "--smoke-test", folder.getAbsolutePath),
+      executable.getParentFile).!
+    if (exit != 0) sys.error(s"The smoke test of $executable failed with code $exit")
+  } finally IO.delete(folder)
+}
 
 /** The desktop application (14.7): `cdiApplication := true` gathers the beans of every module. */
 lazy val appDesktop = project
   .in(file("modules/app-desktop"))
   .dependsOn(uiDesktop, platformDesktop, imap.jvm(scalaV), sasl.jvm(scalaV), spiTestkit.jvm(scalaV) % Test)
   .enablePlugins(ScalaEeCdiPlugin)
+  .configs(NativeImageSupport)
   .settings(
+    libraryDependencies ++= Seq(
+      "us.hebi.graalvm" % "jfx-static-feature" % "1.1.1"                % NativeImageSupport,
+      "us.hebi.graalvm" % "jfx-static-libs"    % s"$openJfxVersion-1" % NativeImageSupport
+    ),
+    // 14.5 "Native Image", as JCommander: target/jmail-image holds exactly what is shipped. JMail.exe is a GUI program
+    // (no console window) with the application icon; the browser host (target/native/browser/out, built by CMake, D0.1)
+    // lies beside it, where JMailApp.hostExecutable looks, and the folder is granted to the sandboxed renderers.
+    nativeImage := Def.uncached {
+      val converter = fileConverter.value
+      val staticFx  = update.value.matching(configurationFilter(NativeImageSupport.name))
+      val classpath = ((Runtime / fullClasspath).value.map(entry => converter.toPath(entry.data).toFile) ++ staticFx).distinct
+        .map(_.getAbsolutePath.replace(java.io.File.separatorChar, '/')).mkString(java.io.File.pathSeparator)
+      val base    = (ThisBuild / baseDirectory).value
+      val output  = base / "target" / "jmail-image"
+      val work    = base / "target" / "jmail-image-build"
+      val browser = file(devBrowserHost.value).getParentFile
+      if (!(browser / "jmail-browser.exe").isFile) sys.error(s"No browser host in $browser: build native/browser first (D0.1)")
+      IO.delete(output)
+      IO.createDirectory(output)
+      IO.createDirectory(work)
+      IO.copyDirectory(browser, output, CopyOptions().withOverwrite(true))
+      val windows = Installers.Os.host == Installers.Os.Windows
+      val windowsOptions =
+        if (!windows) Nil
+        else {
+          val resources = WindowsResources.iconResource(Installers.icon(base, Installers.Os.Windows), work / "jmail.res")
+          Seq(
+            "-H:NativeLinkerOption=/SUBSYSTEM:WINDOWS",
+            "-H:NativeLinkerOption=/ENTRY:mainCRTStartup",
+            "-H:NativeLinkerOption=" + resources.getAbsolutePath.replace(java.io.File.separatorChar, '/')
+          )
+        }
+      val arguments = work / "native-image.args"
+      IO.writeLines(
+        arguments,
+        Seq("-march=compatibility", "-H:+UnlockExperimentalVMOptions", "-H:+AddAllCharsets", "-H:IncludeLocales=de,en") ++
+          windowsOptions ++ Seq(
+          "-H:-UnlockExperimentalVMOptions",
+          "-Djava.awt.headless=false",
+          "--enable-native-access=ALL-UNNAMED",
+          "-cp", "\"" + classpath + "\"",
+          "-o", "\"" + (output / "JMail").getAbsolutePath.replace(java.io.File.separatorChar, '/') + "\"",
+          (Compile / mainClass).value.get)
+      )
+      val exit = scala.sys.process.Process(Seq(jdkTool(javaHome.value, "native-image"), "@" + arguments.getAbsolutePath), base).!
+      if (exit != 0) sys.error(s"Native Image exited with code $exit")
+      // the renderers of the browser run in an AppContainer and must read this folder (D0.1, finding 3)
+      if (windows) {
+        val grant = scala.sys.process.Process(Seq("icacls", output.getAbsolutePath, "/grant", "*S-1-15-2-2:(OI)(CI)(RX)", "/T", "/C", "/Q")).!
+        if (grant != 0) sys.error(s"icacls exited with code $grant")
+      }
+      output / (if (windows) "JMail.exe" else "JMail")
+    },
+    // Resources the native image must carry: the styles and glyphs of the design, the window icon and the metadata of
+    // the scala-ee family. Class files stay out: only these extensions count.
+    Compile / resourceGenerators += Def.task {
+      val metadata = (Compile / resourceManaged).value / "META-INF" / "native-image" / "com.anjunar" /
+        "jmail-app-desktop" / "reachability-metadata.json"
+      val globs = Seq(
+        "com/anjunar/**/*.css",
+        "com/anjunar/**/*.json",
+        "com/anjunar/**/*.png",
+        "com/anjunar/**/*.properties",
+        "META-INF/com/anjunar/scalaee/**"
+      )
+      IO.write(metadata, globs.map(glob => s"""    {"glob": "$glob"}""").mkString("{\n  \"resources\": [\n", ",\n", "\n  ]\n}\n"))
+      Seq(metadata)
+    }.taskValue,
+    nativeImageSmoke := Def.uncached {
+      smokeTest(nativeImage.value)
+    },
+    // 14.5 "Installer": after the smoke test passed, the installer of the build system (project/Installers.scala),
+    // into target/installer. Signing stays with the owner (3.4).
+    installer := Def.uncached {
+      val _          = nativeImageSmoke.value
+      val executable = nativeImage.value
+      Installers.build((ThisBuild / baseDirectory).value, executable.getParentFile, version.value,
+        (ThisBuild / baseDirectory).value / "target" / "installer", streams.value.log)
+    },
+
     moduleName          := "jmail-app-desktop",
     cdiApplication      := true,
     reflectionScope     := ReflectionScope.Annotated,

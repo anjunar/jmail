@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  JMail's Windows installer, built with WiX Toolset 7 by `sbt installer` (project/Installers.scala):
+    wix build JMail.wxs -arch x64 -ext WixToolset.UI.wixext
+      -d Version=<x.y.z> -d AppDir=<staged native image> -d PackagingDir=<this repository's packaging folder>
+  It installs the native image (JMail.exe, the libraries beside it, the browser host jmail-browser.exe with CEF and
+  the Visual C++ runtime; no Java runtime) per machine into
+  "Program Files\JMail", with a start menu entry, an optional desktop shortcut and an entry in "Apps" with the icon.
+  A newer version replaces an older one (MajorUpgrade); the UpgradeCode never changes.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="JMail"
+           Manufacturer="Anjunar"
+           Version="$(Version)"
+           UpgradeCode="2E95FA70-992E-4EF4-8966-035F9DEE20DA"
+           Scope="perMachine"
+           Language="1033"
+           Codepage="65001">
+    <SummaryInformation Description="JMail $(Version)" Manufacturer="Anjunar" />
+    <!-- The same version replaces itself too: builds of one version (0.1.0) follow each other while it is developed. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of JMail is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="JMailIcon" SourceFile="$(PackagingDir)\icons\jmail.ico" />
+    <Property Id="ARPPRODUCTICON" Value="JMailIcon" />
+    
+    <!-- The installation folder can be changed in the dialog; the license page shows packaging\windows\license.rtf. -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(PackagingDir)\windows\license.rtf" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="JMail" />
+    </StandardDirectory>
+
+    <!-- The whole staged folder, harvested at build time. -->
+    <ComponentGroup Id="ApplicationFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(AppDir)\**" />
+    </ComponentGroup>
+
+    <!-- The renderers of the browser run as Less-Privileged AppContainer (ALL RESTRICTED APPLICATION PACKAGES) and must
+         read the program folder (D0.1, finding 3): granted after the files are in place, removed with the folder. -->
+    <SetProperty Id="GrantRenderers" Sequence="execute" Before="GrantRenderers"
+                 Value="&quot;[System64Folder]icacls.exe&quot; &quot;[INSTALLFOLDER].&quot; /grant *S-1-15-2-2:(OI)(CI)(RX) /T /C /Q" />
+    <CustomAction Id="GrantRenderers" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec" Execute="deferred"
+                  Impersonate="no" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="GrantRenderers" After="InstallFiles" Condition="NOT REMOVE" />
+    </InstallExecuteSequence>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="*">
+        <Shortcut Id="StartMenuJMail"
+                  Name="JMail"
+                  Description="Mail client"
+                  Target="[INSTALLFOLDER]JMail.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="JMailIcon" />
+        <RegistryValue Root="HKCU" Key="Software\Anjunar\JMail" Name="StartMenuShortcut" Type="integer" Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Guid="*" Condition="INSTALLDESKTOPSHORTCUT">
+        <Shortcut Id="DesktopJMail"
+                  Name="JMail"
+                  Description="Mail client"
+                  Target="[INSTALLFOLDER]JMail.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="JMailIcon" />
+        <RegistryValue Root="HKCU" Key="Software\Anjunar\JMail" Name="DesktopShortcut" Type="integer" Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <!-- A desktop shortcut by default; `msiexec /i … INSTALLDESKTOPSHORTCUT=""` leaves it out. -->
+    <Property Id="INSTALLDESKTOPSHORTCUT" Value="1" />
+
+    <Feature Id="Main" Title="JMail" Level="1">
+      <ComponentGroupRef Id="ApplicationFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+
+    <!-- Offer to start JMail at the end of the installation. -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Start JMail" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <CustomAction Id="LaunchJMail" Directory="INSTALLFOLDER" ExeCommand="[INSTALLFOLDER]JMail.exe" Return="asyncNoWait" />
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchJMail"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
+    </UI>
+  </Package>
+</Wix>

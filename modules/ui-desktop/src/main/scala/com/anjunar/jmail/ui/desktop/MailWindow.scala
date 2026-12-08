@@ -173,6 +173,8 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   theme.dark.addListener((_, _, now) => workspace.reader.setDark(now))
 
   stage.setTitle("JMail")
+  stage.getIcons.setAll(Seq(16, 32, 48, 64, 256).flatMap(n =>
+    Option(classOf[MailWindow].getResource(s"jmail-$n.png")).map(u => javafx.scene.image.Image(u.toExternalForm)))*)
   stage.setMinWidth(1024)
   stage.setMinHeight(640)
   stage.setScene(scene)
