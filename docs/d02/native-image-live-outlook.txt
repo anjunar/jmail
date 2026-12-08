@@ -1,0 +1,11 @@
+## live
+= tls TLSv1.3 TLS_AES_256_GCM_SHA384 chain=2 leaf-sha256=7B:FD:C8:D7:6D:23:73:CF…
+= trust store: built-in (cacerts of the JDK/image)
+= connect+handshake 58 ms
+S: status Ok "Microsoft Exchange IMAP4 service ready. a862bedd-00e9-41d8-b358-00c3a088dde7 (tcpproxy/15.21.0709.002 BACKENDAUTHENTICATE) [QgBFADEAUAAyADgAMQBDAEEAM …
+C: A0001 CAPABILITY
+S: data CAPABILITY IMAP4 IMAP4rev1 AUTH=XOAUTH2 LOGINDISABLED SASL-IR UIDPLUS MOVE ID UNSELECT CHILDREN IDLE NAMESPACE LITERAL+
+S: tagged A0001 Ok "CAPABILITY completed."
+C: A0002 LOGOUT
+S: status Bye "Microsoft Exchange Server IMAP4 server signing off."
+S: tagged A0002 Ok "LOGOUT completed."

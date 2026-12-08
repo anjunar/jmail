@@ -1,0 +1,11 @@
+## live
+= tls TLSv1.3 TLS_AES_256_GCM_SHA384 chain=3 leaf-sha256=63:7E:B9:6F:65:C4:29:B6…
+= trust store: built-in (cacerts of the JDK/image)
+= connect+handshake 68 ms
+S: status Ok "Gimap ready for requests from <redacted> 5b1f17b1804b1-4bb98e1b66amb7361273415e9"
+C: A0001 CAPABILITY
+S: data CAPABILITY IMAP4rev1 UNSELECT IDLE NAMESPACE QUOTA ID XLIST CHILDREN X-GM-EXT-1 XYZZY SASL-IR AUTH=XOAUTH2 AUTH=PLAIN AUTH=PLAIN-CLIENTTOKEN AUTH=OAUTHBEAR …
+S: tagged A0001 Ok "Thats all she wrote! 5b1f17b1804b1-4bb98e1b66amb7361273415e9"
+C: A0002 LOGOUT
+S: status Bye "Logout Requested 5b1f17b1804b1-4bb98e1b66amb7361273415e9"
+S: tagged A0002 Ok "Quoth the raven, nevermore... 5b1f17b1804b1-4bb98e1b66amb7361273415e9"

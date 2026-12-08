@@ -61,6 +61,16 @@ lazy val platformJvm = project
   .dependsOn(spi.jvm(scalaV))
   .settings(moduleName := "jmail-platform-jvm", testSettings)
 
+/** The Scala side of the browser host (11.4, 11.6, appendix A): frames, messages, the host process. */
+lazy val browserHost = project
+  .in(file("modules/browser-host"))
+  .dependsOn(spi.jvm(scalaV))
+  .settings(
+    moduleName := "jmail-browser-host",
+    testSettings,
+    libraryDependencies += "com.anjunar" %% "scala-ee-json" % familyV
+  )
+
 // --- Phase 0 spikes (23.1) -------------------------------------------------------------------------------------------
 
 /** D0.2: IMAP on three runtimes. The same scripted session prints the same protocol on HotSpot, in the Native Image and
@@ -91,12 +101,10 @@ lazy val spikeImap = ProjectMatrix("spikeImap", file("spikes/d02-imap"), getClas
           arguments,
           Seq(
             "-march=compatibility",
-            "--no-fallback",
             "-H:+UnlockExperimentalVMOptions",
             "-H:+AddAllCharsets",
             "-H:IncludeLocales=de,en",
             "-H:-UnlockExperimentalVMOptions",
-            "--enable-url-protocols=https",
             "-cp",
             "\"" + classpath + "\"",
             "-o",
@@ -110,4 +118,7 @@ lazy val spikeImap = ProjectMatrix("spikeImap", file("spikes/d02-imap"), getClas
       }
     )
   )
-  .nativePlatform(scalaVersions = Seq(scalaV))
+  .nativePlatform(
+    scalaVersions = Seq(scalaV),
+    settings      = Seq(nativeConfig ~= (_.withMode(scala.scalanative.build.Mode.releaseFast)))
+  )
