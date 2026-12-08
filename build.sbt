@@ -176,6 +176,8 @@ lazy val presentation = project
 lazy val platformJvm = project
   .in(file("modules/platform-jvm"))
   .dependsOn(spi.jvm(scalaV))
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(cdiLibrarySettings)
   .settings(moduleName := "jmail-platform-jvm", testSettings)
 
 /** The Scala side of the browser host (11.4, 11.6, appendix A): frames, messages, the host process. */
@@ -324,12 +326,16 @@ lazy val spikeBrowser = project
   */
 lazy val platformDesktop = project
   .in(file("modules/platform-desktop"))
-  .dependsOn(spi.jvm(scalaV), platformJvm)
+  .dependsOn(spi.jvm(scalaV), platformJvm, spiTestkit.jvm(scalaV) % Test)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(cdiLibrarySettings)
   .settings(
     moduleName := "jmail-platform-desktop",
     testSettings,
     Test / fork := true,
-    Test / javaOptions += "--enable-native-access=ALL-UNNAMED"
+    Test / javaOptions += "--enable-native-access=ALL-UNNAMED",
+    // The Credential Manager test writes one entry of this user and removes it; only on request.
+    Test / javaOptions ++= sys.env.get("JMAIL_TEST_CREDENTIALS").map(v => s"-Djmail.test.credentials=$v").toSeq
   )
 
 /** D0.3: SQLite over FFM with FTS5 and a million rows; a list of a million ids in JavaFX. `Main` measures the store on
