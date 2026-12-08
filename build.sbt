@@ -123,6 +123,39 @@ lazy val sasl = sharedCdi("sasl", "modules/protocol-sasl")
 lazy val imap = sharedCdi("imap", "modules/protocol-imap")
   .dependsOn(spi, mime, sasl, spiTestkit % Test)
 
+/** The state tree and `config.json` (18.5). JVM only for now: the JSON Mapper has no Scala Native row yet (5.1, Q-M13);
+  * the rules of 5.3 hold all the same, so the module moves into the matrix once the mapper does.
+  */
+lazy val state = project
+  .in(file("modules/state"))
+  .dependsOn(spi.jvm(scalaV), spiTestkit.jvm(scalaV) % Test)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    moduleName := "jmail-state",
+    cdiLibrarySettings,
+    testSettings,
+    libraryDependencies ++= Seq(
+      "com.anjunar" %% "scala-ee-property"    % familyV,
+      "com.anjunar" %% "scala-ee-json-mapper" % familyV
+    ),
+    forbiddenApiCheck := forbiddenApiScan(selfTest = false).value
+  )
+
+/** The application services (5.1): accounts and their sessions for now; sync, operations and search follow the store.
+  * It knows `MailBackend`, not IMAP; the tests wire the IMAP module in to check the deployment.
+  */
+lazy val core = project
+  .in(file("modules/core"))
+  .dependsOn(spi.jvm(scalaV), state, spiTestkit.jvm(scalaV) % Test, imap.jvm(scalaV) % Test, sasl.jvm(scalaV) % Test)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    moduleName := "jmail-core",
+    cdiLibrarySettings,
+    testSettings,
+    libraryDependencies += "com.anjunar" %% "scala-ee-cdi-testkit" % familyV % Test,
+    forbiddenApiCheck := forbiddenApiScan(selfTest = false).value
+  )
+
 // --- Platform modules ------------------------------------------------------------------------------------------------
 
 lazy val platformJvm = project

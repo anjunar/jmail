@@ -1,10 +1,13 @@
 package com.anjunar.jmail.spi
 
+import com.anjunar.scalaee.reflection.annotation.reflect
+
 // The SQLite driver port (ARCHITECTURE.md 9.2): the core of SQLite's C API, open, prepare, bind, step, read. No
 // callbacks, so that the desktop gets by with FFM downcalls (14.1). Blocking; one connection belongs to one thread at a
 // time (9.6). Failures are raised as MailException: SQLITE_FULL as StorageFull, everything else as Io with SQLite's
 // message.
 
+@reflect
 trait SqliteDriver:
   def open(file: String, readOnly: Boolean): SqliteConnection
 

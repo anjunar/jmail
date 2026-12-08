@@ -1,5 +1,7 @@
 package com.anjunar.jmail.spi
 
+import com.anjunar.scalaee.reflection.annotation.reflect
+
 import com.anjunar.jmail.domain.Cancel
 
 // jmail-spi: ports are blocking, without Properties and without platform types (13.4). Failures are raised as
@@ -24,6 +26,7 @@ object Timeouts:
 /** What the TLS layer negotiated: protocol, cipher suite, the peer chain as DER, the SHA-256 fingerprint of the leaf. */
 final case class TlsInfo(protocol: String, cipherSuite: String, chain: Seq[Array[Byte]], fingerprint: String)
 
+@reflect
 trait TransportConnector:
   def connect(endpoint: Endpoint, security: TransportSecurity, timeouts: Timeouts, cancel: Cancel): Transport
 

@@ -34,5 +34,6 @@ enum Availability:
   def isAvailable: Boolean = this == Available
 
 /** What every candidate of a port answers before it is chosen: library loaded, ABI version right, service reachable. */
+@reflect
 trait PlatformBackend:
   def probe(): Availability = Availability.Available

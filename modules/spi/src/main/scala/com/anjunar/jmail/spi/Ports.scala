@@ -1,5 +1,7 @@
 package com.anjunar.jmail.spi
 
+import com.anjunar.scalaee.reflection.annotation.reflect
+
 import com.anjunar.jmail.domain.Timestamp
 
 // The platform ports of 13.1 that phase 1 needs. Blocking, without Properties and without platform types (13.4).
@@ -22,6 +24,7 @@ trait FileLock:
 /** Files of the application, by directory and plain name (no separators): the shared core has no `java.nio.file`
   * (5.3). The desktop maps the directories to the user profile, the phones to the app's own folders.
   */
+@reflect
 trait AppFiles:
   /** The bytes of a file; None when it does not exist. */
   def read(directory: AppDirectory, name: String): Option[Array[Byte]]
@@ -46,12 +49,14 @@ trait AppFiles:
 /** Secrets per account (13.1): the credential manager of the system, the keystore, the key chain. Keys look like
   * `jmail/<account>`; nothing else in JMail holds a secret (18.5).
   */
+@reflect
 trait SecretStore:
   def load(key: String): Option[Array[Char]]
   def store(key: String, secret: Array[Char]): Unit
   def remove(key: String): Unit
 
 /** Hashes and keys for SCRAM, the blob store and PKCE (13.1). */
+@reflect
 trait Crypto:
   def sha256(bytes: Array[Byte]): Array[Byte]
   def hmacSha256(key: Array[Byte], data: Array[Byte]): Array[Byte]
@@ -63,6 +68,7 @@ trait Scheduled:
   def cancel(): Unit
 
 /** Background work (13.1, 18.3): virtual threads on the desktop, a bounded pool on the phones. */
+@reflect
 trait Tasks:
   /** A worker for blocking work: account sessions, sync, sending. */
   def worker(name: String, work: () => Unit): Unit
@@ -76,12 +82,14 @@ trait Tasks:
 /** The thread of the user interface (18.3): the FX application thread, the main looper, the main queue. The whole
   * Property graph lives on it; background threads hand over through this port and never write a Property.
   */
+@reflect
 trait AppThread:
   def isAppThread: Boolean
   def execute(task: () => Unit): Unit
   def runOrEnqueue(task: () => Unit): Unit = if isAppThread then task() else execute(task)
 
 /** Time (13.1); in tests set by hand. No `java.time` in the core (5.3). */
+@reflect
 trait Clock:
   def now(): Timestamp
   /** For intervals only; its zero means nothing. */
@@ -91,6 +99,7 @@ enum LogLevel:
   case Debug, Info, Warn, Error
 
 /** Logging (18.6). Never contents, subjects or credentials; accounts and folders appear as ids. */
+@reflect
 trait Log:
   def log(level: LogLevel, area: String, message: String, error: Option[Throwable] = None): Unit
   def isEnabled(level: LogLevel): Boolean

@@ -1,5 +1,7 @@
 package com.anjunar.jmail.spi
 
+import com.anjunar.scalaee.reflection.annotation.reflect
+
 import com.anjunar.jmail.domain.{AccountId, Address, Cancel, Flags, FolderRole, Timestamp}
 
 // The mail port (ARCHITECTURE.md 8.1): shaped like JMAP, not like IMAP. It knows a state token and the changes since
@@ -31,6 +33,7 @@ trait CredentialSource:
   def rejected(credential: Credential, serverText: String): Unit
 
 /** One bean per protocol, found over `Instance[MailBackendFactory]` (18.1). */
+@reflect
 trait MailBackendFactory:
   /** `"imap"`, later `"jmap"`, `"graph"`. */
   def protocol: String
