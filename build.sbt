@@ -9,9 +9,12 @@
 val scalaV           = "3.9.0"
 val familyV          = "1.0.0-SNAPSHOT" // the Scala EE family, from the local Ivy repository (3.4)
 val scalaTestVersion = "3.2.20"
+val ormV             = "1.1.0-SNAPSHOT" // scala-ee-orm with SQLite (XR-M8), from the local Ivy repository
 
 ThisBuild / scalaVersion := scalaV
 ThisBuild / organization := "com.anjunar"
+// Reflection 1.0.1 with the family (project/plugins.sbt): api, runtime and compiler plugin from one release.
+ThisBuild / reflectionVersion := "1.0.1-SNAPSHOT"
 ThisBuild / version      := "0.1.0-SNAPSHOT"
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-encoding", "UTF-8")
 // ScalaTest 3.2.20 was built against Scala Native 0.5.10; 0.5.x is binary compatible within the series.
@@ -141,12 +144,30 @@ lazy val state = project
     forbiddenApiCheck := forbiddenApiScan(selfTest = false).value
   )
 
+/** The local store (9): aggregates on scala-ee-orm with SQLite (Q-M19, XR-M8), the list index and the full text through
+  * `Session.rows`, one writer thread, the change bus. JVM-only for now: the ORM's connection source is sqlite-jdbc;
+  * JMail's own FFM driver (D0.3) can take its place behind the ORM's `ConnectionSource`.
+  */
+lazy val store = project
+  .in(file("modules/store"))
+  .dependsOn(spi.jvm(scalaV), spiTestkit.jvm(scalaV) % Test)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    moduleName := "jmail-store",
+    cdiLibrarySettings,
+    testSettings,
+    libraryDependencies ++= Seq(
+      "com.anjunar" %% "scala-ee-orm-core"        % ormV,
+      "com.anjunar" %% "scala-ee-orm-sqlite-jdbc" % ormV
+    )
+  )
+
 /** The application services (5.1): accounts and their sessions for now; sync, operations and search follow the store.
   * It knows `MailBackend`, not IMAP; the tests wire the IMAP module in to check the deployment.
   */
 lazy val core = project
   .in(file("modules/core"))
-  .dependsOn(spi.jvm(scalaV), state, spiTestkit.jvm(scalaV) % Test, imap.jvm(scalaV) % Test, sasl.jvm(scalaV) % Test)
+  .dependsOn(spi.jvm(scalaV), state, store, spiTestkit.jvm(scalaV) % Test, imap.jvm(scalaV) % Test, sasl.jvm(scalaV) % Test)
   .enablePlugins(ScalaEeCdiPlugin)
   .settings(
     moduleName := "jmail-core",
@@ -284,7 +305,7 @@ lazy val spikeFamily = project
       "scala-ee-json", "scala-ee-json-mapper", "scala-ee-property", "scala-ee-property-path", "scala-ee-property-resolution",
       "scala-ee-validation", "scala-ee-reflection-api", "scala-ee-reflection-runtime", "scala-ee-cdi-api",
       "scala-ee-cdi-runtime", "scala-ee-jax-rs-client"
-    ).map(a => ("com.anjunar" %% a % (if (a.startsWith("scala-ee-reflection")) "1.0.0" else familyV)).intransitive()),
+    ).map(a => ("com.anjunar" %% a % (if (a.startsWith("scala-ee-reflection")) "1.0.1-SNAPSHOT" else familyV)).intransitive()),
     familyScan := Def.uncached {
       val log     = streams.value.log
       val out     = (ThisBuild / baseDirectory).value / "target" / "d04" / "family"
@@ -395,6 +416,25 @@ lazy val spikeSqlite = project
     run / fork          := true,
     run / javaOptions  ++= Seq("--enable-native-access=ALL-UNNAMED", "-Xmx2g"),
     nativeImage := nativeImageOf("d03-sqlite", Seq("--enable-native-access=ALL-UNNAMED")).value
+  )
+
+/** D0.3 again, over scala-ee-orm on SQLite (XR-M8): the same million messages as aggregates, saved and loaded by the
+  * ORM, the list index and the full text through `Session.rows`. JVM over sqlite-jdbc.
+  */
+lazy val spikeOrm = project
+  .in(file("spikes/d03-orm"))
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    moduleName          := "spike-d03-orm",
+    publish / skip      := true,
+    cdiLibrarySettings,
+    libraryDependencies ++= Seq(
+      "com.anjunar" %% "scala-ee-orm-core"        % ormV,
+      "com.anjunar" %% "scala-ee-orm-sqlite-jdbc" % ormV
+    ),
+    Compile / mainClass := Some("com.anjunar.jmail.spike.orm.Main"),
+    run / fork          := true,
+    run / javaOptions  ++= Seq("--enable-native-access=ALL-UNNAMED", "-Xmx3g")
   )
 
 /** D0.5: MIME against the reference (8.10). A generated corpus through the own reader and through Angus Mail, which

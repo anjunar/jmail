@@ -98,17 +98,29 @@ final class ReaderModel(
     errorOf.set(None)
     remoteOf.set(false)
     loadingOf.set(false)
-    val found = for
-      k        <- key
-      envelope <- list.envelope(k.id)
-      folder   <- list.folder
-      session  <- accounts.session(k.folder.account)
-    yield (k, envelope, folder, session)
-    found match
+    val target = for
+      k       <- key
+      folder  <- list.folder
+      session <- accounts.session(k.folder.account)
+    yield (k, folder, session)
+    target match
       case None =>
         headerOf.set(None)
         documentOf.set(WebDocument.Blank)
-      case Some((k, envelope, folder, session)) =>
+      case Some((k, folder, session)) =>
+        // The envelope comes from the store, off the app thread.
+        val mine = generation
+        list.envelope(k.id) { found =>
+          if mine == generation then
+            found match
+              case Some(envelope) => showEnvelope(envelope, folder, session)
+              case None =>
+                headerOf.set(None)
+                documentOf.set(WebDocument.Blank)
+        }
+
+  private def showEnvelope(envelope: RemoteEnvelope, folder: RemoteFolder, session: AccountSession): Unit =
+    {
         val shownPart = envelope.structure.flatMap(MessageParts.body(_, reading.preferPlainText.get))
         val files     = envelope.structure.toSeq.flatMap(MessageParts.attachments(_, shownPart))
         headerOf.set(Some(ReaderHeader(envelope.subject, envelope.from, envelope.to, envelope.cc, envelope.date, files.map(attachmentRow))))
@@ -134,6 +146,7 @@ final class ReaderModel(
                     errorOf.set(Some(Message("reader.failed", Seq(MessageListModel.kindOf(error)))))
                     documentOf.set(WebDocument.Blank)
             }
+    }
 
   private def render(): Unit =
     current.foreach { c =>

@@ -1,13 +1,14 @@
 package com.anjunar.jmail.presentation
 
-import scala.collection.mutable
+import scala.util.control.NonFatal
 
-import com.anjunar.jmail.core.{AccountSession, Accounts, FolderPage}
-import com.anjunar.jmail.domain.{Address, Flags, MailError, Message, SystemFlag, Timestamp}
-import com.anjunar.jmail.spi.{RemoteEnvelope, RemoteFolder, SyncToken}
+import com.anjunar.jmail.core.{AccountSession, Accounts, SyncStep}
+import com.anjunar.jmail.domain.{Address, MailError, MailException, Message, SystemFlag, Timestamp}
+import com.anjunar.jmail.spi.{AppThread, Log, LogLevel, RemoteEnvelope, RemoteFolder, Tasks}
+import com.anjunar.jmail.store.{ListEntry, MailIndex, MailStore, StoreChange}
 import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyListProperty, ReadOnlyProperty, Subscription}
 
-/** A row of the message list: an immutable value (12.4). */
+/** A row of the message list: an immutable value (12.4). `id` is the store's id of the entry. */
 final case class MessageRow(
     id: String,
     from: Seq[Address],
@@ -20,23 +21,31 @@ final case class MessageRow(
     size: Long)
 
 object MessageRow:
-  def of(e: RemoteEnvelope): MessageRow =
+  def of(e: ListEntry): MessageRow =
     MessageRow(
-      e.id.value,
+      e.id,
       e.from,
       e.subject,
-      e.date,
-      seen = e.flags.has(SystemFlag.Seen),
-      flagged = e.flags.has(SystemFlag.Flagged),
-      answered = e.flags.has(SystemFlag.Answered),
-      attachment = e.structure.exists(s => MessageParts.attachments(s, MessageParts.body(s, preferPlain = false)).nonEmpty),
+      Timestamp(e.date),
+      seen = (e.flags & SystemFlag.Seen.bit) != 0,
+      flagged = (e.flags & SystemFlag.Flagged.bit) != 0,
+      answered = (e.flags & SystemFlag.Answered.bit) != 0,
+      attachment = e.attachment,
       size = e.size)
 
-/** The message list of the chosen folder, newest first (12.4), here still without the store (XR-M8): the rows come page
-  * by page from the account session and live in memory. With the store, the index of ids and the page cache take over;
-  * the holders stay the same.
+/** The message list of the chosen folder, newest first (12.4), from the local store: the newest `window` rows of the
+  * index `entry_list`, read on a worker. The account session syncs the folder into the store step by step; the store's
+  * bus says when the folder changed, and the list reads its window again. "More" first widens the window over what
+  * the store holds, then asks the server for older messages.
   */
-final class MessageListModel(accounts: Accounts, navigation: Navigation, pageSize: Int = MessageListModel.PageSize):
+final class MessageListModel(
+    accounts: Accounts,
+    navigation: Navigation,
+    store: MailStore,
+    tasks: Tasks,
+    appThread: AppThread,
+    log: Log,
+    pageSize: Int = MessageListModel.PageSize):
   import MessageListModel.*
 
   private val rowsOf    = ListProperty[MessageRow]()
@@ -44,93 +53,148 @@ final class MessageListModel(accounts: Accounts, navigation: Navigation, pageSiz
   private val moreOf    = Property(false)
   private val errorOf   = Property(Option.empty[Message])
 
-  val rows: ReadOnlyListProperty[MessageRow] = rowsOf
-  val loading: ReadOnlyProperty[Boolean]     = loadingOf
-  /** Older messages remain on the server. */
-  val more: ReadOnlyProperty[Boolean]        = moreOf
+  val rows: ReadOnlyListProperty[MessageRow]   = rowsOf
+  val loading: ReadOnlyProperty[Boolean]       = loadingOf
+  /** Older messages remain, in the store or on the server. */
+  val more: ReadOnlyProperty[Boolean]          = moreOf
   val error: ReadOnlyProperty[Option[Message]] = errorOf
 
-  // App thread only: the folder shown, its envelopes, the token of the next step.
+  // App thread only: the folder shown, its id in the store, the size of the window.
   private var shown      = Option.empty[(AccountSession, RemoteFolder)]
-  private val envelopes  = mutable.Map[String, RemoteEnvelope]()
-  private var token      = Option.empty[SyncToken]
+  private var local      = Option.empty[String]
+  private var window     = pageSize
+  private var held       = 0L
+  private var remoteMore = false
+  private var syncing    = false
   private var generation = 0
 
-  private val follow: Subscription = navigation.folder.observe(show)
+  private val follow: Subscription  = navigation.folder.observe(show)
+  private val changes: Subscription = store.observe(changed)
 
-  /** The envelope behind a row: the reader takes header and structure from it. */
-  def envelope(id: String): Option[RemoteEnvelope] = envelopes.get(id)
+  /** The envelope behind a row, from the store; `done` runs on the app thread. */
+  def envelope(id: String)(done: Option[RemoteEnvelope] => Unit): Unit =
+    background(s => MailIndex.envelope(id)(using s)) { r =>
+      r.left.foreach(e => log.log(LogLevel.Warn, "list", s"no envelope: ${kindOf(e)}"))
+      done(r.toOption.flatten)
+    }
 
   def folder: Option[RemoteFolder] = shown.map(_._2)
 
   def open(row: MessageRow): Unit =
     navigation.folder.get.foreach(f => navigation.message.set(Some(MessageKey(f, row.id))))
 
-  /** Older messages: steps until some arrive or the round ends. */
-  def loadMore(): Unit = step(StepsPerRequest)
+  /** Older messages: a wider window over the store, or the next steps from the server. */
+  def loadMore(): Unit =
+    if held > window then
+      window += pageSize
+      reload()
+    else
+      window += pageSize
+      sync(StepsPerRequest)
 
   /** New mail and changed flags. */
-  def refresh(): Unit = step(StepsPerRequest)
+  def refresh(): Unit = sync(StepsPerRequest)
 
   def close(): Unit =
     follow.close()
+    changes.close()
     generation += 1
 
   private def show(key: Option[FolderKey]): Unit =
     generation += 1
-    envelopes.clear()
-    token = None
     rowsOf.clear()
     moreOf.set(false)
     errorOf.set(None)
     loadingOf.set(false)
+    local = None
+    window = pageSize
+    held = 0
+    remoteMore = false
+    syncing = false
     shown = key.flatMap(k =>
       accounts.session(k.account).flatMap(s => s.folders.iterator.find(_.id == k.folder).map(s -> _)))
-    if shown.isDefined then step(StepsPerRequest)
-
-  private def step(budget: Int): Unit =
     shown.foreach { (session, folder) =>
-      if !loadingOf.get then
+      // What the store holds shows at once; the sync follows.
+      val mine = generation
+      background(s => MailIndex.folderId(session.id, folder)(using s)) {
+        case Right(Some(id)) if mine == generation =>
+          local = Some(id)
+          reload()
+        case _ => ()
+      }
+      sync(StepsPerRequest)
+    }
+
+  private def sync(budget: Int): Unit =
+    shown.foreach { (session, folder) =>
+      if !syncing then
+        syncing = true
         loadingOf.set(true)
         val mine = generation
         def next(left: Int): Unit =
-          session.browse(folder, token, pageSize) { result =>
+          session.sync(folder, pageSize) { result =>
             if mine == generation then
               result match
-                case Right(page) =>
-                  apply(page)
-                  if page.more && page.envelopes.isEmpty && left > 1 then next(left - 1)
-                  else loadingOf.set(false)
+                case Right(step) =>
+                  remoteMore = step.more
+                  if local.isEmpty then
+                    local = Some(step.folder)
+                    reload()
+                  if step.more && step.arrived == 0 && left > 1 then next(left - 1)
+                  else finish()
                 case Left(error) =>
-                  loadingOf.set(false)
+                  finish()
                   errorOf.set(Some(Message("list.failed", Seq(kindOf(error)))))
           }
         next(budget)
     }
 
-  private def apply(page: FolderPage): Unit =
-    if page.reset then envelopes.clear()
-    page.envelopes.foreach(e => envelopes(e.id.value) = e)
-    page.destroyed.foreach(id => envelopes.remove(id.value))
-    page.updated.foreach(c => envelopes.get(c.id.value).foreach(e => envelopes(c.id.value) = e.copy(flags = c.flags)))
-    token = Some(page.next)
-    moreOf.set(page.more)
-    errorOf.set(None)
-    rowsOf.setAll(envelopes.valuesIterator.toVector.sortWith(newer).map(MessageRow.of))
-    // A message that went away is no longer open.
-    navigation.message.get.foreach(m => if !envelopes.contains(m.id) then navigation.message.set(None))
+  private def finish(): Unit =
+    syncing = false
+    loadingOf.set(false)
+    moreOf.set(remoteMore || held > window)
+
+  private def changed(change: StoreChange): Unit =
+    if local.exists(change.folders.contains) then reload()
+
+  /** Reads the window and the count of the folder on a worker. */
+  private def reload(): Unit =
+    local.foreach { id =>
+      val mine = generation
+      val size = window
+      background { s =>
+        given com.anjunar.scalaee.orm.Session = s
+        (MailIndex.top(id, size), MailIndex.count(id))
+      } {
+        case Right((entries, count)) if mine == generation =>
+          held = count
+          rowsOf.setAll(entries.map(MessageRow.of))
+          moreOf.set(remoteMore || held > window)
+          errorOf.set(None)
+          // A message that went away is no longer open.
+          navigation.message.get.foreach(m => if !entries.exists(_.id == m.id) then navigation.message.set(None))
+        case Left(error) if mine == generation =>
+          errorOf.set(Some(Message("list.failed", Seq(kindOf(error)))))
+        case _ => ()
+      }
+    }
+
+  /** `read` on a worker, `done` on the app thread. */
+  private def background[A](read: com.anjunar.scalaee.orm.Session => A)(done: Either[MailError, A] => Unit): Unit =
+    tasks.worker("list-read", () =>
+      val result =
+        try Right(store.read(read(summon[com.anjunar.scalaee.orm.Session])))
+        catch
+          case e: MailException => Left(e.error)
+          case NonFatal(e) =>
+            log.log(LogLevel.Error, "list", s"store read failed: $e", Some(e))
+            Left(MailError.Io(e.toString))
+      appThread.execute(() => done(result))
+    )
 
 object MessageListModel:
   final val PageSize        = 100
   /** Steps of one request that may bring nothing new (a pass over flags); then the list waits for the next request. */
   final val StepsPerRequest = 8
-
-  /** Newest first: by arrival, then by id, numerically where both are numbers (IMAP UIDs). */
-  private[presentation] def newer(a: RemoteEnvelope, b: RemoteEnvelope): Boolean =
-    if a.received.epochMillis != b.received.epochMillis then a.received.epochMillis > b.received.epochMillis
-    else
-      val (x, y) = (a.id.value, b.id.value)
-      if x.nonEmpty && y.nonEmpty && x.forall(_.isDigit) && y.forall(_.isDigit) && x.length != y.length then x.length > y.length
-      else x > y
 
   private[presentation] def kindOf(error: MailError): String = error.toString.takeWhile(_ != '(')

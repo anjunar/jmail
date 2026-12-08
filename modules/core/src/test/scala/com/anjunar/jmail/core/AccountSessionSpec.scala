@@ -46,7 +46,7 @@ final class AccountSessionSpec extends AnyFunSuite:
     val thread  = ManualAppThread()
     val log     = MemoryLog()
     var opened  = 0
-    val session = AccountSession("a1", () => { opened += 1; backend }, tasks, thread, log)
+    val session = AccountSession("a1", () => { opened += 1; backend }, tasks, thread, log, NoMailStore)
 
   test("connecting lists the folders on a worker and shows the account connected"):
     val f = Fixture()
@@ -145,7 +145,7 @@ final class AccountSessionSpec extends AnyFunSuite:
 
   test("a protocol without a backend fails the account"):
     val tasks   = ManualTasks()
-    val session = AccountSession("a9", () => MailException.raise(MailError.Unsupported("protocol pop3")), tasks, ManualAppThread(), MemoryLog())
+    val session = AccountSession("a9", () => MailException.raise(MailError.Unsupported("protocol pop3")), tasks, ManualAppThread(), MemoryLog(), NoMailStore)
     session.connect()
     tasks.runWorkers()
     assert(session.status.get == AccountStatus.Failed(MailError.Unsupported("protocol pop3")))

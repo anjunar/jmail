@@ -12,6 +12,7 @@ import com.anjunar.jmail.domain.MailError
 import com.anjunar.jmail.presentation.{ViewModels, WorkspaceModel}
 import com.anjunar.jmail.spi.{AppFiles, AppThread, Log, LogLevel, Tasks}
 import com.anjunar.jmail.state.StateStore
+import com.anjunar.jmail.store.MailStore
 import com.anjunar.jmail.ui.desktop.MailWindow
 import com.anjunar.scalaee.cdi.inject.Instance
 
@@ -19,6 +20,7 @@ import com.anjunar.scalaee.cdi.inject.Instance
 final class Beans(
     val store: StateStore,
     val accounts: Accounts,
+    val mail: MailStore,
     val viewModels: ViewModels,
     val files: AppFiles,
     val tasks: Tasks,
@@ -31,6 +33,7 @@ object Beans:
     Beans(
       container.select[StateStore].get,
       container.select[Accounts].get,
+      container.select[MailStore].get,
       container.select[ViewModels].get,
       container.select[AppFiles].get,
       container.select[Tasks].get,
@@ -50,7 +53,7 @@ final class JMailApp extends Application:
     beans = prepared
     // 3. On the app thread the state tree, the file merged into it.
     beans.store.initializeFrom(read)
-    // 4. The window with the place of the last session (the local store follows with XR-M8).
+    // 4. The window with the place of the last session; the list reads the local store.
     host = BrowserHost(BrowserHostProcess.launcher(JMailApp.hostExecutable()), beans.tasks, beans.appThread, beans.log,
       Locale.getDefault.toLanguageTag)
     workspace = beans.viewModels.workspace()
@@ -74,6 +77,7 @@ final class JMailApp extends Application:
       step("accounts")(beans.accounts.close())
     if host != null then step("host")(whilePumping(host.shutdown()))
     if beans != null then
+      step("mail")(beans.mail.close())
       step("store")(beans.store.close())
       step("container")(beans.close())
 

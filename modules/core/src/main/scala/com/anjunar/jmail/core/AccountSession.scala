@@ -5,6 +5,7 @@ import scala.util.control.NonFatal
 
 import com.anjunar.jmail.domain.{Cancel, MailError, MailException}
 import com.anjunar.jmail.spi.*
+import com.anjunar.jmail.store.{FolderChanges, MailIndex, MailStore}
 import com.anjunar.scalaee.property.{ListProperty, Property}
 
 /** The state of an account as the user sees it (10.2). */
@@ -44,6 +45,9 @@ final case class FolderPage(
     next: SyncToken,
     more: Boolean,
     reset: Boolean)
+
+/** What a sync step did: the store's id of the folder, whether the server holds more, how many messages arrived. */
+final case class SyncStep(folder: String, more: Boolean, arrived: Int)
 
 /** Jobs one at a time, in order, on workers of [[Tasks]]: a [[MailBackend]] serves one thread at a time (8.1). A job
   * handles its own errors.
@@ -87,7 +91,8 @@ final class AccountSession(
     open: () => MailBackend,
     tasks: Tasks,
     appThread: AppThread,
-    log: Log):
+    log: Log,
+    mail: MailStore):
   import AccountSession.*
 
   val status: Property[AccountStatus]                      = Property[AccountStatus](AccountStatus.Idle)
@@ -120,6 +125,21 @@ final class AccountSession(
       val batch     = b.changes(folder, since, limit, cancel)
       val envelopes = if batch.created.isEmpty then Nil else b.envelopes(folder, batch.created, cancel)
       FolderPage(envelopes, batch.updated, batch.destroyed, batch.next, batch.more, batch.reset)
+    }(done)
+
+  /** One step of a folder's sync into the store (10.3, 10.4): the changes since the folder's token, the envelopes of
+    * what is new, all with the next token in one transaction. The first step brings the newest messages, the next
+    * ones older messages and what changed; the store's bus tells the list.
+    */
+  def sync(folder: RemoteFolder, limit: Int)(done: Either[MailError, SyncStep] => Unit): Unit =
+    call { b =>
+      val local      = mail.write(MailIndex.folder(id, folder))
+      val (token, _) = mail.read(MailIndex.syncState(local))
+      val batch      = b.changes(folder, token, limit, cancel)
+      val envelopes  = if batch.created.isEmpty then Nil else b.envelopes(folder, batch.created, cancel)
+      mail.write(MailIndex.apply(local,
+        FolderChanges(envelopes, batch.updated, batch.destroyed, batch.next, batch.more, batch.reset)))
+      SyncStep(local, batch.more, envelopes.size)
     }(done)
 
   /** The bytes of a message or one of its parts. `sink` is called on the worker. */

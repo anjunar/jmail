@@ -5,7 +5,8 @@ import java.util.Locale
 import com.anjunar.jmail.core.Accounts
 import com.anjunar.jmail.domain.{FolderRole, Message}
 import com.anjunar.jmail.mime.MimeCharsets
-import com.anjunar.jmail.spi.Charsets
+import com.anjunar.jmail.spi.{AppThread, Charsets, Log, Tasks}
+import com.anjunar.jmail.store.MailStore
 import com.anjunar.jmail.state.{AccountState, FolderRef, Identity, PasswordAuth, Security, ServerSettings, StateStore}
 import com.anjunar.scalaee.cdi.context.ApplicationScoped
 import com.anjunar.scalaee.property.{ListProperty, ReadOnlyListProperty, Subscription}
@@ -15,12 +16,19 @@ import com.anjunar.scalaee.reflection.annotation.reflect
   * the notes for the user. JMail opens as it was closed: the chosen folder is part of the session in `config.json`
   * (12.3), found again by its role, else by its key; without one, the inbox of the first account.
   */
-final class WorkspaceModel(accounts: Accounts, store: StateStore, charsets: MimeCharsets):
+final class WorkspaceModel(
+    accounts: Accounts,
+    store: StateStore,
+    charsets: MimeCharsets,
+    mail: MailStore,
+    tasks: Tasks,
+    appThread: AppThread,
+    log: Log):
   private val state = store.state
 
   val navigation: Navigation      = Navigation()
   val folders: FolderTreeModel    = FolderTreeModel(accounts, accountName, navigation)
-  val messages: MessageListModel  = MessageListModel(accounts, navigation)
+  val messages: MessageListModel  = MessageListModel(accounts, navigation, mail, tasks, appThread, log)
   val reader: ReaderModel         =
     ReaderModel(accounts, navigation, messages, state.settings.get.reading.get, state.trustedSenders, charsets)
 
@@ -116,5 +124,13 @@ trait ViewModels:
   def workspace(): WorkspaceModel
 
 @ApplicationScoped
-class DefaultViewModels(accounts: Accounts, store: StateStore, charsets: Charsets) extends ViewModels:
-  def workspace(): WorkspaceModel = WorkspaceModel(accounts, store, MimeCharsets(charsets))
+class DefaultViewModels(
+    accounts: Accounts,
+    store: StateStore,
+    charsets: Charsets,
+    mail: MailStore,
+    tasks: Tasks,
+    appThread: AppThread,
+    log: Log
+) extends ViewModels:
+  def workspace(): WorkspaceModel = WorkspaceModel(accounts, store, MimeCharsets(charsets), mail, tasks, appThread, log)

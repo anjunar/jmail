@@ -66,7 +66,8 @@ object DemoMain:
           Reflection.of[SystemClock],
           Reflection.of[DesktopAppFiles],
           Reflection.of[DesktopLog],
-          Reflection.of[FxAppThread])
+          Reflection.of[FxAppThread],
+          Reflection.of[com.anjunar.jmail.store.SqliteMailStore])
         .mock[TransportConnector](Serialized(server))
         .mock[SecretStore](secrets)
         .start()

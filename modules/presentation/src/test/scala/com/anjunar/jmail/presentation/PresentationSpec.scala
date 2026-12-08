@@ -11,6 +11,7 @@ import com.anjunar.jmail.sasl.{LoginMechanism, PlainMechanism, ScramSha256Mechan
 import com.anjunar.jmail.spi.*
 import com.anjunar.jmail.spi.testkit.*
 import com.anjunar.jmail.state.{DefaultStateStore, FolderRef, JsonStateCodec, StateStore}
+import com.anjunar.jmail.store.{MailStore, SqliteMailStore}
 import com.anjunar.scalaee.cdi.testkit.CdiTestKit
 import com.anjunar.scalaee.reflection.Reflection
 
@@ -158,7 +159,10 @@ final class PresentationSpec extends AnyFunSuite:
 
     val files = MemoryAppFiles()
     files.files(AppDirectory.Config -> StateStore.FileName) = config.getBytes(StandardCharsets.UTF_8)
-    val tasks   = InlineTasks()
+    val log     = MemoryLog()
+    val app     = ManualAppThread()
+    val tasks   = OffAppTasks(app)
+    files.dataDirectory = Some(java.nio.file.Files.createTempDirectory("jmail-presentation").toString)
     val secrets = MemorySecretStore()
     secrets.secrets("jmail/a1") = "secret"
 
@@ -171,12 +175,13 @@ final class PresentationSpec extends AnyFunSuite:
         Reflection.of[ImapBackendFactory],
         Reflection.of[PlainMechanism],
         Reflection.of[LoginMechanism],
-        Reflection.of[ScramSha256Mechanism]
+        Reflection.of[ScramSha256Mechanism],
+        Reflection.of[SqliteMailStore]
       )
       .mock[AppFiles](files)
       .mock[Tasks](tasks)
-      .mock[AppThread](ManualAppThread())
-      .mock[Log](MemoryLog())
+      .mock[AppThread](app)
+      .mock[Log](log)
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
       .mock[Charsets](JdkTestCharsets)
@@ -186,6 +191,7 @@ final class PresentationSpec extends AnyFunSuite:
         store.initialize()
         val ws = container.select[ViewModels].get.workspace()
         ws.start()
+        app.runAll()
 
         // The tree, and the folder of the last session found again by its role.
         val rows = ws.folders.rows.snapshot
@@ -196,13 +202,15 @@ final class PresentationSpec extends AnyFunSuite:
 
         // The inbox, newest first; the choice goes into the session of config.json.
         ws.folders.select(ws.folders.withRole("a1", FolderRole.Inbox).get)
+        app.runAll()
         assert(ws.messages.rows.snapshot.map(_.subject) == Seq("Neuigkeiten", "Re: Frage", "Bericht"))
         assert(ws.messages.rows.snapshot.map(_.attachment) == Seq(false, false, true))
         assert(store.state.session.get.navigation.get.folder.get == FolderRef("a1", "inbox", "INBOX"))
 
         // An HTML message with an embedded image and an attachment.
         ws.messages.open(ws.messages.rows(2))
-        val head = ws.reader.header.get.get
+        app.runAll()
+        val head = ws.reader.header.get.getOrElse(fail(s"no header: ${log.lines}"))
         assert(head.subject == "Bericht" && head.from.map(_.mailbox) == Seq("bob@example.org"))
         assert(head.attachments.map(_.name) == Seq("Bericht.pdf"))
         val page = ws.reader.content.document.get match
@@ -211,17 +219,23 @@ final class PresentationSpec extends AnyFunSuite:
         val image = page.html.indexOf("jmail-msg://")
         assert(page.html.contains("<p>Hallo Ada, siehe <img src=\"" + page.origin + "cid/logo@example.org\"></p>"), page.html)
         assert(image > 0 && !ws.reader.remoteBlocked.get)
-        val png = ws.reader.content.resources.resolve(page.origin + "cid/logo@example.org", Cancel.none).get
+        // The host asks on a thread of its own and waits; the test thread meanwhile is the app thread.
+        val asked = java.util.concurrent.CompletableFuture.supplyAsync(() =>
+          ws.reader.content.resources.resolve(page.origin + "cid/logo@example.org", Cancel.none))
+        while !asked.isDone do app.runAll()
+        val png = asked.get.get
         assert(png.mimeType == "image/png" && png.bytes.take(4).sameElements(Array(0x89, 'P', 'N', 'G').map(_.toByte)))
         assert(ws.reader.content.resources.resolve("https://tracker.example/p.gif", Cancel.none).isEmpty)
 
         // Plain text, flowed, in ISO-8859-1, with a quote.
         ws.messages.open(ws.messages.rows(1))
+        app.runAll()
         val text = ws.reader.content.document.get.asInstanceOf[WebDocument.Page].html
         assert(text.contains("<blockquote>Wie geht&#39;s?\n</blockquote>Gut, danke. Grüße\n"), text)
 
         // External content: blocked, the bar offers it; trusting the sender shows it.
         ws.messages.open(ws.messages.rows(0))
+        app.runAll()
         assert(ws.reader.remoteBlocked.get)
         assert(ws.reader.content.remoteContent.get == RemoteContentPolicy.Blocked)
         ws.reader.trustSender()
@@ -232,11 +246,13 @@ final class PresentationSpec extends AnyFunSuite:
 
         // Another folder empties the reading pane.
         ws.folders.select(FolderKey("a1", "Gesendet"))
+        app.runAll()
         assert(ws.navigation.message.get.isEmpty && ws.reader.header.get.isEmpty)
         assert(ws.reader.content.document.get == WebDocument.Blank)
 
         ws.close()
         container.select[com.anjunar.jmail.core.Accounts].get.close()
+        container.select[MailStore].get.close()
         store.close()
       }
 
@@ -245,7 +261,9 @@ final class PresentationSpec extends AnyFunSuite:
     server.create("INBOX")
     server.deliver("INBOX", reply)
     val files   = MemoryAppFiles()
-    val tasks   = InlineTasks()
+    val app     = ManualAppThread()
+    val tasks   = OffAppTasks(app)
+    files.dataDirectory = Some(java.nio.file.Files.createTempDirectory("jmail-presentation").toString)
     val secrets = MemorySecretStore()
     CdiTestKit
       .of(
@@ -256,11 +274,12 @@ final class PresentationSpec extends AnyFunSuite:
         Reflection.of[ImapBackendFactory],
         Reflection.of[PlainMechanism],
         Reflection.of[LoginMechanism],
-        Reflection.of[ScramSha256Mechanism]
+        Reflection.of[ScramSha256Mechanism],
+        Reflection.of[SqliteMailStore]
       )
       .mock[AppFiles](files)
       .mock[Tasks](tasks)
-      .mock[AppThread](ManualAppThread())
+      .mock[AppThread](app)
       .mock[Log](MemoryLog())
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
@@ -271,10 +290,12 @@ final class PresentationSpec extends AnyFunSuite:
         store.initialize()
         val ws = container.select[ViewModels].get.workspace()
         ws.start()
+        app.runAll()
         assert(ws.folders.rows.isEmpty && ws.navigation.folder.get.isEmpty)
         val password = "geheim123".toCharArray
         val id = ws.addAccount(AccountForm("", "ada@example.org", " imap.example.org ", 993,
           com.anjunar.jmail.state.Security.Implicit, "ada", password))
+        app.runAll()
         assert(id == "a1")
         assert(password.forall(_ == '\u0000'), "the form's password is overwritten")
         assert(secrets.secrets.get("jmail/a1").contains("geheim123"))
@@ -283,10 +304,12 @@ final class PresentationSpec extends AnyFunSuite:
         assert(ws.navigation.folder.get.contains(FolderKey("a1", "INBOX")))
         assert(ws.messages.rows.snapshot.map(_.subject) == Seq("Re: Frage"))
         tasks.advance(StateStore.DebounceMillis)
+        app.runAll()
         val saved = files.text(AppDirectory.Config, StateStore.FileName).getOrElse("")
         assert(saved.contains("imap.example.org") && !saved.contains("geheim123"), "no secret in config.json")
         ws.close()
         container.select[com.anjunar.jmail.core.Accounts].get.close()
+        container.select[MailStore].get.close()
         store.close()
       }
 
@@ -302,7 +325,9 @@ final class PresentationSpec extends AnyFunSuite:
       def refresh(): Unit = ()
       def setPassword(id: String, password: Array[Char]): Unit = ()
       def close(): Unit = ()
-    val ws = WorkspaceModel(accounts, store, com.anjunar.jmail.mime.MimeCharsets.builtin)
+    val app  = ManualAppThread()
+    val mail = SqliteMailStore(files, OffAppTasks(app), app, MemoryLog())
+    val ws   = WorkspaceModel(accounts, store, com.anjunar.jmail.mime.MimeCharsets.builtin, mail, OffAppTasks(app), app, MemoryLog())
     ws.start()
     assert(ws.notices.snapshot.map(_.key) == Vector("state.corrupt"))
     ws.dismiss(ws.notices(0))

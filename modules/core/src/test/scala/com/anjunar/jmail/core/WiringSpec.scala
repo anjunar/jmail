@@ -86,6 +86,7 @@ final class WiringSpec extends AnyFunSuite:
       .mock[Crypto](TestCrypto())
       .mock[Charsets](JdkTestCharsets)
       .mock[TransportConnector](server.connector)
+      .mock[com.anjunar.jmail.store.MailStore](NoMailStore)
       .run { container =>
         val store = container.select[StateStore].get
         store.initialize()

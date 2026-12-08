@@ -5,6 +5,7 @@ import scala.collection.mutable
 import com.anjunar.jmail.domain.{AccountId, Cancel, MailError, MailException}
 import com.anjunar.jmail.spi.*
 import com.anjunar.jmail.state.{AccountState, AuthSettings, OAuthAuth, PasswordAuth, Security, StateStore}
+import com.anjunar.jmail.store.MailStore
 import com.anjunar.scalaee.cdi.context.ApplicationScoped
 import com.anjunar.scalaee.cdi.inject.Instance
 import com.anjunar.scalaee.property.ListProperty
@@ -72,7 +73,8 @@ class DefaultAccounts(
     secrets: SecretStore,
     tasks: Tasks,
     appThread: AppThread,
-    log: Log
+    log: Log,
+    mail: MailStore
 ) extends Accounts:
 
   /** What a session was made from; another value means a new session. */
@@ -127,7 +129,7 @@ class DefaultAccounts(
     val open: () => MailBackend = factory match
       case Some(f) => () => f.open(setup.config, credentials)
       case None    => () => MailException.raise(MailError.Unsupported(s"protocol $protocol"))
-    AccountSession(id, open, tasks, appThread, log)
+    AccountSession(id, open, tasks, appThread, log, mail)
 
   private def onAppThread(what: String): Unit =
     require(appThread.isAppThread, s"Accounts.$what runs on the app thread")

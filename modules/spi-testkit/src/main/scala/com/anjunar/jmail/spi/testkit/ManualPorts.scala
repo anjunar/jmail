@@ -45,7 +45,11 @@ final class MemoryAppFiles extends AppFiles:
       Some(new FileLock:
         def release(): Unit = locks -= directory -> name)
 
-  def path(directory: AppDirectory, name: String): String = s"memory:/$directory/$name"
+  /** Where a database goes: a real folder for the tests of the store, else a name that opens nothing. */
+  var dataDirectory = Option.empty[String]
+
+  def path(directory: AppDirectory, name: String): String =
+    dataDirectory.filter(_ => directory == AppDirectory.Data).fold(s"memory:/$directory/$name")(d => s"$d/$name")
 
   def freeSpace(directory: AppDirectory): Long = Long.MaxValue
 
@@ -54,13 +58,18 @@ final class ManualAppThread(var onAppThread: Boolean = true) extends AppThread:
   private val queue = mutable.Queue[() => Unit]()
 
   def isAppThread: Boolean           = onAppThread
-  def execute(task: () => Unit): Unit = queue.enqueue(task)
-  def pending: Int                    = queue.size
+  // Other threads may queue (a store's writer, a resolver of the reading pane); only the test drains.
+  def execute(task: () => Unit): Unit = queue.synchronized(queue.enqueue(task))
+  def pending: Int                    = queue.synchronized(queue.size)
 
   def runAll(): Unit =
     val was = onAppThread
     onAppThread = true
-    try while queue.nonEmpty do queue.dequeue()()
+    try
+      var next = queue.synchronized(if queue.isEmpty then None else Some(queue.dequeue()))
+      while next.isDefined do
+        next.get()
+        next = queue.synchronized(if queue.isEmpty then None else Some(queue.dequeue()))
     finally onAppThread = was
 
 /** Background work by hand: workers queue up, timers wait until the test advances the clock. */
@@ -126,4 +135,25 @@ final class InlineTasks extends Tasks:
   def worker(name: String, work: () => Unit): Unit   = work()
   def platform(name: String, work: () => Unit): Unit = work()
   def schedule(name: String, delayMillis: Long, work: () => Unit): Scheduled = timers.schedule(name, delayMillis, work)
+  def advance(millis: Long): Unit = timers.advance(millis)
+
+/** Background work on the test thread, off the app thread: a worker waits in `app`'s queue and runs in `runAll`, after
+  * the listener that started it, with `app` saying it is not the app thread; so a store accepts its reads and writes, and
+  * what it hands back to the app thread runs in the same `runAll`. `platform` threads are real (a store's writer).
+  */
+final class OffAppTasks(app: ManualAppThread) extends Tasks:
+  private val timers = ManualTasks()
+
+  private def off(work: () => Unit): Unit =
+    val was = app.onAppThread
+    app.onAppThread = false
+    try work()
+    finally app.onAppThread = was
+
+  def worker(name: String, work: () => Unit): Unit   = app.execute(() => off(work))
+  def platform(name: String, work: () => Unit): Unit =
+    val t = new Thread(() => work(), name)
+    t.setDaemon(true)
+    t.start()
+  def schedule(name: String, delayMillis: Long, work: () => Unit): Scheduled = timers.schedule(name, delayMillis, () => off(work))
   def advance(millis: Long): Unit = timers.advance(millis)
