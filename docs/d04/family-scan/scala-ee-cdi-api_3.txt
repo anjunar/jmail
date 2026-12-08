@@ -1,0 +1,4 @@
+Forbidden-API scan (ARCHITECTURE.md 5.3) of scala-ee-cdi-api_3
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\d04\family\classes\scala-ee-cdi-api_3; 191 class files, 2284 references checked
+packages referenced outside com/anjunar/jmail: com/anjunar/scalaee/cdi/context, com/anjunar/scalaee/cdi/decorator, com/anjunar/scalaee/cdi/event, com/anjunar/scalaee/cdi/inject, com/anjunar/scalaee/cdi/interceptor, com/anjunar/scalaee/cdi/se, com/anjunar/scalaee/cdi/spi, com/anjunar/scalaee/reflection, com/anjunar/scalaee/reflection/annotation, com/anjunar/scalaee/reflection/generated/com_anjunar_scala_ee_cdi_api, com/anjunar/scalaee/reflection/spi, java/io, java/lang, java/lang/invoke, java/util, scala, scala/annotation, scala/collection, scala/collection/concurrent, scala/collection/immutable, scala/collection/mutable, scala/concurrent, scala/deriving, scala/reflect, scala/runtime, scala/util/hashing
+result: PASS (0 violations)

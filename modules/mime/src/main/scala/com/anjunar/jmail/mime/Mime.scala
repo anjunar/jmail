@@ -280,11 +280,18 @@ private final class MimeParser(src: Array[Byte], cs: MimeCharsets, limits: MimeL
   */
 object Flowed:
   def join(text: String, delsp: Boolean): String =
-    val lines = text.split("\r?\n", -1)
+    // by hand, not String.split: no regular expressions in the core (5.3)
+    val lines = Vector.newBuilder[String]
+    var from  = 0
+    while from <= text.length do
+      val lf  = text.indexOf('\n', from)
+      val end = if lf < 0 then text.length else lf
+      lines += text.substring(from, if end > from && text.charAt(end - 1) == '\r' then end - 1 else end)
+      from = end + 1
     val out   = new StringBuilder
     var open  = false // the previous line was soft and continues
     var openDepth = 0
-    lines.foreach { raw =>
+    lines.result().foreach { raw =>
       var depth = 0
       while depth < raw.length && raw.charAt(depth) == '>' do depth += 1
       var line = raw.substring(depth)

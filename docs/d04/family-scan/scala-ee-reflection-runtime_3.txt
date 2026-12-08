@@ -1,0 +1,4 @@
+Forbidden-API scan (ARCHITECTURE.md 5.3) of scala-ee-reflection-runtime_3
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\d04\family\classes\scala-ee-reflection-runtime_3; 79 class files, 4035 references checked
+packages referenced outside com/anjunar/jmail: com/anjunar/scalaee/reflection, com/anjunar/scalaee/reflection/intercept, com/anjunar/scalaee/reflection/internal, com/anjunar/scalaee/reflection/runtime, com/anjunar/scalaee/reflection/runtime/proxy, com/anjunar/scalaee/reflection/spi, java/io, java/lang, java/lang/invoke, java/util, java/util/concurrent, java/util/concurrent/atomic, scala, scala/collection, scala/collection/concurrent, scala/collection/immutable, scala/collection/mutable, scala/math, scala/runtime, scala/runtime/function, scala/runtime/java8, scala/util
+result: PASS (0 violations)

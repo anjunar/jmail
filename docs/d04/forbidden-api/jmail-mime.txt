@@ -1,0 +1,4 @@
+Forbidden-API scan (ARCHITECTURE.md 5.3) of jmail-mime (JVM row)
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\out\jvm\scala-3.9.0\jmail-mime\classes; 63 class files, 2352 references checked
+packages referenced outside com/anjunar/jmail: java/io, java/lang, java/lang/invoke, java/nio/charset, java/util, scala, scala/collection, scala/collection/immutable, scala/collection/mutable, scala/deriving, scala/math, scala/reflect, scala/runtime, scala/runtime/function, scala/util/hashing
+result: PASS (0 violations)

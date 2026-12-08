@@ -1,0 +1,4 @@
+Forbidden-API scan (ARCHITECTURE.md 5.3) of scala-ee-property-path_3
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\d04\family\classes\scala-ee-property-path_3; 50 class files, 1887 references checked
+packages referenced outside com/anjunar/jmail: com/anjunar/scalaee/property/path, com/anjunar/scalaee/reflection, java/io, java/lang, java/lang/invoke, java/util, scala, scala/collection, scala/collection/immutable, scala/deriving, scala/quoted, scala/quoted/runtime, scala/reflect, scala/runtime, scala/runtime/function, scala/util, scala/util/hashing
+result: PASS (0 violations)

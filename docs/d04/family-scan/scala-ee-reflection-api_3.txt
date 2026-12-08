@@ -1,0 +1,14 @@
+Forbidden-API scan (ARCHITECTURE.md 5.3) of scala-ee-reflection-api_3
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\d04\family\classes\scala-ee-reflection-api_3; 285 class files, 10228 references checked
+packages referenced outside com/anjunar/jmail: com/anjunar/scalaee/reflection, com/anjunar/scalaee/reflection/annotation, com/anjunar/scalaee/reflection/intercept, com/anjunar/scalaee/reflection/internal, com/anjunar/scalaee/reflection/internal/quoted, com/anjunar/scalaee/reflection/spi, java/io, java/lang, java/lang/invoke, java/util, java/util/stream, scala, scala/annotation, scala/collection, scala/collection/concurrent, scala/collection/immutable, scala/collection/mutable, scala/deriving, scala/math, scala/quoted, scala/quoted/runtime, scala/reflect, scala/runtime, scala/runtime/function, scala/runtime/java8, scala/util, scala/util/hashing
+VIOLATION: com/anjunar/scalaee/reflection/internal/quoted/TypeLifter$ -> scala/runtime/LazyVals$Evaluating$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/reflection/internal/quoted/TypeLifter$ -> scala/runtime/LazyVals: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/reflection/internal/quoted/TypeLifter$ -> scala/runtime/LazyVals$LazyValControlState: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/reflection/internal/quoted/TypeLifter$ -> scala/runtime/LazyVals$NullValue$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/reflection/internal/quoted/TypeLifter$ -> scala/runtime/LazyVals$Waiting: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/reflection/internal/quoted/TypeLifter$ -> scala/runtime/LazyVals$NullValue$.MODULE$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/reflection/internal/quoted/TypeLifter$ -> scala/runtime/LazyVals$Evaluating$.MODULE$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/reflection/internal/quoted/TypeLifter$ -> scala/runtime/LazyVals$Waiting.countDown: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/reflection/internal/quoted/TypeLifter$ -> scala/runtime/LazyVals$Waiting.<init>: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/reflection/internal/quoted/TypeLifter$ -> scala/runtime/LazyVals$Waiting.await: lazy val (family rule)
+result: FAIL (10 violations)

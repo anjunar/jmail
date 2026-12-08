@@ -1,0 +1,424 @@
+## imap (D0.2)
+S: status Ok [CAPABILITY IMAP4rev1 SASL-IR LOGIN-REFERRALS ID ENABLE IDLE LITERAL+ AUTH=PLAIN] "Dovecot ready."
+C: A0001 CAPABILITY
+S: data CAPABILITY IMAP4rev1 SASL-IR LOGIN-REFERRALS ID ENABLE IDLE LITERAL+ AUTH=PLAIN
+S: tagged A0001 Ok "Pre-login capabilities listed, post-login capabilities have more."
+C: A0002 LOGIN <hidden>
+S: tagged A0002 Ok [CAPABILITY IMAP4rev1 SASL-IR LOGIN-REFERRALS ID ENABLE IDLE SORT THREAD=REFERENCES MULTIAPPEND UNSELECT CHILDREN NAMESPACE UIDPLUS LIST-EXTENDED I18NLEVEL=1 CONDSTORE QRESYNC ESEARCH SPECIAL-USE MOVE LITERAL+] "Logged in"
+= capabilities CHILDREN CONDSTORE ENABLE ESEARCH I18NLEVEL=1 ID IDLE IMAP4REV1 LIST-EXTENDED LITERAL+ LOGIN-REFERRALS MOVE MULTIAPPEND NAMESPACE QRESYNC SASL-IR SORT SPECIAL-USE THREAD=REFERENCES UIDPLUS UNSELECT
+C: A0003 LIST "" "*"
+S: data LIST (\HasNoChildren) "/" INBOX
+S: data LIST (\HasNoChildren \Sent) "/" "Gesendete Objekte"
+S: data LIST (\HasNoChildren) "/" "Entw&APw-rfe"
+S: data LIST (\HasChildren \Noselect) NIL {6}Archiv
+S: tagged A0003 Ok "List completed (0.001 + 0.000 secs)."
+= mailbox INBOX delimiter=/ \HasNoChildren
+= mailbox Gesendete Objekte delimiter=/ \HasNoChildren \Sent
+= mailbox Entwürfe delimiter=/ \HasNoChildren
+= mailbox Archiv delimiter=NIL \HasChildren \Noselect
+C: A0004 EXAMINE "INBOX"
+S: data FLAGS (\Answered \Flagged \Deleted \Seen \Draft $Forwarded)
+S: status Ok [PERMANENTFLAGS ()] "Read-only mailbox."
+S: data 3 EXISTS
+S: data 0 RECENT
+S: status Ok [UIDVALIDITY 1733650000] "UIDs valid"
+S: status Ok [UIDNEXT 104] "Predicted next UID"
+S: status Ok [HIGHESTMODSEQ 4711] "Highest"
+S: tagged A0004 Ok [READ-ONLY] "Examine completed (0.001 + 0.000 secs)."
+= selected Selected(3,Some(1733650000),Some(104),Some(4711),Vector(\Answered, \Flagged, \Deleted, \Seen, \Draft, $Forwarded),true)
+C: A0005 UID FETCH 1:* (UID FLAGS RFC822.SIZE ENVELOPE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)])
+S: data 1 FETCH (UID 101 FLAGS (\Seen) RFC822.SIZE 2048 ENVELOPE ("Mon, 7 Dec 2026 10:00:00 +0100" "=?UTF-8?Q?Gr=C3=BC=C3=9Fe?=" (("Ada" NIL "ada" "example.org")) (("Ada" NIL "ada" "example.org")) NIL ((NIL NIL "bob" "example.net")) NIL NIL NIL "<1@example.org>") BODY[HEADER.FIELDS (FROM SUBJECT)] {69}From: Ada <ada@example.org>\r\nSubject: =?UTF-8?Q?Gr=C3=BC=C3=9Fe?=\r\n\r\n)
+S: data 2 FETCH (UID 102 FLAGS () RFC822.SIZE 99 ENVELOPE (NIL "no date" NIL NIL NIL NIL NIL NIL NIL NIL) BODY[HEADER.FIELDS (FROM SUBJECT)] {0})
+S: data 3 FETCH (UID 103 FLAGS (\Flagged $Forwarded) RFC822.SIZE 1 ENVELOPE (NIL {11}line\r\nbreak NIL NIL NIL NIL NIL NIL NIL NIL) BODY[HEADER.FIELDS (FROM SUBJECT)] "")
+S: tagged A0005 Ok "Fetch completed (0.001 + 0.000 secs)."
+= message seq=1 uid=101 size=2048 flags=\Seen
+=   envelope date=Mon, 7 Dec 2026 10:00:00 +0100 subject==?UTF-8?Q?Gr=C3=BC=C3=9Fe?= from=Ada<ada@example.org> to=<bob@example.net> cc= id=<1@example.org>
+=   header {69}From: Ada <ada@example.org>\r\nSubject: =?UTF-8?Q?Gr=C3=BC=C3=9Fe?=\r\n\r\n
+= message seq=2 uid=102 size=99 flags=
+=   envelope date=- subject=no date from= to= cc= id=-
+=   header {0}
+= message seq=3 uid=103 size=1 flags=\Flagged,$Forwarded
+=   envelope date=- subject=line\r\nbreak from= to= cc= id=-
+=   header ""
+C: A0006 LOGOUT
+S: status Bye "Logging out"
+S: tagged A0006 Ok "Logout completed."
+= script finished: true
+corpus * 12 FETCH (FLAGS (\Seen) UID 4827313 X-GM-LABELS (\Inbox "\\Important" "Fu&AN8-ball")) -> data 12 FETCH (FLAGS (\Seen) UID 4827313 X-GM-LABELS (\Inbox "\Important" "Fu&AN8-ball"))
+corpus * ok   [ALERT]   lower-case status and extra spaces -> status Ok [ALERT] "lower-case status and extra spaces"
+corpus * NO [OVERQUOTA] Quota exceeded -> status No [OVERQUOTA] "Quota exceeded"
+corpus + Ready for literal data -> continuation "Ready for literal data"
+corpus + -> continuation ""
+corpus * SEARCH -> data SEARCH
+corpus * SEARCH 2 84 882 -> data SEARCH 2 84 882
+corpus * ESEARCH (TAG "A282") UID MIN 2 MAX 47 ALL 2,10:15,47 -> data ESEARCH (TAG "A282") UID MIN 2 MAX 47 ALL 2,10:15,47
+corpus * VANISHED (EARLIER) 41,43:116,118,120:211,214:540 -> data VANISHED (EARLIER) 41,43:116,118,120:211,214:540
+corpus * STATUS "Sent Items" (MESSAGES 231 UIDNEXT 44292 HIGHESTMODSEQ 7011231777) -> data STATUS "Sent Items" (MESSAGES 231 UIDNEXT 44292 HIGHESTMODSEQ 7011231777)
+corpus * NAMESPACE (("" "/")) NIL (("#shared/" "/")) -> data NAMESPACE (("" "/")) NIL (("#shared/" "/"))
+corpus * ID ("name" "Dovecot" "version" NIL) -> data ID ("name" "Dovecot" "version" NIL)
+corpus * 5 FETCH (BODY[1.2.MIME]<0> {3}\r\nabc BINARY[2] ~{2}\r\n\x0\x1) -> data 5 FETCH (BODY[1.2.MIME]<0> {3}abc BINARY[2] {2}\x0\x1)
+corpus A0042 BAD [PARSE] Unexpected ) in list -> tagged A0042 Bad [PARSE] "Unexpected ) in list"
+corpus * OK [COPYUID 38505 304,319:320 3956:3958] Done -> status Ok [COPYUID 38505 304,319:320 3956:3958] "Done"
+corpus * BYE [UNAVAILABLE] Shutting down -> status Bye [UNAVAILABLE] "Shutting down"
+corpus * 1 FETCH (ENVELOPE ("date" "quote \" and backslash \\" NIL NIL NIL NIL NIL NIL NIL NIL)) -> data 1 FETCH (ENVELOPE ("date" "quote " and backslash \" NIL NIL NIL NIL NIL NIL NIL NIL))
+corpus * LIST (\Noselect) "." "" -> data LIST (\Noselect) "." ""
+corpus * 99999999999999999999 EXISTS -> ! ProtocolViolation(number too long: 99999999999999999999)
+corpus * 1 FETCH (FLAGS (\Seen) -> ! ProtocolViolation(unclosed list)
+corpus * 1 FETCH (FLAGS "unclosed) -> ! ProtocolViolation(unclosed quoted string)
+corpus garbage-without-status -> ! ProtocolViolation(space expected at 22)
+limit long line -> ! LimitExceeded(imap.line,107)
+limit big literal -> ! LimitExceeded(imap.literal,17)
+limit many literals -> ! LimitExceeded(imap.literals,3)
+limit deep nesting -> ! LimitExceeded(imap.depth,5)
+limit huge literal len -> ! LimitExceeded(imap.literal,9223372036854775807)
+mutf7 INBOX -> INBOX -> INBOX
+mutf7 Entwürfe -> Entw&APw-rfe -> Entwürfe
+mutf7 Gesendete Objekte -> Gesendete Objekte -> Gesendete Objekte
+mutf7 ~peter/mail/台北/日本語 -> ~peter/mail/&U,BTFw-/&ZeVnLIqe- -> ~peter/mail/台北/日本語
+mutf7 A&B -> A&-B -> A&B
+mutf7 Ελληνικά -> &A5UDuwO7A7cDvQO5A7oDrA- -> Ελληνικά
+mutf7 malformed &Jjo!- -> &Jjo!-
+## mime (D0.5)
+== 01-plain-ascii
+subject: Plain ASCII
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Hello,
+  | this is plain.
+defects: none
+== 02-latin1-qp
+subject: Grüße aus Köln
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Grüße aus Köln, Straße
+defects: none
+== 03-cp1252-labeled-latin1
+subject: Windows-1252 als Latin-1
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Grüße aus Köln: „Anführungszeichen“, € 12,50 — Straße
+defects: none
+== 04-utf8-base64-split-word
+subject: Grüße ✓
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Grüße aus Köln: „Anführungszeichen“, € 12,50 — Straße
+defects: none
+== 05-koi8r-8bit
+subject: Привет
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Привет, мир! Съешь же ещё этих мягких французских булок
+defects: none
+== 06-shiftjis-iso2022jp-subject
+subject: 日本語の件名
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | こんにちは、世界。日本語のメールです。
+defects: none
+== 07-iso2022jp-7bit
+subject: ISO-2022-JP
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | こんにちは、世界。日本語のメールです。
+defects: none
+== 08-gb2312
+subject: 中文主题
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | 你好，世界。这是一封中文邮件。
+defects: none
+== 09-big5
+subject: 繁體主題
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | 你好，世界。這是一封繁體中文郵件。
+defects: none
+== 10-ks_c_5601
+subject: 한국어
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | 안녕하세요, 세계. 한국어 메일입니다.
+defects: none
+== 11-utf7
+subject: Grüße
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Grüße aus Köln + mehr
+defects: none
+== 12-unknown-charset
+subject: unbekannt
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | plain text in an unknown set
+defects: none
+== 13-raw-utf8-headers
+subject: Grüße ✓ ohne Kodierung
+from: Jürgen Müller <juergen@example.org>
+to: Zoë <zoe@example.net>
+cc: 
+part [] text/plain
+  | Körper
+defects: none
+== 14-raw-latin1-headers
+subject: Grüße roh
+from: Jürgen <j@example.org>
+to: x@example.net
+cc: 
+part [] text/plain
+  | Körper
+defects: none
+== 15-alternative
+subject: Alternative
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] multipart/alternative
+part [1] text/plain
+  | Nur Text: Grüße
+part [2] text/html
+  | <html><body><p>HTML: <b>Grüße</b></p></body></html>
+defects: none
+== 16-attachment-names
+subject: Dateinamen
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] multipart/mixed
+part [1] text/plain
+  | Siehe Anhänge.
+part [2] application/pdf disposition=attachment filename=Rechnung für Dezember 2026.pdf
+  | 9 bytes, crc 0ae69ded
+part [3] application/octet-stream disposition=attachment filename=Übersicht ÄÖÜ.xlsx
+  | 4 bytes, crc bac62545
+part [4] image/png filename=only-type-name.png
+  | 8 bytes, crc 7a0709a4
+part [5] text/plain disposition=attachment filename=notes.txt
+  | attached text
+defects: none
+== 17-related-inline-image
+subject: Related
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] multipart/related
+part [1] text/html
+  | <p>Bild: <img src="cid:logo@x"></p>
+part [2] image/png disposition=inline
+  | 8 bytes, crc 7a0709a4
+defects: none
+== 18-forwarded-message
+subject: Fwd: Weitergeleitet
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] multipart/mixed
+part [1] text/plain
+  | Siehe unten.
+part [2] message/rfc822 disposition=inline
+part [2] multipart/alternative
+part [2.1] text/plain
+  | Originaltext
+part [2.2] text/html
+  | <p>Originaltext</p>
+defects: none
+== 19-digest
+subject: Digest
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] multipart/digest
+part [1] message/rfc822
+part [1] text/plain
+  | erste
+part [2] message/rfc822
+part [2] text/plain
+  | zweite
+defects: none
+== 20-signed
+subject: Signiert
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] multipart/signed
+part [1] text/plain
+  | Signierter Text
+part [2] application/pkcs7-signature disposition=attachment filename=smime.p7s
+  | 21 bytes, crc 7e0940ec
+defects: none
+== 21-delivery-report
+subject: Undelivered Mail Returned to Sender
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] multipart/report
+part [1] text/plain
+  | The message could not be delivered.
+part [2] message/delivery-status
+  | 112 bytes, crc c7b8d56e
+part [3] text/rfc822-headers
+  | From: sender@example.org
+  | Subject: lost
+defects: none
+== 22-missing-close-delimiter
+subject: Ohne Abschluss
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] multipart/mixed
+part [1] text/plain
+  | erster Teil
+part [2] text/plain disposition=attachment filename=b.txt
+  | zweiter Teil ohne Ende
+defects: MissingCloseDelimiter()
+== 23-padding-and-lookalike
+subject: Grenzen
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] multipart/mixed
+part [1] text/plain
+  | Text mit --b=1 mitten in der Zeile
+  | --b=1x is not a delimiter
+defects: none
+== 24-lf-only
+subject: Nur LF
+from: a@example.org
+to: b@example.net
+cc: 
+part [] multipart/alternative
+part [1] text/plain
+  | Zeilen nur mit LF
+part [2] text/html
+  | <p>LF</p>
+defects: none
+== 25-malformed-headers
+subject: Kaputte Kopfzeilen
+from: a@example.org
+to: 
+cc: 
+part [] text/plain
+  | Körperlos
+defects: MalformedHeaderLine()
+== 26-no-content-type-8bit-utf8
+subject: kein Typ
+from: a@example.org
+to: 
+cc: 
+part [] text/plain
+  | UTF-8 ohne Angabe: Grüße
+defects: none
+== 27-format-flowed
+subject: Flowed
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Dies ist ein Absatz, der umbrochen wurde.
+  | > Ein Zitat, das weitergeht.
+  | >> Tiefer zitiert.
+  | 
+  | -- kein Trenner, gestopft
+  | 
+  | -- 
+  | Signatur
+defects: none
+== 28-broken-qp
+subject: QP kaputt
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Grüße =ZZ und = allein
+  | weiterzeile
+defects: none
+== 29-broken-base64
+subject: Base64 kaputt
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Grüße aus Köln! das Ende fehlt
+defects: none
+== 30-address-forms
+subject: Adressen
+from: Müller, Hans <hans@example.org>
+to: a@example.org | B "Bee" <b@example.org>
+cc: Old Style <old@example.org> | Zöe <zoe@example.net> | routed@example.org
+part [] text/plain
+  | x
+defects: none
+== 31-odd-content-type
+subject: Seltsamer Typ
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Text
+defects: none
+== 32-deep-nesting
+subject: Tief
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] multipart/mixed
+part [1] multipart/mixed
+part [1.1] multipart/mixed
+part [1.1.1] multipart/mixed
+part [1.1.1.1] multipart/mixed
+part [1.1.1.1.1] multipart/mixed
+part [1.1.1.1.1.1] multipart/mixed
+part [1.1.1.1.1.1.1] multipart/mixed
+part [1.1.1.1.1.1.1.1] multipart/mixed
+part [1.1.1.1.1.1.1.1.1] multipart/mixed
+part [1.1.1.1.1.1.1.1.1.1] text/plain
+  | ganz unten
+defects: none
+== 33-folded-encoded-words
+subject: Ein sehr langer Betreff mit Umlauten: Äpfel, Öl und Übermut, über mehrere Zeilen gefaltet plain tail
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | x
+defects: none
+== 34-latin2
+subject: Zażółć gęślą jaźń
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Zażółć gęślą jaźń
+defects: none
+== 35-mislabeled-utf8-as-latin1
+subject: UTF-8 als Latin-1 deklariert
+from: Sender <sender@example.org>
+to: Receiver <receiver@example.net>
+cc: 
+part [] text/plain
+  | Grüße
+defects: none

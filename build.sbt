@@ -1,4 +1,4 @@
-// JMail: mail client on the Scala EE family (ARCHITECTURE.md, draft 0.4).
+// JMail: mail client on the Scala EE family (ARCHITECTURE.md, draft 0.5).
 //
 // Layout (19.1): the shared core under modules/ is a projectMatrix for the JVM and Scala Native, the domain also for
 // Scala.js (5.3, 19.2). Platform modules are JVM-only. Phase-0 spikes live under spikes/ and are throw-away code (23.1).
@@ -63,12 +63,26 @@ val testSettings: Seq[Def.Setting[?]] = Seq(
   libraryDependencies += "org.scalatest" %% "scalatest-funsuite" % scalaTestVersion % Test
 )
 
+lazy val forbiddenApiCheck = taskKey[Unit]("5.3: the class files of a module of the shared core against the forbidden APIs")
+
+/** The scan of 5.3 over this module's class files (JVM row); the report goes to target/forbidden-api. */
+def forbiddenApiScan(selfTest: Boolean): Def.Initialize[Task[Unit]] = Def.task { Def.uncached {
+  val _ = (Compile / compile).value
+  ForbiddenApiScan.run(
+    (Compile / classDirectory).value,
+    (ThisBuild / baseDirectory).value / "target" / "forbidden-api" / s"${moduleName.value}.txt",
+    streams.value.log,
+    subject = s"${moduleName.value} (JVM row)",
+    selfTest = selfTest)
+  ()
+} }
+
 /** A module of the shared core: JVM and Scala Native (5.3). */
 def shared(id: String, dir: String): ProjectMatrix =
   ProjectMatrix(id, file(dir), getClass.getClassLoader)
     .settings(moduleName := s"jmail-${file(dir).getName}")
     .settings(testSettings)
-    .jvmPlatform(scalaVersions = Seq(scalaV))
+    .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(forbiddenApiCheck := forbiddenApiScan(selfTest = false).value))
     .nativePlatform(scalaVersions = Seq(scalaV))
 
 // --- Shared core -----------------------------------------------------------------------------------------------------
@@ -147,6 +161,74 @@ lazy val spikeImap = ProjectMatrix("spikeImap", file("spikes/d02-imap"), getClas
     settings      = Seq(nativeConfig ~= (_.withMode(scala.scalanative.build.Mode.releaseFast)))
   )
 
+/** D0.4: the conformance program of the core (5.4). The IMAP protocol of D0.2 and the MIME corpus of D0.5 as one
+  * protocol, compared across HotSpot, the Native Image and Scala Native.
+  */
+lazy val spikeCross = ProjectMatrix("spikeCross", file("spikes/d04-cross"), getClass.getClassLoader)
+  .dependsOn(mime, spikeImap)
+  .settings(
+    moduleName          := "spike-d04-cross",
+    publish / skip      := true,
+    Compile / mainClass := Some("com.anjunar.jmail.spike.cross.Main")
+  )
+  .jvmPlatform(
+    scalaVersions = Seq(scalaV),
+    axisValues    = Nil,
+    configure     = _.dependsOn(platformJvm).settings(
+      run / fork  := true,
+      nativeImage := nativeImageOf("d04-cross").value
+    )
+  )
+  .nativePlatform(
+    scalaVersions = Seq(scalaV),
+    settings      = Seq(nativeConfig ~= (_.withMode(scala.scalanative.build.Mode.releaseFast)))
+  )
+
+/** D0.4, the gap of the family on Scala Native (XR-UI4), measured two ways. `spikeFamilyJson` compiles scala-ee-json
+  * and its conformance program from the sibling's sources (read, not changed) for Scala Native; its log is compared with
+  * the sibling's golden files. `spikeFamily / familyScan` surveys the JVM jars of the members JMail's upper layers need
+  * with the rules of 5.3 (an upper bound: a JVM row may hold code that a Native row would replace).
+  */
+lazy val spikeFamilyJson = project
+  .in(file("spikes/d04-family-json"))
+  .enablePlugins(ScalaNativePlugin)
+  .settings(
+    publish / skip      := true,
+    Compile / unmanagedSourceDirectories ++= {
+      val sibling = (ThisBuild / baseDirectory).value.getParentFile / "scala-ee-json-mapper"
+      // the JVM row's NumbersPlatform (scalajvm) is replaced by the probe's own, see spikes/d04-family-json
+      Seq(sibling / "json" / "src" / "main" / "scala",
+        sibling / "json-tests" / "src" / "main" / "scala")
+    },
+    Compile / mainClass := Some("com.anjunar.scalaee.json.conformance.Main"),
+    nativeConfig ~= (_.withMode(scala.scalanative.build.Mode.releaseFast))
+  )
+
+lazy val familyScan = taskKey[Unit]("D0.4: the family's JVM jars surveyed with the rules of 5.3")
+
+lazy val spikeFamily = project
+  .in(file("spikes/d04-family"))
+  .settings(
+    publish / skip := true,
+    libraryDependencies ++= Seq(
+      "scala-ee-json", "scala-ee-json-mapper", "scala-ee-property", "scala-ee-property-path", "scala-ee-property-resolution",
+      "scala-ee-validation", "scala-ee-reflection-api", "scala-ee-reflection-runtime", "scala-ee-cdi-api",
+      "scala-ee-cdi-runtime", "scala-ee-jax-rs-client"
+    ).map(a => ("com.anjunar" %% a % (if (a.startsWith("scala-ee-reflection")) "1.0.0" else familyV)).intransitive()),
+    familyScan := Def.uncached {
+      val log     = streams.value.log
+      val out     = (ThisBuild / baseDirectory).value / "target" / "d04" / "family"
+      val jars    = update.value.matching(configurationFilter("compile")).filter(_.getName.startsWith("scala-ee-")).distinct.sortBy(_.getName)
+      jars.foreach { jar =>
+        val name = jar.getName.stripSuffix(".jar")
+        val dir  = out / "classes" / name
+        IO.delete(dir)
+        IO.unzip(jar, dir, new SimpleFilter(_.endsWith(".class")))
+        ForbiddenApiScan.run(dir, out / s"$name.txt", log, subject = name, survey = true)
+      }
+    }
+  )
+
 /** D0.1: Chromium in the JavaFX window. The browser host (native/browser, built by CMake) as a child window of a JavaFX
   * stage, driven over the pipe. Plain JavaFX: the placeholder component of Scala EE UI (XR-M1) does not exist yet.
   */
@@ -217,5 +299,7 @@ lazy val spikeMime = project
     run / fork          := true,
     Test / run / fork   := true,
     nativeImage         := nativeImageOf("d05-mime").value,
-    nativeImageLean     := nativeImageOf("d05-mime-lean", allCharsets = false).value
+    nativeImageLean     := nativeImageOf("d05-mime-lean", allCharsets = false).value,
+    // the scanner's self-test: this spike reads files and prints, which 5.3 forbids in the core
+    forbiddenApiCheck   := forbiddenApiScan(selfTest = true).value
   )

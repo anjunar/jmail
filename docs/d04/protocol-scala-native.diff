@@ -1,0 +1,83 @@
+diff --git a/target/d04/protocol-hotspot.txt b/target/d04/protocol-scala-native.txt
+index 3f76594..f3f61e8 100644
+--- a/target/d04/protocol-hotspot.txt
++++ b/target/d04/protocol-scala-native.txt
+@@ -113,20 +113,20 @@ part [] text/plain
+   | Grüße aus Köln: „Anführungszeichen“, € 12,50 — Straße
+ defects: none
+ == 05-koi8r-8bit
+-subject: Привет
++subject: ðÒÉ×ÅÔ
+ from: Sender <sender@example.org>
+ to: Receiver <receiver@example.net>
+ cc: 
+ part [] text/plain
+-  | Привет, мир! Съешь же ещё этих мягких французских булок
++  | ðÒÉ×ÅÔ, ÍÉÒ! óßÅÛØ ÖÅ ÅÝ£ ÜÔÉÈ ÍÑÇËÉÈ ÆÒÁÎÃÕÚÓËÉÈ ÂÕÌÏË
+ defects: none
+ == 06-shiftjis-iso2022jp-subject
+-subject: 日本語の件名
++subject: $BF|K\8l$N7oL>(B
+ from: Sender <sender@example.org>
+ to: Receiver <receiver@example.net>
+ cc: 
+ part [] text/plain
+-  | こんにちは、世界。日本語のメールです。
++  | ‚±‚ñ‚É‚¿‚Í�A�¢ŠE�B“ú–{Œê‚Ìƒ��[ƒ‹‚Å‚·�B
+ defects: none
+ == 07-iso2022jp-7bit
+ subject: ISO-2022-JP
+@@ -134,31 +134,31 @@ from: Sender <sender@example.org>
+ to: Receiver <receiver@example.net>
+ cc: 
+ part [] text/plain
+-  | こんにちは、世界。日本語のメールです。
++  | $B$3$s$K$A$O!"@$3&!#F|K\8l$N%a!<%k$G$9!#(B
+ defects: none
+ == 08-gb2312
+-subject: 中文主题
++subject: ÖÐÎÄÖ÷Ìâ
+ from: Sender <sender@example.org>
+ to: Receiver <receiver@example.net>
+ cc: 
+ part [] text/plain
+-  | 你好，世界。这是一封中文邮件。
++  | ÄãºÃ£¬ÊÀ½ç¡£ÕâÊÇÒ»·âÖÐÎÄÓÊ¼þ¡£
+ defects: none
+ == 09-big5
+-subject: 繁體主題
++subject: ÁcÅé¥DÃD
+ from: Sender <sender@example.org>
+ to: Receiver <receiver@example.net>
+ cc: 
+ part [] text/plain
+-  | 你好，世界。這是一封繁體中文郵件。
++  | §A¦n¡A¥@¬É¡C³o¬O¤@«ÊÁcÅé¤¤¤å¶l¥ó¡C
+ defects: none
+ == 10-ks_c_5601
+-subject: 한국어
++subject: ÇÑ±¹¾î
+ from: Sender <sender@example.org>
+ to: Receiver <receiver@example.net>
+ cc: 
+ part [] text/plain
+-  | 안녕하세요, 세계. 한국어 메일입니다.
++  | ¾È³çÇÏ¼¼¿ä, ¼¼°è. ÇÑ±¹¾î ¸ÞÀÏÀÔ´Ï´Ù.
+ defects: none
+ == 11-utf7
+ subject: Grüße
+@@ -407,12 +407,12 @@ part [] text/plain
+   | x
+ defects: none
+ == 34-latin2
+-subject: Zażółć gęślą jaźń
++subject: Za¿ó³æ gê¶l± ja¼ñ
+ from: Sender <sender@example.org>
+ to: Receiver <receiver@example.net>
+ cc: 
+ part [] text/plain
+-  | Zażółć gęślą jaźń
++  | Za¿ó³æ gê¶l± ja¼ñ
+ defects: none
+ == 35-mislabeled-utf8-as-latin1
+ subject: UTF-8 als Latin-1 deklariert

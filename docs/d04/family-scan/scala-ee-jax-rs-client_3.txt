@@ -1,0 +1,66 @@
+Forbidden-API scan (ARCHITECTURE.md 5.3) of scala-ee-jax-rs-client_3
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\d04\family\classes\scala-ee-jax-rs-client_3; 37 class files, 1948 references checked
+packages referenced outside com/anjunar/jmail: com/anjunar/scalaee/reflection, com/anjunar/scalaee/reflection/intercept, com/anjunar/scalaee/rs, com/anjunar/scalaee/rs/client, com/anjunar/scalaee/rs/client/engine, com/anjunar/scalaee/rs/client/internal, com/anjunar/scalaee/rs/client/spi, com/anjunar/scalaee/rs/common, com/anjunar/scalaee/rs/container, com/anjunar/scalaee/rs/core, com/anjunar/scalaee/rs/ext, java/io, java/lang, java/lang/invoke, java/net, java/net/http, java/nio/charset, java/security, java/security/cert, java/time, java/util, java/util/concurrent, java/util/function, javax/net/ssl, scala, scala/collection, scala/collection/convert, scala/collection/immutable, scala/collection/mutable, scala/concurrent, scala/concurrent/duration, scala/deriving, scala/jdk, scala/math, scala/reflect, scala/runtime, scala/runtime/function, scala/runtime/java8, scala/sys, scala/util, scala/util/control
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> java/security/cert/CertificateFactory: port Crypto
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> java/security/cert/CertificateFactory.getInstance: port Crypto
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> java/security/KeyStore: port Crypto
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> java/security/KeyStore.getDefaultType: port Crypto
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> java/security/KeyStore.getInstance: port Crypto
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> java/security/KeyStore.load: port Crypto
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> java/security/cert/CertificateFactory.generateCertificates: port Crypto
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> javax/net/ssl/TrustManagerFactory: TLS: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> javax/net/ssl/TrustManagerFactory.getDefaultAlgorithm: TLS: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> javax/net/ssl/TrustManagerFactory.getInstance: TLS: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> javax/net/ssl/TrustManagerFactory.init: TLS: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> javax/net/ssl/SSLContext: TLS: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> javax/net/ssl/SSLContext.getInstance: TLS: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> javax/net/ssl/KeyManager: TLS: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> javax/net/ssl/TrustManager: TLS: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> javax/net/ssl/TrustManagerFactory.getTrustManagers: TLS: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> java/security/SecureRandom: port Crypto
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> javax/net/ssl/SSLContext.init: TLS: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> java/security/cert/Certificate: port Crypto
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine$ -> java/security/KeyStore.setCertificateEntry: port Crypto
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient$Builder: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient$Redirect: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient$Version: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpRequest$BodyPublisher: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpRequest: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpRequest$BodyPublishers: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpRequest$Builder: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpResponse$BodyHandler: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpResponse: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpResponse$BodyHandlers: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient.newBuilder: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient$Version.HTTP_1_1: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient$Builder.version: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient$Redirect.NORMAL: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient$Builder.followRedirects: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/util/concurrent/Executors.newVirtualThreadPerTaskExecutor: virtual threads: port Tasks
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient$Builder.executor: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> javax/net/ssl/SSLContext: TLS: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient$Builder.build: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/URI: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/URI.create: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpRequest.newBuilder: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/time/Duration: own time value type; formatting in the view module
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/time/Duration.ofMillis: own time value type; formatting in the view module
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpRequest$Builder.timeout: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpRequest$Builder.method: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpRequest$Builder.build: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpResponse$BodyHandlers.ofByteArray: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient.sendAsync: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpTimeoutException: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpClient$Builder.sslContext: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpRequest$Builder.header: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpRequest$BodyPublishers.noBody: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpRequest$BodyPublishers.ofByteArray: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpHeaders: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpResponse.headers: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpHeaders.map: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpResponse.statusCode: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpResponse.body: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/http/HttpResponse.uri: sockets and HTTP: port TransportConnector
+VIOLATION: com/anjunar/scalaee/rs/client/engine/JdkEngine -> java/net/URI.toString: sockets and HTTP: port TransportConnector
+result: FAIL (62 violations)

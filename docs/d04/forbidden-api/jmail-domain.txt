@@ -1,0 +1,4 @@
+Forbidden-API scan (ARCHITECTURE.md 5.3) of jmail-domain (JVM row)
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\out\jvm\scala-3.9.0\jmail-domain\classes; 57 class files, 1363 references checked
+packages referenced outside com/anjunar/jmail: java/io, java/lang, java/lang/invoke, java/util, scala, scala/collection, scala/collection/immutable, scala/deriving, scala/reflect, scala/runtime, scala/util/hashing
+result: PASS (0 violations)

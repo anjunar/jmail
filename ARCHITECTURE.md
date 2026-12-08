@@ -4,7 +4,7 @@ Mail-Client für den Desktop, für Android und für iOS, geschrieben in **Scala 
 
 | | |
 | --- | --- |
-| **Stand** | Entwurf 0.4 vom 2026-12-08. Die Durchstiche D0.1, D0.2 und D0.5 sind gelaufen, D0.3 bis auf die Messung über das ORM (`docs/d01`, `docs/d02`, `docs/d03`, `docs/d05`). Sieben Grundsatzfragen hat der Eigentümer am 2026-12-08 entschieden (24.3); was nicht als **[D]** markiert ist, ist ein Vorschlag. |
+| **Stand** | Entwurf 0.5 vom 2026-12-08. Die Durchstiche D0.1, D0.2, D0.4 und D0.5 sind gelaufen, D0.3 bis auf die Messung über das ORM (`docs/d01` bis `docs/d05`). Sieben Grundsatzfragen hat der Eigentümer am 2026-12-08 entschieden (24.3); was nicht als **[D]** markiert ist, ist ein Vorschlag. |
 | **Auftrag** | Zwei Nachrichten des Eigentümers vom 2026-12-08: (1) ein Architekturdokument für einen Mail-Client auf `scala-ee-*`, der später als Native Image mit der GraalVM läuft und Chrome als Browser integriert; (2) der Client soll auch auf iOS und Android laufen, Scala EE UI wird beide unterstützen. |
 | **Grundlage** | Gelesen am 2026-12-08: `HANDOVER.md` (Stand 2026-12-07) und `RELEASE-1.0.md` (2026-12-08) im Wurzelordner; README, Guides und Architekturdokumente der neun `scala-ee-*`-Projekte, vor allem Scala EE UI, Draft 0.12 (Abschnitte 4, 5, 14, 15, 21, 22); `jcommander` (`ARCHITECTURE.md`, `HANDOVER.md`, `build.sbt`) als Vorbild einer Native-Image-Anwendung auf der Familie; `scalajs-ember` (README). Dazu die Webseiten im Abschnitt „Quellen". |
 | **Root-Package** | `com.anjunar.jmail` (Q-M14) |
@@ -154,8 +154,8 @@ Stand nach `HANDOVER.md` und `RELEASE-1.0.md` (doc). „Erwartet" heißt: Scala 
 | **CDI** | C0 bis C6 fertig | Verdrahtung aller Dienste und Backends | ja | erwartet; asynchrone Beobachter brauchen einen Executor ohne virtuelle Threads (XR-UI2) | ja |
 | **Property** mit Pfaden und Resolution | Kern fertig | Zustandsbaum, View-Models, Formularobjekte | ja | erwartet | linkt und läuft, ist aber nicht veröffentlicht (XR-UI1) |
 | **Property-JavaFX** | Teil von 1.0 | Brücke zu den JavaFX-Controls | ja | entfällt | entfällt |
-| **Validation** | V1 bis V5 fertig | Kontoeinrichtung, Empfängerprüfung, Einstellungen | ja | erwartet | keine Zeile (XR-UI4) |
-| **JSON, JSON Mapper** | J0 bis J7 fertig, API eingefroren | `config.json`, Anbieterdaten, OAuth- und JMAP-Dokumente, Browser-Host-Protokoll, Host-Brücke | ja | erwartet | keine Zeile (XR-UI4) |
+| **Validation** | V1 bis V5 fertig | Kontoeinrichtung, Empfängerprüfung, Einstellungen | ja | erwartet | keine Zeile (XR-UI4); reguläre Ausdrücke in vier Validatoren und `lazy val` in drei Klassen (D0.4) |
+| **JSON, JSON Mapper** | J0 bis J7 fertig, API eingefroren | `config.json`, Anbieterdaten, OAuth- und JMAP-Dokumente, Browser-Host-Protokoll, Host-Brücke | ja | erwartet | keine Zeile (XR-UI4). `scala-ee-json` linkt aus seinen Quellen und gibt mit einer eigenen Plattformdatei alle 11 Golden-Files gleich aus (D0.4) |
 | **JAX-RS-Client** | fertig | OAuth-Token-Endpunkte, Autokonfiguration, Update-Manifest; später JMAP | ja, auf dem HTTP-Client des JDK | braucht eine Engine (XR-UI3) | braucht eine Engine (XR-UI3) |
 | **HTTP und Servlet** | S0 bis S7 fertig | Nur Desktop: der Loopback-Empfänger der OAuth-Anmeldung auf `scala-ee-http` | ja | entfällt | entfällt |
 | **ORM** | Phasen 1 bis 5 fertig, nur PostgreSQL 19 (doc) | Der lokale Speicher auf SQLite, sobald das ORM dieses Ziel hat (Q-M19, XR-M8) | ja, nach XR-M8 | ja, nach XR-M8 und D0.7 | nach XR-M8 und XR-M4 |
@@ -272,7 +272,7 @@ Der gemeinsame Kern wird für die JVM **und** für Scala Native gebaut, die Dom�
 | Laufzeit-Reflection | Native Image, R8, Scala Native | Reflection der Familie, CDI |
 | Fremdbibliotheken | Jede müsste auf drei Laufzeiten tragen | Nur in Plattformmodulen und Tests |
 
-Durchgesetzt wird das dreifach **[P]**: Der Scala-Native-Link schlägt fehl, wenn ein Symbol fehlt. Ein `forbiddenApiCheck` nach dem Muster der Familie prüft die Class-Dateien der geteilten Module gegen die Liste. Ein Scan prüft `platform-jvm` und die JVM-Artefakte des Kerns gegen das API-Level 26 von Android, so wie Scala EE UI es für R-UI7 vorsieht (doc).
+Durchgesetzt wird das dreifach **[P]**: Der Scala-Native-Link schlägt fehl, wenn ein Symbol fehlt. Ein `forbiddenApiCheck` nach dem Muster der Familie prüft die Class-Dateien der geteilten Module gegen die Liste; er steht seit D0.4 im Build, sieht reguläre Ausdrücke auch in den Methoden von `String` (`split`, `replaceAll`, `matches`) und fand beim ersten Lauf einen im MIME-Leser. Dazu D0.4: `java.util.zip` braucht auf Scala Native die C-Bibliothek zlib, die iOS mitbringt und die Werkzeugkette unter Windows nicht hat. Ein Scan prüft `platform-jvm` und die JVM-Artefakte des Kerns gegen das API-Level 26 von Android, so wie Scala EE UI es für R-UI7 vorsieht (doc).
 
 Solange die Familie auf Scala Native nicht vollständig ist, gilt eine Abstufung: Alles unterhalb von `state` (Domäne, MIME, Protokolle, Speicher) hat seine Scala-Native-Zeile vom ersten Tag an und linkt dort wirklich. `state`, `core` und `presentation` hängen am JSON Mapper und an Validation; bis XR-UI4 erfüllt ist, hält der Scan sie sauber, und gelinkt wird, sobald die Artefakte da sind.
 
@@ -1404,7 +1404,7 @@ Alle genannten Schnittstellen sind solche von C oder Objective-C. Eine Schnittst
 
 ### 16.3 Die Lücke der Familie
 
-Auf Scala Native ist Property nicht veröffentlicht (XR-UI1), Validation und JSON Mapper haben keine Zeile (XR-UI4), der JAX-RS-Client hat keine Engine (XR-UI3) (doc). JMail braucht auf iOS alle vier: Property für View-Models, den Mapper für `config.json` und die OAuth-Dokumente, Validation für die Kontoeinrichtung, den Client für den Token-Tausch. Ohne sie gibt es kein JMail auf iOS; ein Nachbau im Projekt wäre die Familie ein zweites Mal. Das ist die Frage Q-M13, und sie ist dieselbe wie Q-UI8 von Scala EE UI, nur mit einem Verbraucher, der die Antwort braucht.
+Auf Scala Native ist Property nicht veröffentlicht (XR-UI1), Validation und JSON Mapper haben keine Zeile (XR-UI4), der JAX-RS-Client hat keine Engine (XR-UI3) (doc). JMail braucht auf iOS alle vier: Property für View-Models, den Mapper für `config.json` und die OAuth-Dokumente, Validation für die Kontoeinrichtung, den Client für den Token-Tausch. Ohne sie gibt es kein JMail auf iOS; ein Nachbau im Projekt wäre die Familie ein zweites Mal. Das ist die Frage Q-M13, und sie ist dieselbe wie Q-UI8 von Scala EE UI, nur mit einem Verbraucher, der die Antwort braucht. D0.4 hat die Lücke vermessen (`docs/d04`): `scala-ee-json` braucht für Scala Native eine einzige Plattformdatei, Property nur die Veröffentlichung, der Mapper eine Native-Zeile samt dem Plugin von Reflection; Validation ist die größte Baustelle, weil seine Prüfungen auf regulären Ausdrücken beruhen.
 
 ### 16.4 Was der Eigentümer braucht
 
@@ -2069,3 +2069,4 @@ CREATE VIRTUAL TABLE content_fts USING fts5(    -- rowid = content.id
 | 0.2 | 2026-12-08 | Sechs Entscheidungen des Eigentümers eingetragen, jeweils mit seiner Begründung: Q-M1, Q-M3, Q-M5, Q-M6, Q-M8, Q-M9. Kurzfassung und 24.3 zeigen sie als entschieden; die Marken in 1, 8.2, 8.6, 11.2, 11.4 und 11.9 stehen jetzt auf [D] |
 | 0.3 | 2026-12-08 | Entscheidung Q-M19 des Eigentümers: der lokale Speicher auf Scala EE ORM, das dafür SQLite als zweites Ziel bekommt. Geändert: Grundsatz 8, 3.1, 3.2, das Modul `jmail-store`, 9.1, 9.2, 9.6, 12.4 (Ergebnis von D0.3 zur Liste), XR-M8, D0.3, R-M17, A-M19, Anhang C |
 | 0.4 | 2026-12-08 | D0.5 gelaufen, D0.1 jetzt auch im Native Image (`docs/d01`). Geändert: Stand, 8.7 (Zeichensätze, Stand des Lesers), 14.1 (Größe aller Zeichensätze, A-M6), `jmail-mime` hängt am Port `Charsets` in `spi`; XR-M8 baut die Sitzung am ORM |
+| 0.5 | 2026-12-08 | D0.4 gelaufen. Geändert: Stand, 3.1 (Validation und JSON auf Scala Native), 5.3 (`forbiddenApiCheck` gebaut, reguläre Ausdrücke in `String`, zlib), 16.3 (die Lücke der Familie vermessen) |

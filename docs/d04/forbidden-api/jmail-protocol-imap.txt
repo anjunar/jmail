@@ -1,0 +1,4 @@
+Forbidden-API scan (ARCHITECTURE.md 5.3) of jmail-protocol-imap (JVM row)
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\out\jvm\scala-3.9.0\jmail-protocol-imap\classes; 81 class files, 2657 references checked
+packages referenced outside com/anjunar/jmail: java/io, java/lang, java/lang/invoke, java/nio/charset, java/util, scala, scala/collection, scala/collection/immutable, scala/collection/mutable, scala/deriving, scala/math, scala/reflect, scala/runtime, scala/runtime/function, scala/util/hashing
+result: PASS (0 violations)

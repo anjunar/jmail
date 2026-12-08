@@ -1,0 +1,57 @@
+Forbidden-API scan (ARCHITECTURE.md 5.3) of scala-ee-validation_3
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\d04\family\classes\scala-ee-validation_3; 378 class files, 10482 references checked
+packages referenced outside com/anjunar/jmail: com/anjunar/scalaee/reflection, com/anjunar/scalaee/reflection/annotation, com/anjunar/scalaee/reflection/generated/com_anjunar_scala_ee_validation, com/anjunar/scalaee/reflection/spi, com/anjunar/scalaee/validation, com/anjunar/scalaee/validation/constraints, com/anjunar/scalaee/validation/internal, com/anjunar/scalaee/validation/internal/validators, com/anjunar/scalaee/validation/metadata, com/anjunar/scalaee/validation/spi, java/io, java/lang, java/lang/invoke, java/math, java/nio/charset, java/util, java/util/concurrent, java/util/function, java/util/regex, scala, scala/annotation, scala/collection, scala/collection/immutable, scala/collection/mutable, scala/deriving, scala/math, scala/quoted, scala/reflect, scala/runtime, scala/runtime/function, scala/runtime/java8, scala/util, scala/util/hashing
+VIOLATION: com/anjunar/scalaee/validation/ValidatorFactory$ -> scala/runtime/LazyVals$Evaluating$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/ValidatorFactory$ -> scala/runtime/LazyVals: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/ValidatorFactory$ -> scala/runtime/LazyVals$LazyValControlState: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/ValidatorFactory$ -> scala/runtime/LazyVals$NullValue$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/ValidatorFactory$ -> scala/runtime/LazyVals$Waiting: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/ValidatorFactory$ -> scala/runtime/LazyVals$NullValue$.MODULE$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/ValidatorFactory$ -> scala/runtime/LazyVals$Evaluating$.MODULE$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/ValidatorFactory$ -> scala/runtime/LazyVals$Waiting.countDown: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/ValidatorFactory$ -> scala/runtime/LazyVals$Waiting.<init>: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/ValidatorFactory$ -> scala/runtime/LazyVals$Waiting.await: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Run -> scala/runtime/LazyVals$Evaluating$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Run -> scala/runtime/LazyVals: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Run -> scala/runtime/LazyVals$LazyValControlState: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Run -> scala/runtime/LazyVals$NullValue$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Run -> scala/runtime/LazyVals$Waiting: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Run -> scala/runtime/LazyVals$NullValue$.MODULE$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Run -> scala/runtime/LazyVals$Evaluating$.MODULE$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Run -> scala/runtime/LazyVals$Waiting.countDown: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Run -> scala/runtime/LazyVals$Waiting.<init>: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Run -> scala/runtime/LazyVals$Waiting.await: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Selection$ -> scala/runtime/LazyVals$Evaluating$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Selection$ -> scala/runtime/LazyVals: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Selection$ -> scala/runtime/LazyVals$LazyValControlState: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Selection$ -> scala/runtime/LazyVals$NullValue$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Selection$ -> scala/runtime/LazyVals$Waiting: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Selection$ -> scala/runtime/LazyVals$NullValue$.MODULE$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Selection$ -> scala/runtime/LazyVals$Evaluating$.MODULE$: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Selection$ -> scala/runtime/LazyVals$Waiting.countDown: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Selection$ -> scala/runtime/LazyVals$Waiting.<init>: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/Selection$ -> scala/runtime/LazyVals$Waiting.await: lazy val (family rule)
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/Domains$ -> java/util/regex/Pattern: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/Domains$ -> java/util/regex/Pattern.compile: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/Domains$ -> java/util/regex/Matcher: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/Domains$ -> java/util/regex/Pattern.matcher: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/Domains$ -> java/util/regex/Matcher.matches: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/EmailValidator$ -> java/util/regex/Pattern: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/EmailValidator$ -> java/util/regex/Pattern.compile: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/EmailValidator$ -> java/util/regex/Matcher: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/EmailValidator$ -> java/util/regex/Pattern.matcher: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/EmailValidator$ -> java/util/regex/Matcher.matches: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/PatternValidator$ -> java/util/regex/Pattern: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/PatternValidator$ -> java/util/regex/Matcher: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/PatternValidator$ -> java/util/regex/Pattern.matcher: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/PatternValidator$ -> java/util/regex/Matcher.matches: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/PatternValidator -> java/util/regex/Pattern: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/Text$package$ -> java/util/regex/Pattern: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/Text$package$ -> java/util/regex/Pattern.compile: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/Text$package -> java/util/regex/Pattern: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/URLValidator$ -> java/util/regex/Pattern: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/URLValidator$ -> java/util/regex/Pattern.compile: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/URLValidator$ -> java/util/regex/Matcher: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/URLValidator$ -> java/util/regex/Pattern.matcher: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/scalaee/validation/internal/validators/URLValidator$ -> java/util/regex/Matcher.matches: regular expressions: hand-written parsers with fixed limits
+result: FAIL (53 violations)

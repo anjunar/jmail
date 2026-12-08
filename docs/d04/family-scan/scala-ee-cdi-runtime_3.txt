@@ -1,0 +1,5 @@
+Forbidden-API scan (ARCHITECTURE.md 5.3) of scala-ee-cdi-runtime_3
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\d04\family\classes\scala-ee-cdi-runtime_3; 219 class files, 12062 references checked
+packages referenced outside com/anjunar/jmail: com/anjunar/scalaee/cdi/context, com/anjunar/scalaee/cdi/event, com/anjunar/scalaee/cdi/inject, com/anjunar/scalaee/cdi/interceptor, com/anjunar/scalaee/cdi/runtime, com/anjunar/scalaee/cdi/se, com/anjunar/scalaee/cdi/spi, com/anjunar/scalaee/reflection, com/anjunar/scalaee/reflection/intercept, java/io, java/lang, java/lang/invoke, java/util, java/util/concurrent, java/util/concurrent/atomic, java/util/function, scala, scala/annotation, scala/collection, scala/collection/concurrent, scala/collection/immutable, scala/collection/mutable, scala/concurrent, scala/deriving, scala/math, scala/reflect, scala/runtime, scala/runtime/function, scala/runtime/java8, scala/util, scala/util/control, scala/util/hashing
+VIOLATION: com/anjunar/scalaee/cdi/runtime/Platform$ -> java/util/concurrent/Executors.newVirtualThreadPerTaskExecutor: virtual threads: port Tasks
+result: FAIL (1 violations)

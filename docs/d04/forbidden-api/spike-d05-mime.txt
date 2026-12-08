@@ -1,0 +1,30 @@
+Forbidden-API scanner self-test: spike-d05-mime (JVM row), which must contain violations
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\out\jvm\scala-3.9.0\spike-d05-mime\classes; 11 class files, 662 references checked
+packages referenced outside com/anjunar/jmail: java/io, java/lang, java/lang/invoke, java/nio/charset, java/nio/file, java/nio/file/attribute, java/util, java/util/stream, java/util/zip, scala, scala/collection, scala/collection/convert, scala/collection/immutable, scala/collection/mutable, scala/deriving, scala/jdk, scala/math, scala/runtime, scala/runtime/function, scala/runtime/java8, scala/sys, scala/util/hashing
+VIOLATION: com/anjunar/jmail/spike/mime/Corpus$ -> java/nio/charset/Charset.forName: character sets beyond the standard ones: port Charsets
+VIOLATION: com/anjunar/jmail/spike/mime/Corpus$ -> java/nio/file/attribute/FileAttribute: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Corpus$ -> java/nio/file/Files: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Corpus$ -> java/nio/file/Path: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Corpus$ -> java/nio/file/Files.createDirectories: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Corpus$ -> java/nio/file/Path.of: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Corpus$ -> java/nio/file/Path.resolve: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Corpus$ -> java/nio/file/OpenOption: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Corpus$ -> java/nio/file/Files.write: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Corpus -> java/nio/file/Path: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/Path: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/Path.of: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/charset/Charset.availableCharsets: character sets beyond the standard ones: port Charsets
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/Files: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/Files.list: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/Path.toAbsolutePath: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/Path.getParent: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/attribute/FileAttribute: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/Files.createDirectories: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/OpenOption: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/Files.writeString: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/Path.toString: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/Path.getFileName: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/Main$ -> java/nio/file/Files.readAllBytes: files: port AppFiles
+VIOLATION: com/anjunar/jmail/spike/mime/View$ -> java/lang/String.replaceAll: regular expressions: hand-written parsers with fixed limits
+VIOLATION: com/anjunar/jmail/spike/mime/View -> java/lang/String.split: regular expressions: hand-written parsers with fixed limits
+result: PASS (26 violations; at least one expected)

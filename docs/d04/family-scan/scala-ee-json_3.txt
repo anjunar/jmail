@@ -1,0 +1,4 @@
+Forbidden-API scan (ARCHITECTURE.md 5.3) of scala-ee-json_3
+directory: C:\Users\Patrick\IdeaProjects\jmail\target\d04\family\classes\scala-ee-json_3; 26 class files, 949 references checked
+packages referenced outside com/anjunar/jmail: com/anjunar/scalaee/json, java/io, java/lang, java/lang/invoke, java/math, java/util, scala, scala/collection, scala/collection/immutable, scala/collection/mutable, scala/deriving, scala/math, scala/runtime, scala/runtime/function, scala/runtime/java8, scala/util/hashing
+result: PASS (0 violations)
