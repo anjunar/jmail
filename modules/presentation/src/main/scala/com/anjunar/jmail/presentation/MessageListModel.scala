@@ -2,7 +2,7 @@ package com.anjunar.jmail.presentation
 
 import scala.util.control.NonFatal
 
-import com.anjunar.jmail.core.{AccountSession, Accounts, SyncStep}
+import com.anjunar.jmail.core.{AccountSession, AccountStatus, Accounts}
 import com.anjunar.jmail.domain.{Address, MailError, MailException, Message, SystemFlag, Timestamp}
 import com.anjunar.jmail.spi.{AppThread, Log, LogLevel, RemoteEnvelope, RemoteFolder, Tasks}
 import com.anjunar.jmail.store.{ListEntry, MailIndex, MailStore, StoreChange}
@@ -144,7 +144,9 @@ final class MessageListModel(
                   else finish()
                 case Left(error) =>
                   finish()
-                  errorOf.set(Some(Message("list.failed", Seq(kindOf(error)))))
+                  // Without a network or a login the account's row says so, and the list shows what the store holds.
+                  if AccountStatus.after(error, 0).isEmpty then
+                    errorOf.set(Some(Message("list.failed", Seq(kindOf(error)))))
           }
         next(budget)
     }

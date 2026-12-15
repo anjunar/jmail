@@ -22,6 +22,10 @@ final class Folder extends Root:
   val syncToken = Property(Option.empty[String])
   /** The server reports older messages than the store holds. */
   val more = Property(true)
+  /** The folder as the server's last listing showed it (`FolderJson`), so that the tree stands without a network;
+    * None once the server no longer lists it (or before it listed it: a folder only synced).
+    */
+  val listing = Property(Option.empty[String])
 
 /** A message's content, once per account however many folders hold it (9.3). The columns of the list are plain; the
   * whole envelope with its structure is JSON (`EnvelopeJson`), read by the reading pane.

@@ -1,7 +1,7 @@
 package com.anjunar.jmail.store
 
-import com.anjunar.jmail.domain.{Address, Flags, Timestamp}
-import com.anjunar.jmail.spi.{PartPath, RemoteEnvelope, RemoteId, RemotePart}
+import com.anjunar.jmail.domain.{Address, Flags, FolderRole, Timestamp}
+import com.anjunar.jmail.spi.{PartPath, RemoteEnvelope, RemoteFolder, RemoteId, RemotePart}
 import com.anjunar.scalaee.json.Json
 
 /** An envelope with its structure as JSON, for the column `content.envelope`: what the reading pane needs of a message
@@ -60,6 +60,29 @@ object EnvelopeJson:
         case Some(p: Json.Obj) => Some(readPart(p))
         case _                 => None
     )
+
+  /** A folder of the server's listing, for the column `folder.listing`. */
+  def folder(f: RemoteFolder): String =
+    Json.Obj(
+      "id"         -> Json.Str(f.id),
+      "path"       -> Json.Arr(f.path.map(Json.Str(_)).toVector),
+      "delimiter"  -> opt(f.delimiter.map(_.toString)),
+      "role"       -> Json.Str(f.role.toString),
+      "selectable" -> Json.Bool(f.selectable),
+      "attributes" -> Json.Arr(f.attributes.toVector.sorted.map(Json.Str(_)))
+    ).render
+
+  def readFolder(text: String): RemoteFolder =
+    val o = Json.parse(text).asInstanceOf[Json.Obj]
+    RemoteFolder(
+      id = str(o, "id"),
+      path = strs(o.get("path")),
+      delimiter = optStr(o, "delimiter").flatMap(_.headOption),
+      role = FolderRole.values.find(_.toString == str(o, "role")).getOrElse(FolderRole.None),
+      selectable = o.get("selectable") match
+        case Some(Json.Bool(b)) => b
+        case _                  => false,
+      attributes = strs(o.get("attributes")).toSet)
 
   /** Addresses alone, for the column `content.sender`. */
   def addresses(as: Seq[Address]): String = addressArr(as).render

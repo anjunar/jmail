@@ -9,4 +9,6 @@ object NoMailStore extends MailStore:
   def read[A](body: Session ?=> A): A                         = throw IllegalStateException("no store in this test")
   def write[A](body: Writing ?=> A): A                        = throw IllegalStateException("no store in this test")
   def observe(listener: StoreChange => Unit): Subscription    = Subscription.empty
+  def blob(hash: String): Option[Array[Byte]]                 = throw IllegalStateException("no store in this test")
+  def keep(bytes: Array[Byte]): String                        = throw IllegalStateException("no store in this test")
   def close(): Unit                                           = ()

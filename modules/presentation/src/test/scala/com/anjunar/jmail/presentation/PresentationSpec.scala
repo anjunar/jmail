@@ -270,6 +270,107 @@ final class PresentationSpec extends AnyFunSuite:
         store.close()
       }
 
+  test("without a network: the folders, the list and mail read before come from the store"):
+    val server = MemoryImapServer()
+    server.create("INBOX")
+    server.create("Gesendet", Some("\\Sent"))
+    Seq(report, reply).foreach(server.deliver("INBOX", _))
+    var offline = false
+    val connector = new TransportConnector:
+      def connect(endpoint: Endpoint, security: TransportSecurity, timeouts: Timeouts, cancel: Cancel): Transport =
+        if offline then com.anjunar.jmail.domain.MailException.raise(com.anjunar.jmail.domain.MailError.Unreachable("no network"))
+        else server.connector.connect(endpoint, security, timeouts, cancel)
+
+    val files = MemoryAppFiles()
+    files.files(AppDirectory.Config -> StateStore.FileName) = config.getBytes(StandardCharsets.UTF_8)
+    files.dataDirectory = Some(java.nio.file.Files.createTempDirectory("jmail-offline").toString)
+    val log     = MemoryLog()
+    val app     = ManualAppThread()
+    val tasks   = OffAppTasks(app)
+    val secrets = MemorySecretStore()
+    secrets.secrets("jmail/a1") = "secret"
+
+    CdiTestKit
+      .of(
+        Reflection.of[JsonStateCodec],
+        Reflection.of[DefaultStateStore],
+        Reflection.of[DefaultAccounts],
+        Reflection.of[DefaultViewModels],
+        Reflection.of[ImapBackendFactory],
+        Reflection.of[PlainMechanism],
+        Reflection.of[LoginMechanism],
+        Reflection.of[ScramSha256Mechanism],
+        Reflection.of[SqliteMailStore]
+      )
+      .mock[AppFiles](files)
+      .mock[Tasks](tasks)
+      .mock[AppThread](app)
+      .mock[Log](log)
+      .mock[SecretStore](secrets)
+      .mock[Crypto](TestCrypto())
+      .mock[Charsets](JdkTestCharsets)
+      .mock[TransportConnector](connector)
+      .run { container =>
+        val store    = container.select[StateStore].get
+        val accounts = container.select[com.anjunar.jmail.core.Accounts].get
+        store.initialize()
+
+        def page(ws: WorkspaceModel): WebDocument.Page = ws.reader.content.document.get match
+          case p: WebDocument.Page => p
+          case other               => fail(s"no page: $other; ${log.lines}")
+
+        // Online: the inbox is synced and the report read, with its embedded image.
+        val online = container.select[ViewModels].get.workspace()
+        online.start()
+        app.runAll()
+        online.folders.select(online.folders.withRole("a1", FolderRole.Inbox).get)
+        app.runAll()
+        online.messages.open(online.messages.rows.snapshot.find(_.subject == "Bericht").get)
+        app.runAll()
+        val first = page(online)
+        val asked = java.util.concurrent.CompletableFuture.supplyAsync(() =>
+          online.reader.content.resources.resolve(first.origin + "cid/logo@example.org", Cancel.none))
+        while !asked.isDone do app.runAll()
+        assert(asked.get.isDefined)
+        val kept = files.files.keys.count(_._1 == AppDirectory.Blobs)
+        assert(kept == 2, s"the HTML text and the image are kept: ${files.files.keys}")
+        online.close()
+        accounts.close()
+
+        // Offline: a new start finds its folders, its list and the report in the store.
+        offline = true
+        val ws = container.select[ViewModels].get.workspace()
+        ws.start()
+        app.runAll()
+        val rows = ws.folders.rows.snapshot
+        assert(rows.head match
+          case FolderRow.Account("a1", _, AccountStatus.Offline(_, _), _) => true
+          case _                                                          => false,
+          rows.head.toString)
+        assert(rows.collect { case f: FolderRow.Folder => f.name } == Seq("INBOX", "Gesendet"))
+        assert(ws.navigation.folder.get.contains(FolderKey("a1", "INBOX")), "the folder of the last session")
+        assert(ws.messages.rows.snapshot.map(_.subject) == Seq("Re: Frage", "Bericht"))
+        assert(ws.messages.error.get.isEmpty, "the account's row says it is offline; the list is no error")
+        ws.messages.open(ws.messages.rows.snapshot.find(_.subject == "Bericht").get)
+        app.runAll()
+        val again = page(ws)
+        assert(again.html.contains("Hallo Ada, siehe <img"), again.html)
+        assert(ws.reader.error.get.isEmpty)
+        val image = java.util.concurrent.CompletableFuture.supplyAsync(() =>
+          ws.reader.content.resources.resolve(again.origin + "cid/logo@example.org", Cancel.none))
+        while !image.isDone do app.runAll()
+        assert(image.get.exists(_.mimeType == "image/png"))
+        // A message never opened has no text without a network.
+        ws.messages.open(ws.messages.rows.snapshot.find(_.subject == "Re: Frage").get)
+        app.runAll()
+        assert(ws.reader.error.get.nonEmpty)
+
+        ws.close()
+        accounts.close()
+        container.select[MailStore].get.close()
+        store.close()
+      }
+
   test("the first start: no account, the form adds one, its password goes to the secret store, its inbox opens"):
     val server = MemoryImapServer(password = "geheim123")
     server.create("INBOX")

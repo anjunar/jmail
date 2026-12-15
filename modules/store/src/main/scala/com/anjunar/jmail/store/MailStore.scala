@@ -36,10 +36,24 @@ trait MailStore:
   def write[A](body: Writing ?=> A): A
   /** Called on the app thread after commits; several commits may arrive as one change. */
   def observe(listener: StoreChange => Unit): Subscription
+
+  /** The blob store (9.4): bytes of a message or a part as a file under their SHA-256 (hex), written once. Not on the
+    * app thread. `keep` returns the hash; the database notes it (`MailIndex.keepPart`).
+    */
+  def blob(hash: String): Option[Array[Byte]]
+  def keep(bytes: Array[Byte]): String
+
   def close(): Unit
 
 object MailStore:
   final val FileName = "mail.db"
+
+  /** A blob's name: 64 lower-case hex digits. */
+  def isHash(name: String): Boolean =
+    name.length == 64 && name.forall(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'f')
+
+  def sha256(bytes: Array[Byte]): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(bytes).map(b => f"${b & 0xff}%02x").mkString
 
 @Singleton // no proxy: `read` and `write` take context functions, which a generated proxy cannot forward
 class SqliteMailStore(files: AppFiles, tasks: Tasks, appThread: AppThread, log: Log) extends MailStore:
@@ -97,6 +111,17 @@ class SqliteMailStore(files: AppFiles, tasks: Tasks, appThread: AppThread, log: 
   def observe(listener: StoreChange => Unit): Subscription =
     listeners += listener
     Subscription.onClose { val _ = listeners -= listener }
+
+  def blob(hash: String): Option[Array[Byte]] =
+    checkThread("blob")
+    if !MailStore.isHash(hash) then None
+    else files.read(AppDirectory.Blobs, hash).filter(bytes => MailStore.sha256(bytes) == hash)
+
+  def keep(bytes: Array[Byte]): String =
+    checkThread("keep")
+    val hash = MailStore.sha256(bytes)
+    if files.read(AppDirectory.Blobs, hash).isEmpty then files.writeAtomically(AppDirectory.Blobs, hash, bytes)
+    hash
 
   /** After the writes queued before it; then the connections close. */
   def close(): Unit =

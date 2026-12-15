@@ -9,7 +9,7 @@ import com.anjunar.jmail.spi.*
 import com.anjunar.jmail.spi.testkit.{ManualAppThread, MemoryLog}
 
 class StoreSpec extends AnyFunSuite:
-  private final class TempFiles(dir: Path) extends AppFiles:
+  private class TempFiles(dir: Path) extends AppFiles:
     def read(directory: AppDirectory, name: String): Option[Array[Byte]] = None
     def writeAtomically(directory: AppDirectory, name: String, bytes: Array[Byte]): Unit = ()
     def quarantine(directory: AppDirectory, name: String): Option[String] = None
@@ -42,6 +42,47 @@ class StoreSpec extends AnyFunSuite:
     val app   = ManualAppThread(onAppThread = false)
     val store = SqliteMailStore(TempFiles(dir), Threads, app, MemoryLog())
     try test(store, app, dir)
+    finally store.close()
+
+  test("the folder listing stands without the server; a folder no longer listed leaves it, a synced one keeps its id"):
+    withStore { (store, _, _) =>
+      val sent  = RemoteFolder("Sent", Seq("Sent"), Some('/'), FolderRole.Sent, selectable = true, Set("\\Sent"))
+      val old   = RemoteFolder("Alt/2019", Seq("Alt", "2019"), Some('/'), FolderRole.None, selectable = false, Set("\\Noselect"))
+      val synced = store.write(MailIndex.folder("acc", inbox))
+      store.write(MailIndex.list("acc", Seq(inbox, sent, old)))
+      assert(store.read(MailIndex.listed("acc")).toSet == Set(inbox, sent, old))
+      assert(store.read(MailIndex.listed("other")).isEmpty)
+      store.write(MailIndex.list("acc", Seq(inbox, sent.copy(attributes = Set("\\Sent", "\\HasNoChildren")))))
+      assert(store.read(MailIndex.listed("acc")).toSet == Set(inbox, sent.copy(attributes = Set("\\Sent", "\\HasNoChildren"))))
+      assert(store.read(MailIndex.folderId("acc", inbox)).contains(synced))
+    }
+
+  test("read content goes into the blob store under its hash and is noted with its part"):
+    val dir   = Files.createTempDirectory("jmail-blobs")
+    val blobs = collection.mutable.Map[String, Array[Byte]]()
+    val files = new TempFiles(dir):
+      override def read(directory: AppDirectory, name: String): Option[Array[Byte]] =
+        if directory == AppDirectory.Blobs then blobs.get(name).map(_.clone()) else None
+      override def writeAtomically(directory: AppDirectory, name: String, bytes: Array[Byte]): Unit =
+        if directory == AppDirectory.Blobs then blobs(name) = bytes.clone()
+    val store = SqliteMailStore(files, Threads, ManualAppThread(onAppThread = false), MemoryLog())
+    try
+      val folder = store.write(MailIndex.folder("acc", inbox))
+      store.write(MailIndex.apply(folder, FolderChanges(Seq(envelope(4, "Vier", 40, attachment = true)), Nil, Nil,
+        SyncToken("t1"), more = false, reset = false)))
+      assert(store.read(MailIndex.knowsPart("acc", "INBOX", "4", "2")))
+      assert(!store.read(MailIndex.knowsPart("acc", "INBOX", "4", "TEXT")))
+      assert(store.read(MailIndex.partBlob("acc", "INBOX", "4", "2")).isEmpty)
+      val bytes = "JVBERi0=".getBytes
+      val hash  = store.keep(bytes)
+      assert(hash == MailStore.sha256(bytes) && blobs.keySet == Set(hash))
+      assert(store.write(MailIndex.keepPart("acc", "INBOX", "4", "2", hash)))
+      assert(!store.write(MailIndex.keepPart("acc", "INBOX", "5", "2", hash)), "no such message")
+      assert(store.read(MailIndex.partBlob("acc", "INBOX", "4", "2")).contains(hash))
+      assert(store.blob(hash).exists(_.sameElements(bytes)))
+      blobs(hash) = "verdorben".getBytes
+      assert(store.blob(hash).isEmpty, "a blob whose bytes no longer match its hash is not served")
+      assert(store.blob("../mail.db").isEmpty)
     finally store.close()
 
   test("a sync step lands in the list newest first, with its envelope and structure"):

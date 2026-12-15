@@ -64,7 +64,8 @@ final class AccountSessionSpec extends AnyFunSuite:
     f.session.connect()
     f.session.browse(inbox, None, 50)(r => seen += s"browse ${r.map(_.destroyed.map(_.value))}")
     f.session.content(inbox, RemoteId("7"), PartPath("1"), (b, o, l) => seen += String(b, o, l))(r => seen += s"content $r")
-    assert(f.tasks.queued == Seq("account-a1"), "one worker for the queue")
+    assert(f.tasks.queued == Seq("account-a1-listed", "account-a1", "account-a1-content"),
+      "the stored listing, one worker for the queue, the look into the blob store")
     f.tasks.runWorkers()
     assert(f.backend.calls == Seq("folders", "changes", "content"))
     assert(seen == Seq("browse Right(List(7))", "Hallo", "content Right(())"))

@@ -60,6 +60,43 @@ object MailIndex:
     val f = s.get[Folder](UUID.fromString(folder))
     (f.syncToken.get.map(SyncToken(_)), f.more.get)
 
+  /** The server's listing of an account's folders: each folder made or brought up to date; a folder the server no
+    * longer lists keeps its entries, but leaves the tree (its removal is an operation of phase 2).
+    */
+  def list(account: String, folders: Seq[RemoteFolder])(using w: Writing): Unit =
+    given s: Session = w.session
+    val a     = accountOf(account)
+    val owner = a.id.get.toString
+    val known = s.rows(sql"select id, remote_id from folder where account_id = $owner")
+      .map(r => text(r, "remote_id") -> text(r, "id")).toMap
+    val wanted = folders.distinctBy(_.id)
+    for remote <- wanted do
+      val json = EnvelopeJson.folder(remote)
+      val stored = known.get(remote.id).map(id => s.get[Folder](UUID.fromString(id)))
+      val f = stored.getOrElse {
+        val fresh = Folder()
+        fresh.account.set(Ref.of(a))
+        fresh.remoteId.set(remote.id)
+        fresh
+      }
+      val path = remote.path.mkString("/")
+      val role = remote.role.toString
+      if stored.isEmpty || !f.listing.get.contains(json) || f.path.get != path || f.role.get != role then
+        f.path.set(path)
+        f.role.set(role)
+        f.listing.set(Some(json))
+        val _ = s.save(f)
+    val listed = wanted.map(_.id).toSet
+    val gone   = known.keys.filterNot(listed).toVector
+    if gone.nonEmpty then
+      val ids = Json.Arr(gone.map(Json.Str(_))).render
+      val _ = s.rows(sql"update folder set listing = null where account_id = $owner and remote_id in (select value from json_each($ids))")
+
+  /** The folders of an account as the server last listed them, for the tree without a network. */
+  def listed(account: String)(using s: Session): Vector[RemoteFolder] =
+    s.rows(sql"select f.listing from folder f join account a on a.id = f.account_id where a.key = $account and f.listing is not null")
+      .map(r => text(r, "listing")).filter(_.nonEmpty).map(EnvelopeJson.readFolder).toVector
+
   private def accountOf(key: String)(using s: Session): Account =
     s.rows(sql"select id from account where key = $key").headOption match
       case Some(r) => s.get[Account](UUID.fromString(text(r, "id")))
@@ -195,6 +232,32 @@ object MailIndex:
         val e = EnvelopeJson.read(text(r, "envelope"))
         e.copy(flags = Flags(number(r, "flags").toInt, EnvelopeJson.keywords(text(r, "keywords"))))
       }
+
+  // --- content (9.4) -------------------------------------------------------------------------------------------------
+
+  /** The hash of a part's bytes in the blob store, if they were loaded; by the server's keys, as the reading pane asks. */
+  def partBlob(account: String, folder: String, message: String, part: String)(using s: Session): Option[String] =
+    s.rows(sql"select p.blob from part p join entry e on e.content_id = p.content_id join folder f on f.id = e.folder_id join account a on a.id = f.account_id where a.key = $account and f.remote_id = $folder and e.remote_id = $message and p.path = $part and p.blob is not null")
+      .headOption.map(r => text(r, "blob")).filter(_.nonEmpty)
+
+  /** Whether the store knows this part of this message: only then are its bytes worth keeping. */
+  def knowsPart(account: String, folder: String, message: String, part: String)(using s: Session): Boolean =
+    s.rows(sql"select p.path from part p join entry e on e.content_id = p.content_id join folder f on f.id = e.folder_id join account a on a.id = f.account_id where a.key = $account and f.remote_id = $folder and e.remote_id = $message and p.path = $part limit 1")
+      .nonEmpty
+
+  /** Notes that a part's bytes lie in the blob store under `hash`; false when the store knows no such part. */
+  def keepPart(account: String, folder: String, message: String, part: String, hash: String)(using w: Writing): Boolean =
+    given s: Session = w.session
+    val owners = s.rows(sql"select e.content_id from entry e join folder f on f.id = e.folder_id join account a on a.id = f.account_id where a.key = $account and f.remote_id = $folder and e.remote_id = $message")
+      .map(r => text(r, "content_id"))
+    owners.nonEmpty && {
+      val ids = Json.Arr(owners.map(Json.Str(_)).toVector).render
+      val _ = s.rows(sql"update part set blob = $hash where path = $part and content_id in (select value from json_each($ids))")
+      partBlobOf(owners.head, part).contains(hash)
+    }
+
+  private def partBlobOf(content: String, part: String)(using s: Session): Option[String] =
+    s.rows(sql"select blob from part where content_id = $content and path = $part").headOption.map(r => text(r, "blob")).filter(_.nonEmpty)
 
   // --- full text (9.5) ----------------------------------------------------------------------------------------------
 

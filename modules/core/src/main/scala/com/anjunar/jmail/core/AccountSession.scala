@@ -83,8 +83,9 @@ final class SerialWork(name: String, tasks: Tasks):
   * opens on first use and calls on one worker at a time, and it shows the account's state as holders on the app thread.
   * A lost connection is tried again by itself, after growing pauses; a refused login waits for the user.
   *
-  * Without the store (phase 1, XR-M8) it hands pages of a folder to the caller; the SyncEngine takes that over.
-  * Every method is called on the app thread, and every callback arrives there.
+  * It syncs folders into the store and keeps what was read in the blob store, so that the folders, the list and read
+  * mail stand without a network; the SyncEngine of phase 2 takes the loop over. Every method but `content` is called
+  * on the app thread, and every callback arrives there.
   */
 final class AccountSession(
     val id: String,
@@ -108,15 +109,38 @@ final class AccountSession(
   // The app thread only.
   private var failures   = 0
   private var retryTimer = Option.empty[Scheduled]
-  private var closed     = false
+  @volatile private var closed = false
+  /** The server listed the folders in this session: the store's listing no longer counts. */
+  private var listedByServer = false
 
-  /** Connects and lists the folders. */
-  def connect(): Unit = refreshFolders()
+  /** Connects and lists the folders. What the store holds of the last listing shows first, so that the tree stands
+    * without a network (phase 1); the server's listing replaces it.
+    */
+  def connect(): Unit =
+    tasks.worker(s"account-$id-listed", () =>
+      val stored =
+        try mail.read(MailIndex.listed(id))
+        catch
+          case NonFatal(e) =>
+            log.log(LogLevel.Warn, "account", s"$id: no stored folders: ${e.getClass.getSimpleName}")
+            Vector.empty
+      appThread.runOrEnqueue { () =>
+        if !closed && !listedByServer && stored.nonEmpty then folders.setAll(stored)
+      }
+    )
+    refreshFolders()
 
   def refreshFolders(): Unit =
-    call(_.folders(cancel)) {
-      case Right(listing) => folders.setAll(listing.folders)
-      case Left(_)        => ()
+    call { b =>
+      val listing = b.folders(cancel)
+      try mail.write(MailIndex.list(id, listing.folders))
+      catch case NonFatal(e) => log.log(LogLevel.Warn, "account", s"$id: listing not stored: ${e.getClass.getSimpleName}")
+      listing
+    } {
+      case Right(listing) =>
+        listedByServer = true
+        folders.setAll(listing.folders)
+      case Left(_) => ()
     }
 
   /** The next page of a folder: from the newest message when `since` is None. */
@@ -142,9 +166,52 @@ final class AccountSession(
       SyncStep(local, batch.more, envelopes.size)
     }(done)
 
-  /** The bytes of a message or one of its parts. `sink` is called on the worker. */
+  /** The bytes of a message or one of its parts: from the blob store when they were loaded before (9.4), so that read
+    * mail opens without a network; else from the server, and kept for the next time. `sink` is called on a worker.
+    * May be called from any thread; `done` arrives on the app thread.
+    */
   def content(folder: RemoteFolder, message: RemoteId, part: PartPath, sink: ByteSink)(done: Either[MailError, Unit] => Unit): Unit =
-    call(_.content(folder, message, part, sink, cancel))(done)
+    if closed then appThread.runOrEnqueue(() => done(Left(MailError.Cancelled)))
+    else
+      tasks.worker(s"account-$id-content", () =>
+        stored(folder, message, part) match
+          case Some(bytes) =>
+            val delivered =
+              try
+                sink.write(bytes, 0, bytes.length)
+                Right(())
+              catch case NonFatal(e) => Left(MailError.Io(e.getClass.getSimpleName))
+            appThread.runOrEnqueue(() => done(delivered))
+          case None =>
+            appThread.runOrEnqueue(() => fetch(folder, message, part, sink)(done))
+      )
+
+  private def fetch(folder: RemoteFolder, message: RemoteId, part: PartPath, sink: ByteSink)(done: Either[MailError, Unit] => Unit): Unit =
+    call { b =>
+      val worth = known(folder, message, part)
+      val tee   = Tee(sink, if worth then MaxKeptBytes else -1L)
+      b.content(folder, message, part, tee, cancel)
+      tee.kept.foreach(bytes => keep(folder, message, part, bytes))
+    }(done)
+
+  /** On a worker: the kept bytes of a part, if any. */
+  private def stored(folder: RemoteFolder, message: RemoteId, part: PartPath): Option[Array[Byte]] =
+    try mail.read(MailIndex.partBlob(id, folder.id, message.value, part.value)).flatMap(mail.blob)
+    catch
+      case NonFatal(e) =>
+        log.log(LogLevel.Debug, "account", s"$id: no kept content: ${e.getClass.getSimpleName}")
+        None
+
+  private def known(folder: RemoteFolder, message: RemoteId, part: PartPath): Boolean =
+    try mail.read(MailIndex.knowsPart(id, folder.id, message.value, part.value))
+    catch case NonFatal(_) => false
+
+  private def keep(folder: RemoteFolder, message: RemoteId, part: PartPath, bytes: Array[Byte]): Unit =
+    try
+      val hash = mail.keep(bytes)
+      val _    = mail.write(MailIndex.keepPart(id, folder.id, message.value, part.value, hash))
+    catch
+      case NonFatal(e) => log.log(LogLevel.Warn, "account", s"$id: content not kept: ${e.getClass.getSimpleName}")
 
   /** After the user entered a password or confirmed a certificate, or pressed "try again": now, not after the pause. */
   def retryNow(): Unit =
@@ -244,6 +311,22 @@ final class AccountSession(
 object AccountSession:
   /** A failed call; `opening`: the backend could not even be made. */
   private final case class Failure(error: MailError, opening: Boolean)
+
+  /** Parts up to this size are kept in the blob store as they are read; larger ones are loaded each time for now. */
+  final val MaxKeptBytes = 64L * 1024 * 1024
+
+  /** Passes bytes on and keeps a copy up to `limit` (none when negative). */
+  private final class Tee(sink: ByteSink, limit: Long) extends ByteSink:
+    private val buffer = java.io.ByteArrayOutputStream()
+    private var over   = limit < 0
+    def write(bytes: Array[Byte], offset: Int, length: Int): Unit =
+      sink.write(bytes, offset, length)
+      if !over then
+        if buffer.size.toLong + length > limit then
+          over = true
+          buffer.reset()
+        else buffer.write(bytes, offset, length)
+    def kept: Option[Array[Byte]] = if over then None else Some(buffer.toByteArray)
 
   final val FirstRetryMillis = 2000L
   final val MaxRetryMillis   = 300000L
