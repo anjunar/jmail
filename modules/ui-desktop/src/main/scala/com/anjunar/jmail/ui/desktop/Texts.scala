@@ -20,6 +20,11 @@ object Texts:
     "reader.failed"        -> "Die Nachricht ließ sich nicht laden ({0}).",
     "operation.local"      -> "Die Änderung ließ sich nicht speichern.",
     "operation.refused"    -> "Der Server hat {0} abgelehnt ({1} Nachrichten, {2}). Die Änderung ist zurückgenommen.",
+    "compose.noSender"     -> "Es gibt keinen Absender: Lege zuerst ein Konto an.",
+    "compose.noRecipient"  -> "Die Nachricht hat keinen Empfänger.",
+    "compose.badAddress"   -> "„{1}“ ist keine gültige Adresse.",
+    "compose.noAccount"    -> "Das Konto des Absenders ist nicht offen.",
+    "compose.failed"       -> "Das ging nicht ({0}).",
     "send.refused"         -> "„{0}“ wurde nicht gesendet ({1}). Die Nachricht liegt im Postausgang.",
     "send.partly"          -> "„{0}“ ist gesendet, aber nicht an {1}.",
     "send.login"           -> "„{0}“ wartet im Postausgang: Der Postausgangsserver hat die Anmeldung abgelehnt."

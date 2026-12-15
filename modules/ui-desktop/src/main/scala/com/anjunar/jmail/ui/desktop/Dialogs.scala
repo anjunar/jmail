@@ -7,7 +7,7 @@ import javafx.scene.layout.{ColumnConstraints, GridPane, Priority, VBox}
 import javafx.stage.Stage
 
 import com.anjunar.jmail.presentation.AccountForm
-import com.anjunar.jmail.state.Security
+import com.anjunar.jmail.state.{Security, ServerSettings}
 
 /** The dialogs of phase 1: a new IMAP account with a password, the password of an account that needs it, the question
   * before a link leaves JMail (11.8). The assistant of 9.3 with autoconfiguration and OAuth replaces the first.
@@ -37,6 +37,10 @@ object Dialogs:
     val port     = TextField("993")
     val user     = TextField()
     val password = PasswordField()
+    val smtpHost = TextField()
+    val smtpPort = TextField("465")
+    smtpHost.setPromptText("smtp.example.org")
+    smtpPort.setTooltip(Tooltip("465: SSL/TLS, 587: STARTTLS"))
     address.setPromptText("name@example.org")
     host.setPromptText("imap.example.org")
     user.setPromptText("wie die Adresse")
@@ -47,7 +51,8 @@ object Dialogs:
         port.setText(choice.port.toString)
         lastPort = port.getText)
     address.textProperty().addListener((_, before, now) =>
-      if host.getText.isEmpty || host.getText == guessHost(before) then host.setText(guessHost(now)))
+      if host.getText.isEmpty || host.getText == guessHost(before) then host.setText(guessHost(now))
+      if smtpHost.getText.isEmpty || smtpHost.getText == guessHost(before, "smtp.") then smtpHost.setText(guessHost(now, "smtp.")))
 
     val grid = form(
       "Name"       -> name,
@@ -56,16 +61,19 @@ object Dialogs:
       "Sicherheit" -> security,
       "Port"       -> port,
       "Benutzer"   -> user,
-      "Passwort"   -> password)
+      "Passwort"   -> password,
+      "Postausgang" -> smtpHost,
+      "Port (SMTP)" -> smtpPort)
     dialog.getDialogPane.setContent(grid)
     val add = ButtonType("Hinzufügen", ButtonBar.ButtonData.OK_DONE)
     dialog.getDialogPane.getButtonTypes.addAll(add, ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE))
     val ok = dialog.getDialogPane.lookupButton(add)
     def valid(): Boolean =
       address.getText.trim.contains('@') && host.getText.trim.nonEmpty && portOf(port.getText).isDefined &&
-        password.getText.nonEmpty
+        password.getText.nonEmpty && smtpHost.getText.trim.nonEmpty && portOf(smtpPort.getText).isDefined
     ok.setDisable(true)
-    Seq(address.textProperty(), host.textProperty(), port.textProperty(), password.textProperty())
+    Seq(address.textProperty(), host.textProperty(), port.textProperty(), password.textProperty(), smtpHost.textProperty(),
+      smtpPort.textProperty())
       .foreach(_.addListener((_, _, _) => ok.setDisable(!valid())))
     javafx.application.Platform.runLater(() => address.requestFocus())
 
@@ -79,7 +87,9 @@ object Dialogs:
           portOf(port.getText).get,
           security.getValue.security,
           if user.getText.trim.nonEmpty then user.getText.trim else address.getText.trim,
-          password.getText.toCharArray))
+          password.getText.toCharArray,
+          Some(ServerSettings(smtpHost.getText.trim, portOf(smtpPort.getText).get,
+            if portOf(smtpPort.getText).contains(465) then Security.Implicit else Security.StartTls))))
       else None
     finally password.clear()
 
@@ -163,6 +173,6 @@ object Dialogs:
   private def portOf(text: String): Option[Int] =
     text.trim.toIntOption.filter(p => p > 0 && p < 65536)
 
-  private def guessHost(address: String): String =
+  private def guessHost(address: String, prefix: String = "imap."): String =
     val at = address.trim.lastIndexOf('@')
-    if at < 0 || at == address.trim.length - 1 then "" else "imap." + address.trim.substring(at + 1)
+    if at < 0 || at == address.trim.length - 1 then "" else prefix + address.trim.substring(at + 1)

@@ -215,6 +215,14 @@
 .unread-dot { -fx-fill: -jm-accent; }
 .list-note { -fx-text-fill: -jm-muted; }
 .list-group { -fx-text-fill: -jm-muted; -fx-font-size: 12px; -fx-font-weight: 600; -fx-padding: 10 0 6 26; }
+.composer { -fx-background-color: -jm-paper; }
+.composer-bar { -fx-padding: 10 12 10 12; -fx-background-color: -jm-canvas; -fx-border-color: -jm-line; -fx-border-width: 0 0 1 0; }
+.button.send { -fx-background-color: -jm-accent, -jm-accent; -fx-text-fill: -jm-on-accent; -fx-font-weight: 600; }
+.button.send:hover { -fx-background-color: -jm-accent-hover, -jm-accent-hover; }
+.button.send .glyph .glyph-stroke { -fx-stroke: -jm-on-accent; }
+.composer-body { -fx-font-size: 14px; }
+.composer-body .content { -fx-padding: 10; }
+.undo-bar { -fx-padding: 6 10 6 10; -fx-background-color: -jm-raised; -fx-background-radius: 8; -fx-border-color: -jm-line; -fx-border-radius: 8; -fx-spacing: 10; -fx-alignment: center-left; }
 .thread { -fx-padding: 4 0 4 0; }
 .thread-item { -fx-padding: 3 8 3 8; -fx-background-radius: 6; -fx-cursor: hand; }
 .thread-item:hover { -fx-background-color: -jm-hover; }

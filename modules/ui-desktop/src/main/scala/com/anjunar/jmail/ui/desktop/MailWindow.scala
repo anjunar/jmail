@@ -14,7 +14,8 @@ import javafx.stage.Stage
 import com.anjunar.jmail.browser.BrowserHost
 import com.anjunar.jmail.core.AccountStatus
 import com.anjunar.jmail.domain.FolderRole
-import com.anjunar.jmail.presentation.{AttachmentRow, FolderRow, MessageRow, ReaderHeader, WorkspaceModel}
+import com.anjunar.jmail.presentation.{AttachmentRow, ComposeKind, ComposerModel, ComposerState, FolderRow, MessageRow, ReaderHeader,
+  WorkspaceModel}
 import com.anjunar.jmail.spi.AppThread
 import com.anjunar.scalaee.property.Subscription
 import com.anjunar.scalaee.property.javafx.*
@@ -136,7 +137,15 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   thread.getStyleClass.add("thread")
   thread.managedProperty().bind(thread.visibleProperty())
   thread.setVisible(false)
-  private val head = VBox(subject, thread, sender, files, readerError)
+  // Answer and pass on, beside the subject (7.6).
+  private val answers = HBox(2,
+    quiet("reply", "Antworten (Strg+R)")(compose(ComposeKind.Reply)),
+    quiet("replyAll", "Allen antworten (Strg+Umschalt+R)")(compose(ComposeKind.ReplyAll)),
+    quiet("forward", "Weiterleiten (Strg+L)")(compose(ComposeKind.Forward)))
+  answers.setAlignment(Pos.TOP_RIGHT)
+  private val subjectLine = HBox(8, subject, grow(), answers)
+  HBox.setHgrow(subject, Priority.SOMETIMES)
+  private val head = VBox(subjectLine, thread, sender, files, readerError)
   head.getStyleClass.add("reader-head")
 
   private val remoteBar = HBox(Glyphs("shield", 16, "warn"),
@@ -167,6 +176,12 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   private val notices = VBox()
   notices.getStyleClass.add("notices")
+  // While a sent message waits out its pause (10.6): "Gesendet in n s · Rückgängig".
+  private val undoBar = HBox()
+  undoBar.getStyleClass.add("undo-bar")
+  undoBar.managedProperty().bind(undoBar.visibleProperty())
+  undoBar.setVisible(false)
+  private var undoTimer = Option.empty[javafx.animation.Timeline]
 
   private val activity = Label()
   private val accountStates = HBox(16)
@@ -177,6 +192,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   private val brand = StackPane(Glyphs("mail", 16))
   brand.getStyleClass.add("brand")
   private val topBar = HBox(brand, menus(), grow(),
+    quiet("compose", "Neue Nachricht (Strg+N)")(compose(ComposeKind.New)),
     quiet("sync", "Alle Konten abgleichen")(workspace.messages.refresh()),
     quiet("plus", "Konto hinzufügen …")(addAccount()))
   topBar.getStyleClass.add("top-bar")
@@ -188,7 +204,12 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   SplitPane.setResizableWithParent(folderPane, false)
   SplitPane.setResizableWithParent(listCard, false)
 
-  private val root  = BorderPane(split, VBox(topBar, notices), null, status, null)
+  private val undoRow = HBox(undoBar)
+  undoRow.setAlignment(Pos.CENTER)
+  undoRow.setPadding(Insets(0, 8, 6, 8))
+  undoRow.managedProperty().bind(undoBar.visibleProperty())
+  undoRow.visibleProperty().bind(undoBar.visibleProperty())
+  private val root  = BorderPane(split, VBox(topBar, notices, undoRow), null, status, null)
   root.getStyleClass.add("workspace")
   private val scene = Scene(root, 1280, 800)
   theme.dress(scene)
@@ -219,6 +240,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   subscriptions :+= workspace.folders.selected.observe(_ => syncFolder())
 
   def show(): Unit =
+    answers.disableProperty().bind(reading.visibleProperty().not())
     showNotices()
     accountsChanged()
     stage.show()
@@ -282,11 +304,52 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     val find = MenuItem("Suchen")
     find.setAccelerator(KeyCombination.keyCombination("Shortcut+F"))
     find.setOnAction(_ => searchField.requestFocus())
-    val message = Menu("Nachricht", null, refresh, find, SeparatorMenuItem(), read, flag, archive, delete)
+    def writing(text: String, keys: String, kind: ComposeKind): MenuItem =
+      val item = MenuItem(text)
+      item.setAccelerator(KeyCombination.keyCombination(keys))
+      item.setOnAction(_ => compose(kind))
+      item
+    val message = Menu("Nachricht", null,
+      writing("Neue Nachricht", "Shortcut+N", ComposeKind.New), writing("Antworten", "Shortcut+R", ComposeKind.Reply),
+      writing("Allen antworten", "Shortcut+Shift+R", ComposeKind.ReplyAll), writing("Weiterleiten", "Shortcut+L", ComposeKind.Forward),
+      SeparatorMenuItem(), refresh, find, SeparatorMenuItem(), read, flag, archive, delete)
 
     val bar = MenuBar(file, view, message)
     bar.setUseSystemMenuBar(false)
     bar
+
+  /** A composer window: a new message, or an answer to or a forward of the open message (11.9). */
+  private def compose(kind: ComposeKind): Unit =
+    if kind == ComposeKind.New || workspace.reader.composeSource.isDefined then
+      val model = workspace.composer(kind, MailWindow.offset)
+      ComposerWindow(stage, model, theme, waitToUndo).show()
+
+  /** The pause of a sent message: the bar counts down; "Rückgängig" brings the composer back. */
+  private def waitToUndo(model: ComposerModel): Unit =
+    model.state.get match
+      case ComposerState.Queued(_, _, until) =>
+        undoTimer.foreach(_.stop())
+        val text = Label()
+        def left(): Long = math.max(0L, (until - System.currentTimeMillis() + 999) / 1000)
+        def tick(): Unit = text.setText(s"„${Option(model.draft.subject.get).filter(_.nonEmpty).getOrElse("Ohne Betreff")}“ wird gesendet in ${left()} s")
+        tick()
+        val undo = button("Rückgängig") {
+          undoTimer.foreach(_.stop())
+          undoBar.setVisible(false)
+          model.undo(back => if back then ComposerWindow(stage, model, theme, waitToUndo).show())
+        }
+        undoBar.getChildren.setAll(Glyphs("send", 16, "accent"), text, undo)
+        undoBar.setVisible(true)
+        val timeline = javafx.animation.Timeline(javafx.animation.KeyFrame(javafx.util.Duration.millis(250), _ =>
+          if left() <= 0 then
+            undoTimer.foreach(_.stop())
+            undoBar.setVisible(false)
+            model.settled()
+          else tick()))
+        timeline.setCycleCount(javafx.animation.Animation.INDEFINITE)
+        undoTimer = Some(timeline)
+        timeline.play()
+      case _ => ()
 
   private def showThread(): Unit =
     val items = workspace.reader.conversation.snapshot
@@ -636,6 +699,10 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
           Platform.runLater(() => workspace.messages.loadMore())
 
 object MailWindow:
+  /** The offset of the system's zone at a moment, in minutes (the composer's Date, 8.7). */
+  def offset(millis: Long): Int =
+    java.time.ZoneId.systemDefault().getRules.getOffset(java.time.Instant.ofEpochMilli(millis)).getTotalSeconds / 60
+
   private val Unread       = PseudoClass.getPseudoClass("unread")
   private val Current      = PseudoClass.getPseudoClass("current")
   private val AccountRow   = PseudoClass.getPseudoClass("account")
