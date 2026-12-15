@@ -19,7 +19,10 @@ object Texts:
     "list.failed"          -> "Die Nachrichten ließen sich nicht laden ({0}).",
     "reader.failed"        -> "Die Nachricht ließ sich nicht laden ({0}).",
     "operation.local"      -> "Die Änderung ließ sich nicht speichern.",
-    "operation.refused"    -> "Der Server hat {0} abgelehnt ({1} Nachrichten, {2}). Die Änderung ist zurückgenommen."
+    "operation.refused"    -> "Der Server hat {0} abgelehnt ({1} Nachrichten, {2}). Die Änderung ist zurückgenommen.",
+    "send.refused"         -> "„{0}“ wurde nicht gesendet ({1}). Die Nachricht liegt im Postausgang.",
+    "send.partly"          -> "„{0}“ ist gesendet, aber nicht an {1}.",
+    "send.login"           -> "„{0}“ wartet im Postausgang: Der Postausgangsserver hat die Anmeldung abgelehnt."
   )
 
   private val operations: Map[String, String] =

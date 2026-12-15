@@ -152,6 +152,10 @@ enum RemoteOperation:
     * backend may leave them marked as deleted; the core hides such messages.
     */
   case Destroy(folder: RemoteFolder, ids: Seq[RemoteId])
+  /** Puts a finished message into a folder (a sent message into Sent, a draft into Drafts, 10.6). `Done.newIds`: its id
+    * there where the server says it (UIDPLUS), else empty.
+    */
+  case Append(folder: RemoteFolder, message: Array[Byte], flags: Flags)
 
 /** The result of one operation. `Done.newIds`: for a move, the ids in the target in the order of `ids` (an empty value
   * where the server did not say), or empty when the server reports none (IMAP without UIDPLUS); the sync finds them.

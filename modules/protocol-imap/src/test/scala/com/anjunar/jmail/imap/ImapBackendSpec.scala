@@ -170,6 +170,20 @@ class ImapBackendSpec extends AnyFunSuite:
     }
   }
 
+  test("APPEND puts a message into a folder with its flags and reports its UID where the server does") {
+    modes.foreach { (name, caps) =>
+      val s    = server(caps, 2)
+      val b    = backend(s)
+      val sent = b.folders(Cancel.none).folders.find(_.role == FolderRole.Sent).get
+      val bytes = message(77)
+      val out = b.perform(Seq(RemoteOperation.Append(sent, bytes, Flags(SystemFlag.Seen.bit, Set.empty))), Cancel.none)
+      assert(out == Seq(OperationOutcome.Done(Seq(RemoteId("1")))), name)
+      val m = s.mailbox("Sent").messages.head
+      assert(m.flags == Set("\\Seen") && m.bytes.sameElements(bytes), name)
+      assert(s.commands.exists(_.startsWith("APPEND \"Sent\" (\\Seen)")), s.commands)
+    }
+  }
+
   test("a new UID validity resets the folder") {
     val s = server(MemoryImapServer.Full, 12)
     val b = backend(s)

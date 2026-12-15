@@ -179,7 +179,8 @@ lazy val store = project
   */
 lazy val core = project
   .in(file("modules/core"))
-  .dependsOn(spi.jvm(scalaV), state, store, spiTestkit.jvm(scalaV) % Test, imap.jvm(scalaV) % Test, sasl.jvm(scalaV) % Test)
+  .dependsOn(spi.jvm(scalaV), mime.jvm(scalaV), state, store, spiTestkit.jvm(scalaV) % Test, imap.jvm(scalaV) % Test,
+    sasl.jvm(scalaV) % Test, smtp.jvm(scalaV) % Test)
   .enablePlugins(ScalaEeCdiPlugin)
   .settings(
     moduleName := "jmail-core",
@@ -194,7 +195,8 @@ lazy val core = project
   */
 lazy val presentation = project
   .in(file("modules/presentation"))
-  .dependsOn(core, mime.jvm(scalaV), spiTestkit.jvm(scalaV) % Test, imap.jvm(scalaV) % Test, sasl.jvm(scalaV) % Test)
+  .dependsOn(core, mime.jvm(scalaV), spiTestkit.jvm(scalaV) % Test, imap.jvm(scalaV) % Test, sasl.jvm(scalaV) % Test,
+    smtp.jvm(scalaV) % Test)
   .enablePlugins(ScalaEeCdiPlugin)
   .settings(
     moduleName := "jmail-presentation",
@@ -420,7 +422,7 @@ def smokeTest(executable: File): Unit = {
 /** The desktop application (14.7): `cdiApplication := true` gathers the beans of every module. */
 lazy val appDesktop = project
   .in(file("modules/app-desktop"))
-  .dependsOn(uiDesktop, platformDesktop, imap.jvm(scalaV), sasl.jvm(scalaV), spiTestkit.jvm(scalaV) % Test)
+  .dependsOn(uiDesktop, platformDesktop, imap.jvm(scalaV), smtp.jvm(scalaV), sasl.jvm(scalaV), spiTestkit.jvm(scalaV) % Test)
   .enablePlugins(ScalaEeCdiPlugin)
   .configs(NativeImageSupport)
   .settings(

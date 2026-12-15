@@ -3,9 +3,11 @@ package com.anjunar.jmail.core
 import scala.collection.mutable
 import scala.util.control.NonFatal
 
-import com.anjunar.jmail.domain.{Cancel, Flags, FolderRole, MailError, MailException, Message}
+import com.anjunar.jmail.domain.{Address, Cancel, Flags, FolderRole, MailError, MailException, Message, SystemFlag}
+import com.anjunar.jmail.mime.{MimeWriter, OutgoingMessage}
 import com.anjunar.jmail.spi.*
-import com.anjunar.jmail.store.{FolderChanges, MailIndex, MailStore, OperationKind, Operations, QueuedOperation, Writing}
+import com.anjunar.jmail.store.{FolderChanges, MailIndex, MailStore, OperationKind, Operations, Outbox, OutboxAfter, OutboxItem,
+  QueuedOperation, Writing}
 import com.anjunar.scalaee.property.{ListProperty, Property}
 
 /** The state of an account as the user sees it (10.2). */
@@ -94,7 +96,11 @@ final class AccountSession(
     appThread: AppThread,
     log: Log,
     mail: MailStore,
-    report: Message => Unit = _ => ()):
+    report: Message => Unit = _ => (),
+    /** The outgoing side (8.5): a submission per round of the outbox. */
+    submission: () => MailSubmission = () => MailException.raise(MailError.Unsupported("sending")),
+    /** Milliseconds since the epoch: when a message in the outbox is due. */
+    now: () => Long = () => System.currentTimeMillis()):
   import AccountSession.*
 
   val status: Property[AccountStatus]                      = Property[AccountStatus](AccountStatus.Idle)
@@ -122,6 +128,7 @@ final class AccountSession(
       val stored =
         try
           mail.write(Operations.recover(id))
+          mail.write(Outbox.recover(id))
           mail.read(MailIndex.listed(id))
         catch
           case NonFatal(e) =>
@@ -129,6 +136,8 @@ final class AccountSession(
             Vector.empty
       appThread.runOrEnqueue { () =>
         if !closed && !listedByServer && stored.nonEmpty then folders.setAll(stored)
+        // The outbox needs no incoming server: what waits goes now.
+        flushOutbox()
       }
     )
     refreshFolders()
@@ -145,6 +154,7 @@ final class AccountSession(
         folders.setAll(listing.folders)
         // In contact again: what was queued meanwhile goes now, and the inbox is watched.
         flushOperations()
+        flushOutbox()
         startWatch()
       case Left(_) => ()
     }
@@ -318,6 +328,154 @@ final class AccountSession(
     case OperationKind.Move     => Seq(RemoteOperation.Move(op.folder, op.ids, op.target.get))
     case OperationKind.Destroy  => Seq(RemoteOperation.Destroy(op.folder, op.ids))
 
+  // --- sending (10.6) -----------------------------------------------------------------------------------------------
+
+  // The app thread only.
+  private var sending     = false
+  private var sendAgain   = false
+  private var filing      = false
+  private var outboxTimer = Option.empty[(Long, Scheduled)]
+  private var sendFailures = 0
+
+  /** Freezes a message into bytes and puts it into the outbox; it goes after `delayMillis` (the pause in which it can
+    * be undone), now or at the next contact. `done` gets its id in the outbox.
+    */
+  def send(message: OutgoingMessage, bcc: Seq[Address], after: OutboxAfter, delayMillis: Long)(done: Either[MailError, Long] => Unit): Unit =
+    if closed then done(Left(MailError.Cancelled))
+    else
+      tasks.worker(s"account-$id-send", () =>
+        val result =
+          try
+            val bytes     = MimeWriter.write(message)
+            val everyone  = (message.to ++ message.cc ++ bcc).map(_.mailbox).distinct
+            val from      = message.from.headOption.map(_.mailbox).getOrElse("")
+            val utf8      = (from +: everyone).exists(_.exists(_ > 127))
+            val due       = now() + math.max(delayMillis, 0L)
+            Right(mail.write(Outbox.add(id, message.subject, SubmissionEnvelope(from, everyone, utf8), bytes, after, due)) -> due)
+          catch
+            case e: MailException => Left(e.error)
+            case NonFatal(e) =>
+              log.log(LogLevel.Error, "account", s"$id: not queued for sending", Some(e))
+              Left(MailError.Io(e.getClass.getSimpleName))
+        appThread.runOrEnqueue { () =>
+          result.foreach((_, due) => planOutbox(due))
+          done(result.map(_._1))
+        }
+      )
+
+  /** Undo send: the message back from the outbox while it waits; None once it is on its way. */
+  def unsend(outboxId: Long)(done: Option[OutboxItem] => Unit): Unit =
+    tasks.worker(s"account-$id-unsend", () =>
+      val item =
+        try mail.write(Outbox.cancel(outboxId))
+        catch
+          case NonFatal(e) =>
+            log.log(LogLevel.Warn, "account", s"$id: unsend failed: ${e.getClass.getSimpleName}")
+            None
+      appThread.runOrEnqueue(() => done(item))
+    )
+
+  /** Sends what is due in the outbox, one message after the other on the account's worker; then files them. */
+  def flushOutbox(): Unit =
+    if !closed then
+      if sending then sendAgain = true
+      else
+        sending = true
+        work.submit { () =>
+          val (told, waiting, next, unfiled) = drainOutbox()
+          appThread.runOrEnqueue { () =>
+            sending = false
+            told.foreach(report)
+            waiting match
+              case Some(_) =>
+                sendFailures += 1
+                planOutbox(now() + retryDelay(sendFailures))
+              case None =>
+                sendFailures = 0
+                next.foreach(planOutbox)
+            if unfiled then fileSent()
+            if sendAgain then
+              sendAgain = false
+              if waiting.isEmpty then flushOutbox()
+          }
+        }
+
+  /** On the worker: what to tell the user, the error that stopped the round, when the next message is due, whether sent
+    * messages wait to be filed.
+    */
+  private def drainOutbox(): (Vector[Message], Option[MailError], Option[Long], Boolean) =
+    val told    = Vector.newBuilder[Message]
+    var stopped = Option.empty[MailError]
+    var s       = Option.empty[MailSubmission]
+    def next(): Option[OutboxItem] =
+      if closed || stopped.isDefined then None
+      else
+        try mail.write(Outbox.take(id, now()))
+        catch
+          case NonFatal(e) =>
+            log.log(LogLevel.Warn, "account", s"$id: outbox unreadable: ${e.getClass.getSimpleName}")
+            None
+    try
+      var item = next()
+      while item.isDefined do
+        val i = item.get
+        try
+          val sub = s.getOrElse { val made = submission(); s = Some(made); made }
+          val out = sub.submit(i.envelope, i.message, cancel)
+          mail.write(Outbox.submitted(i.id))
+          if out.refused.nonEmpty then told += Message("send.partly", Seq(i.subject, out.refused.map(_._1).mkString(", ")))
+        catch
+          case e: MailException if finalForSending(e.error) =>
+            log.log(LogLevel.Warn, "account", s"$id: message refused: ${kind(e.error)}")
+            mail.write(Outbox.refused(i.id, kind(e.error)))
+            told += Message("send.refused", Seq(i.subject, kind(e.error)))
+          case e: MailException =>
+            mail.write(Outbox.back(i.id, kind(e.error)))
+            stopped = Some(e.error)
+            e.error match
+              case MailError.AuthenticationFailed(_) => told += Message("send.login", Seq(i.subject))
+              case _ =>
+        item = next()
+    finally s.foreach(x => try x.close() catch case NonFatal(_) => ())
+    val (due, unfiled) =
+      try (mail.read(Outbox.nextDue(id)), mail.read(Outbox.unfiled(id)).nonEmpty)
+      catch case NonFatal(_) => (None, false)
+    (told.result(), stopped, due, unfiled)
+
+  /** Sent messages into the Sent folder, unless the server files them itself (Gmail); then the answered marks and the
+    * removal of the drafts go into the queue of operations.
+    */
+  private def fileSent(): Unit =
+    if !closed && !filing then
+      filing = true
+      val sent = folders.iterator.find(_.role == FolderRole.Sent)
+      call { b =>
+        val items = mail.read(Outbox.unfiled(id))
+        items.foreach { i =>
+          sent.filterNot(_ => b.capabilities.labels).foreach { f =>
+            b.perform(Seq(RemoteOperation.Append(f, i.message, Flags(SystemFlag.Seen.bit, Set.empty))), cancel) match
+              case Seq(OperationOutcome.Failed(e)) => log.log(LogLevel.Warn, "account", s"$id: not filed in Sent: ${kind(e)}")
+              case _ =>
+          }
+          mail.write(Outbox.filed(i.id))
+        }
+        items.nonEmpty
+      } { result =>
+        filing = false
+        if result.contains(true) then flushOperations()
+      }
+
+  /** A timer for the next due message; an earlier one wins. */
+  private def planOutbox(due: Long): Unit =
+    if !closed && !outboxTimer.exists(_._1 <= due && due > now()) then
+      outboxTimer.foreach(_._2.cancel())
+      val delay = math.max(due - now(), 0L) + 50
+      outboxTimer = Some(due -> tasks.schedule(s"account-$id-outbox", delay, () =>
+        appThread.runOrEnqueue { () =>
+          outboxTimer = None
+          flushOutbox()
+        }))
+
   /** The next page of a folder: from the newest message when `since` is None. */
   def browse(folder: RemoteFolder, since: Option[SyncToken], limit: Int)(done: Either[MailError, FolderPage] => Unit): Unit =
     call { b =>
@@ -416,6 +574,8 @@ final class AccountSession(
       watching = None
       watchTimer.foreach(_.cancel())
       watchTimer = None
+      outboxTimer.foreach(_._2.cancel())
+      outboxTimer = None
       work.submit { () =>
         backend.foreach(b =>
           try b.close()
@@ -519,6 +679,11 @@ object AccountSession:
           buffer.reset()
         else buffer.write(bytes, offset, length)
     def kept: Option[Array[Byte]] = if over then None else Some(buffer.toByteArray)
+
+  /** A refusal that another try will not change: the message waits for the user. */
+  private def finalForSending(error: MailError): Boolean = error match
+    case MailError.Rejected(_) | MailError.LimitExceeded(_, _) | MailError.Unsupported(_) => true
+    case _ => false
 
   /** A server without IDLE is asked for new mail this often. */
   final val PollMillis = 5L * 60 * 1000

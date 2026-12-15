@@ -302,7 +302,9 @@ final class MemoryImapServer(
       if name == "UID" && args.nonEmpty then
         name = "UID " + upper(args.head.text)
         args = args.tail
-      commands += (if name == "LOGIN" then "LOGIN <hidden>" else (name +: args.map(show)).mkString(" "))
+      commands += (if name == "LOGIN" then "LOGIN <hidden>"
+        else if name == "APPEND" then (name +: args.dropRight(1).map(show)).mkString(" ")
+        else (name +: args.map(show)).mkString(" "))
       try execute(tag, name, args)
       catch case e: IllegalArgumentException => send(s"$tag BAD ${e.getMessage}")
 
@@ -356,6 +358,15 @@ final class MemoryImapServer(
       case "UID FETCH" => fetch(tag, args)
       case "UID SEARCH" => search(tag, args)
       case "UID STORE" => store(tag, args)
+      case "APPEND" if authenticated =>
+        // APPEND mailbox [(flags)] ["date"] literal (RFC 3501 6.3.11), APPENDUID as UIDPLUS says (RFC 4315).
+        val name  = args.head.text
+        val flags = args.collectFirst { case Token.Group(fs) => fs.map(_.text).toSet }.getOrElse(Set.empty[String])
+        mailboxes.find(_.name == name) match
+          case None => send(s"$tag NO [TRYCREATE] no such mailbox")
+          case Some(m) =>
+            val uid = deliverLocked(name, args.last.text.getBytes(UTF_8), flags, "08-Dec-2026 10:00:00 +0100", "")
+            send(s"$tag OK [APPENDUID ${m.uidValidity} $uid] APPEND completed")
       case "UID COPY" => copy(tag, args, move = false)
       case "UID MOVE" if has("MOVE") => copy(tag, args, move = true)
       case "UID EXPUNGE" if has("UIDPLUS") => current(tag).foreach(m => expunge(tag, m, Some(uidSet(args(0).text, m))))

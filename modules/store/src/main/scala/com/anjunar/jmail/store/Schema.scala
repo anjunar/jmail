@@ -15,6 +15,7 @@ import com.anjunar.scalaee.reflection.Reflection
   *     (9.5), its `rowid` being `content.fts_row`.
   *  2. the operation queue and the overlay columns of `entry` (10.5), see `Operations`.
   *  3. `content.conversation`, the key of a conversation (10.8), see `MailIndex.converse`.
+  *  4. the table `outbox` (10.6), see [[Outbox]].
   *
   * The manager's check of the live tables is off: it would count the indexes of step 1 as drift (the ORM's `@Index`
   * names one column, ascending).
@@ -49,6 +50,14 @@ object Schema:
       "update content set conversation = coalesce('t:' || (envelope ->> '$.threadId'), 'm:' || (envelope ->> '$.references[0]'), " +
         "'m:' || (envelope ->> '$.inReplyTo'), 'm:' || message_id, 'c:' || id)",
       "create index if not exists content_conversation on content (account_id, conversation)"
+    ),
+    // 4. the outbox (10.6): finished messages as bytes (Base64), their envelope and what follows their sending.
+    Seq(
+      "create table if not exists outbox (id integer primary key autoincrement, account text not null, " +
+        "subject text not null, envelope text not null, message text not null, after text not null, " +
+        "state integer not null default 0, due integer not null, attempts integer not null default 0, error text, " +
+        "created integer not null) strict",
+      "create index if not exists outbox_queue on outbox (account, state, due)"
     )
   )
 

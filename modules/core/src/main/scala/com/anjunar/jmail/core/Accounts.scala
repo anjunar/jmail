@@ -44,6 +44,11 @@ object Accounts:
       ServerConfig(incoming.host, incoming.port, transportOf(incoming.security)),
       account.auth.get.user)
 
+  /** The outgoing server of an account (8.5). */
+  def outgoingOf(account: AccountState): ServerConfig =
+    val out = account.outgoing.get
+    ServerConfig(out.host, out.port, transportOf(out.security))
+
   def transportOf(security: Security): TransportSecurity = security match
     case Security.Implicit => TransportSecurity.ImplicitTls
     case Security.StartTls => TransportSecurity.StartTls
@@ -73,6 +78,7 @@ final class StoredCredentials(id: String, auth: AuthSettings, secrets: SecretSto
 class DefaultAccounts(
     store: StateStore,
     factories: Instance[MailBackendFactory],
+    submissions: Instance[MailSubmissionFactory],
     secrets: SecretStore,
     tasks: Tasks,
     appThread: AppThread,
@@ -81,7 +87,7 @@ class DefaultAccounts(
 ) extends Accounts:
 
   /** What a session was made from; another value means a new session. */
-  private final case class Setup(config: AccountConfig, auth: AuthSettings)
+  private final case class Setup(config: AccountConfig, outgoing: ServerConfig, auth: AuthSettings)
 
   private val all    = ListProperty[AccountSession]()
   private val setups = mutable.Map[String, Setup]()
@@ -103,7 +109,7 @@ class DefaultAccounts(
     val fresh = mutable.ArrayBuffer[AccountSession]()
     val next = accounts.map { account =>
       val id    = account.id.get
-      val setup = Setup(Accounts.configOf(account), account.auth.get)
+      val setup = Setup(Accounts.configOf(account), Accounts.outgoingOf(account), account.auth.get)
       session(id) match
         case Some(s) if setups.get(id).contains(setup) => s
         case existing =>
@@ -135,7 +141,10 @@ class DefaultAccounts(
     val open: () => MailBackend = factory match
       case Some(f) => () => f.open(setup.config, credentials)
       case None    => () => MailException.raise(MailError.Unsupported(s"protocol $protocol"))
-    AccountSession(id, open, tasks, appThread, log, mail, m => { val _ = told.add(m) })
+    val submit: () => MailSubmission = submissions.iterator.find(_.protocol == "smtp") match
+      case Some(f) => () => f.open(setup.config.id, setup.outgoing, credentials)
+      case None    => () => MailException.raise(MailError.Unsupported("protocol smtp"))
+    AccountSession(id, open, tasks, appThread, log, mail, m => { val _ = told.add(m) }, submit)
 
   private def onAppThread(what: String): Unit =
     require(appThread.isAppThread, s"Accounts.$what runs on the app thread")

@@ -351,6 +351,12 @@ final class ImapSession private (transport: Transport, limits: ImapLimits, trace
   def uidMove(set: String, encodedName: String, cancel: Cancel = Cancel.none): Option[CopyUid] =
     CopyUid.of(require("UID MOVE", Seq(Arg.Raw(set), Arg.Text(encodedName)), cancel))
 
+  /** APPEND (RFC 3501 6.3.11): the new UID where the server reports it (RFC 4315 APPENDUID). */
+  def append(encodedName: String, flags: Seq[String], message: Array[Byte], cancel: Cancel = Cancel.none): Option[Long] =
+    val done = require("APPEND", Seq(Arg.Text(encodedName)) ++ (if flags.isEmpty then Nil else Seq(Arg.Raw(flags.mkString("(", " ", ")")))) :+
+      Arg.Bytes(message), cancel)
+    done.tagged.code.filter(code => Ascii.upper(code.name) == "APPENDUID").flatMap(_.values.lift(1)).flatMap(_.text).flatMap(_.toLongOption)
+
   /** UID EXPUNGE (RFC 4315): removes only the given messages marked `\Deleted`. */
   def uidExpunge(set: String, cancel: Cancel = Cancel.none): Completion =
     require("UID EXPUNGE", Seq(Arg.Raw(set)), cancel)

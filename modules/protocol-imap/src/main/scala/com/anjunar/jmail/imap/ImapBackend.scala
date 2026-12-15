@@ -354,6 +354,10 @@ final class ImapBackend(
         if s.has("UIDPLUS") then s.uidExpunge(set.render, cancel)
       Nil
 
+    case RemoteOperation.Append(folder, message, flags) =>
+      // Not in the selected folder: APPEND needs no selection (a selected target would report EXISTS, which is fine).
+      s.append(folder.id, ImapBackend.names(flags), message, cancel).map(uid => RemoteId(uid.toString)).toSeq
+
   private def uidsOf(ids: Seq[RemoteId]): UidSet = UidSet.of(ids.flatMap(_.value.toLongOption))
 
   /** The folder selected for changes: SELECT, not EXAMINE. */
