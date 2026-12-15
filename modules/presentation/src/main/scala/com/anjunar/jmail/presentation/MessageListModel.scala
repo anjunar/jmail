@@ -5,7 +5,7 @@ import scala.util.control.NonFatal
 import com.anjunar.jmail.core.{AccountSession, AccountStatus, Accounts}
 import com.anjunar.jmail.domain.{Address, Flags, FolderRole, MailError, MailException, Message, SystemFlag, Timestamp}
 import com.anjunar.jmail.spi.{AppThread, Log, LogLevel, RemoteEnvelope, RemoteFolder, RemoteId, Tasks}
-import com.anjunar.jmail.store.{ListEntry, MailIndex, MailStore, StoreChange}
+import com.anjunar.jmail.store.{ConversationItem, ListEntry, MailIndex, MailStore, StoreChange}
 import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyListProperty, ReadOnlyProperty, Subscription, computed}
 
 /** A row of the message list: an immutable value (12.4). `id` is the store's id of the entry; `account` and `folder`
@@ -22,7 +22,9 @@ final case class MessageRow(
     attachment: Boolean,
     size: Long,
     account: String = "",
-    folder: String = "")
+    folder: String = "",
+    /** Messages in its conversation (10.8): the list shows the number from two on. */
+    thread: Int = 1)
 
 object MessageRow:
   def of(e: ListEntry): MessageRow =
@@ -35,7 +37,8 @@ object MessageRow:
       flagged = (e.flags & SystemFlag.Flagged.bit) != 0,
       answered = (e.flags & SystemFlag.Answered.bit) != 0,
       attachment = e.attachment,
-      size = e.size)
+      size = e.size,
+      thread = e.thread)
 
 /** The message list of the chosen folder, or of the inboxes of all accounts together, newest first (12.4), from the
   * local store: the newest `window` rows of the index `entry_list`, read on a worker. The account sessions sync the
@@ -103,6 +106,13 @@ final class MessageListModel(
     background(s => MailIndex.envelope(id)(using s)) { r =>
       r.left.foreach(e => log.log(LogLevel.Warn, "list", s"no envelope: ${kindOf(e)}"))
       done(r.toOption.flatten)
+    }
+
+  /** The messages of an entry's conversation, from the store; `done` runs on the app thread. */
+  def conversation(id: String)(done: Vector[ConversationItem] => Unit): Unit =
+    background(s => MailIndex.conversation(id)(using s)) { r =>
+      r.left.foreach(e => log.log(LogLevel.Warn, "list", s"no conversation: ${kindOf(e)}"))
+      done(r.getOrElse(Vector.empty))
     }
 
   def open(row: MessageRow): Unit =
@@ -313,7 +323,11 @@ final class MessageListModel(
           moreOf.set(remoteMore.nonEmpty || held > window)
           errorOf.set(None)
           // A message that went away is no longer open.
-          navigation.message.get.foreach(m => if !entries.exists(_.id == m.id) then navigation.message.set(None))
+          // A message of another folder, opened from its conversation, stays.
+          navigation.message.get.foreach { m =>
+            val here = shown.exists(t => t._1.id == m.folder.account && t._2.id == m.folder.folder)
+            if here && text.isEmpty && !entries.exists(_.id == m.id) then navigation.message.set(None)
+          }
         case Left(error) if mine == generation =>
           errorOf.set(Some(Message("list.failed", Seq(kindOf(error)))))
         case _ => ()

@@ -19,7 +19,12 @@ final case class ListEntry(
     attachment: Boolean,
     size: Long,
     /** The store's id of the entry's folder: in a list over several folders, where the row belongs. */
-    folder: String = "")
+    folder: String = "",
+    /** The messages of its conversation the store holds (10.8); 1 where the query does not ask. */
+    thread: Int = 1)
+
+/** A message of a conversation, with the folder it lies in (by the server's key and role) and its content. */
+final case class ConversationItem(entry: ListEntry, folder: String, role: String, content: String)
 
 /** One step of a folder's sync as the core applies it (10.3, 10.4): new envelopes, changed flags, removed entries and the
   * token that stands for them, all in one transaction.
@@ -172,6 +177,25 @@ object MailIndex:
         }
         val _ = s.saveAll(entries)
         index(fresh.zip(contents))
+        fresh.zip(contents).foreach((e, c) => converse(e, c.id.get.toString))
+
+  /** The conversation of a new content (10.8): the server's thread id where there is one; else the conversation of a
+    * message it refers to, if the store holds one; else the first of its references, the message it answers, or its
+    * own Message-ID, so that a reply arriving before its parent still meets it.
+    */
+  private def converse(e: RemoteEnvelope, content: String)(using s: Session): Unit =
+    val thread = e.threadId.filter(_.nonEmpty).fold("")("t:" + _)
+    val refs   = Json.Arr((e.references ++ e.inReplyTo).distinct.map(Json.Str(_)).toVector).render
+    val root   = e.references.headOption.orElse(e.inReplyTo).orElse(e.messageId).filter(_.nonEmpty).fold("c:" + content)("m:" + _)
+    val _ = s.rows(sql"update content set conversation = coalesce(nullif($thread, ''), (select c2.conversation from content c2 where c2.account_id = content.account_id and c2.id <> content.id and c2.conversation is not null and c2.message_id in (select value from json_each($refs)) limit 1), $root) where id = $content")
+
+  /** The messages of an entry's conversation in its account, oldest first, each once (its first entry, the inbox
+    * before other folders), with the folder it lies in.
+    */
+  def conversation(entry: String)(using s: Session): Vector[ConversationItem] =
+    s.rows(sql"select e.id, e.folder_id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size, f.remote_id as folder_remote, f.role as folder_role, e.content_id from entry x join content cx on cx.id = x.content_id join content c on c.account_id = cx.account_id and c.conversation = cx.conversation join entry e on e.content_id = c.id join folder f on f.id = e.folder_id where x.id = $entry and e.hidden = 0 and (e.flags & 8) = 0 order by e.date, c.id, (f.role = 'Inbox') desc, e.id")
+      .map(r => ConversationItem(listEntry(r), text(r, "folder_remote"), text(r, "folder_role"), text(r, "content_id")))
+      .distinctBy(_.content)
 
   /** Flags of entries the user changed here, before the server confirms (10.5). */
   def setFlags(folder: String, ids: Seq[String], flags: Flags)(using w: Writing): Unit =
@@ -230,7 +254,7 @@ object MailIndex:
 
   /** The newest `limit` entries of a folder, in list order. */
   def top(folder: String, limit: Int)(using s: Session): Vector[ListEntry] =
-    s.rows(sql"select e.id, e.folder_id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from entry e join content c on c.id = e.content_id where e.folder_id = $folder and e.hidden = 0 and (e.flags & 8) = 0 order by e.date desc, e.id desc limit cast($limit as integer)")
+    s.rows(sql"select e.id, e.folder_id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size, (select count(*) from content t where t.account_id = c.account_id and t.conversation = c.conversation) as thread from entry e join content c on c.id = e.content_id where e.folder_id = $folder and e.hidden = 0 and (e.flags & 8) = 0 order by e.date desc, e.id desc limit cast($limit as integer)")
       .map(listEntry)
 
   /** The newest `limit` entries of several folders together, in list order: the unified inbox (12.4). */
@@ -238,7 +262,7 @@ object MailIndex:
     if folders.size == 1 then top(folders.head, limit)
     else
       val list = Json.Arr(folders.map(Json.Str(_)).toVector).render
-      s.rows(sql"select e.id, e.folder_id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from entry e join content c on c.id = e.content_id where e.folder_id in (select value from json_each($list)) and e.hidden = 0 and (e.flags & 8) = 0 order by e.date desc, e.id desc limit cast($limit as integer)")
+      s.rows(sql"select e.id, e.folder_id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size, (select count(*) from content t where t.account_id = c.account_id and t.conversation = c.conversation) as thread from entry e join content c on c.id = e.content_id where e.folder_id in (select value from json_each($list)) and e.hidden = 0 and (e.flags & 8) = 0 order by e.date desc, e.id desc limit cast($limit as integer)")
         .map(listEntry)
 
   def count(folders: Seq[String])(using s: Session): Long = folders.map(count).sum
@@ -320,7 +344,8 @@ object MailIndex:
       from = EnvelopeJson.readAddresses(text(r, "sender")),
       attachment = number(r, "has_attachment") != 0,
       size = number(r, "size"),
-      folder = text(r, "folder_id"))
+      folder = text(r, "folder_id"),
+      thread = number(r, "thread").toInt max 1)
 
   private[store] def text(r: Json.Obj, name: String): String = r.get(name) match
     case Some(Json.Str(v)) => v

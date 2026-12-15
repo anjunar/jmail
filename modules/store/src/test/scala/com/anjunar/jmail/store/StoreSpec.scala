@@ -181,6 +181,31 @@ class StoreSpec extends AnyFunSuite:
       assert(ids.keySet == Set(RemoteId("0")))
     }
 
+  test("conversations: the server's thread, else references; a reply before its parent; counted in the list"):
+    withStore { (store, _, _) =>
+      val sent   = RemoteFolder("Sent", Seq("Sent"), Some('/'), FolderRole.Sent, selectable = true, Set.empty)
+      val in     = store.write(MailIndex.folder("acc", inbox))
+      val out    = store.write(MailIndex.folder("acc", sent))
+      val other  = store.write(MailIndex.folder("b", inbox))
+      def msg(uid: Int, subject: String, minute: Int, id: String, refs: Seq[String] = Nil, thread: Option[String] = None) =
+        envelope(uid, subject, minute).copy(messageId = Some(id), references = refs, inReplyTo = refs.lastOption, threadId = thread)
+      // The reply comes first, then its parent; the answer in the sent folder; a stranger with the same subject.
+      store.write(MailIndex.apply(in, FolderChanges(Seq(msg(2, "Re: Plan", 20, "<b@x>", Seq("<a@x>"))), Nil, Nil,
+        SyncToken("t1"), more = false, reset = false)))
+      store.write(MailIndex.apply(in, FolderChanges(Seq(msg(1, "Plan", 10, "<a@x>"), msg(3, "Plan", 15, "<z@x>")), Nil, Nil,
+        SyncToken("t2"), more = false, reset = false)))
+      store.write(MailIndex.apply(out, FolderChanges(Seq(msg(9, "Re: Re: Plan", 30, "<c@x>", Seq("<a@x>", "<b@x>"))), Nil, Nil,
+        SyncToken("s1"), more = false, reset = false)))
+      // Another account with the same Message-IDs is another conversation; a server thread wins over references.
+      store.write(MailIndex.apply(other, FolderChanges(Seq(msg(1, "Plan", 10, "<a@x>", thread = Some("T7")),
+        msg(2, "Anders", 11, "<q@x>", Seq("<a@x>"), thread = Some("T8"))), Nil, Nil, SyncToken("o1"), more = false, reset = false)))
+      val list = store.read(MailIndex.top(in, 10))
+      assert(list.map(e => e.subject -> e.thread) == Seq("Re: Plan" -> 3, "Plan" -> 1, "Plan" -> 3))
+      val talk = store.read(MailIndex.conversation(list.head.id))
+      assert(talk.map(i => (i.entry.subject, i.role)) == Seq(("Plan", "Inbox"), ("Re: Plan", "Inbox"), ("Re: Re: Plan", "Sent")))
+      assert(store.read(MailIndex.top(other, 10)).map(_.thread) == Seq(1, 1))
+    }
+
   test("a sync step lands in the list newest first, with its envelope and structure"):
     withStore { (store, app, _) =>
       val changes = collection.mutable.ArrayBuffer[StoreChange]()

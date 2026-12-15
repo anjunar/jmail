@@ -131,7 +131,12 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   readerError.getStyleClass.add("error")
   readerError.managedProperty().bind(readerError.textProperty().isNotEmpty)
   readerError.visibleProperty().bind(readerError.managedProperty())
-  private val head = VBox(subject, sender, files, readerError)
+  // The conversation as a native list above the message (11.8): one line per message, the open one in ink.
+  private val thread = VBox(2)
+  thread.getStyleClass.add("thread")
+  thread.managedProperty().bind(thread.visibleProperty())
+  thread.setVisible(false)
+  private val head = VBox(subject, thread, sender, files, readerError)
   head.getStyleClass.add("reader-head")
 
   private val remoteBar = HBox(Glyphs("shield", 16, "warn"),
@@ -200,6 +205,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   // --- bindings -----------------------------------------------------------------------------------------------------
 
   subscriptions :+= workspace.reader.header.observe(showHeader)
+  subscriptions :+= workspace.reader.conversation.onChange(_ => showThread())
   subscriptions :+= workspace.reader.error.observe(e => readerError.setText(e.fold("")(Texts.of)))
   subscriptions :+= workspace.reader.linkRequest.observe(_.foreach(askLink))
   subscriptions :+= workspace.notices.onChange(_ => showNotices())
@@ -281,6 +287,25 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     val bar = MenuBar(file, view, message)
     bar.setUseSystemMenuBar(false)
     bar
+
+  private def showThread(): Unit =
+    val items = workspace.reader.conversation.snapshot
+    thread.setVisible(items.nonEmpty)
+    thread.getChildren.setAll(items.map { r =>
+      val who   = Label(Texts.sender(r.from))
+      who.getStyleClass.add("thread-from")
+      val where = Label(Texts.role(r.role, r.folderName))
+      where.getStyleClass.add("thread-folder")
+      val when  = Label(Texts.shortDate(r.date))
+      when.getStyleClass.add("thread-date")
+      val line  = HBox(8, Glyphs(MailWindow.folderGlyph(r.role), 13, "muted"), who, grow(), where, when)
+      line.setAlignment(Pos.CENTER_LEFT)
+      line.getStyleClass.add("thread-item")
+      line.pseudoClassStateChanged(MailWindow.Current, r.current)
+      line.pseudoClassStateChanged(MailWindow.Unread, !r.seen)
+      line.setOnMouseClicked(_ => workspace.reader.openInConversation(r))
+      line
+    }*)
 
   private def showHeader(header: Option[ReaderHeader]): Unit =
     header match
@@ -595,7 +620,13 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
         mark.getStyleClass.setAll("account-mark", s"account-${accountIndex(row.account) % 6 + 1}")
         val reply: Seq[Node] = if row.answered then Seq(Glyphs("reply", 13, "muted")) else Nil
         replied.getChildren.setAll(reply*)
-        val shown: Seq[Node] = (if row.attachment then Seq(Glyphs("clip", 13, "muted")) else Nil) ++
+        val count: Seq[Node] =
+          if row.thread > 1 then
+            val n = Label(row.thread.toString)
+            n.getStyleClass.add("thread-count")
+            Seq(n)
+          else Nil
+        val shown: Seq[Node] = count ++ (if row.attachment then Seq(Glyphs("clip", 13, "muted")) else Nil) ++
           (if row.flagged then Seq(Glyphs("flag", 13, "flag")) else Nil)
         marks.getChildren.setAll(shown*)
         pseudoClassStateChanged(MailWindow.Unread, !row.seen)
@@ -606,6 +637,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
 object MailWindow:
   private val Unread       = PseudoClass.getPseudoClass("unread")
+  private val Current      = PseudoClass.getPseudoClass("current")
   private val AccountRow   = PseudoClass.getPseudoClass("account")
   private val Unselectable = PseudoClass.getPseudoClass("unselectable")
 

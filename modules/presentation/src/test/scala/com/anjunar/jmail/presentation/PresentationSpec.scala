@@ -494,7 +494,12 @@ final class PresentationSpec extends AnyFunSuite:
     Seq(report, newsletter).foreach(privat.deliver("INBOX", _))
     val work = MemoryImapServer()
     work.create("INBOX")
+    work.create("Gesendet", Some("\\Sent"))
     work.deliver("INBOX", reply)
+    // Ada's answer, in the same thread on the server (THREADID).
+    work.deliver("Gesendet", mail("From: Ada <ada@example.org>", "To: Carla <carla@example.org>", "Subject: Re: Frage",
+      "Message-ID: <a1@example.org>", "In-Reply-To: <r2@example.org>", "References: <r2@example.org>",
+      "Date: Tue, 8 Dec 2026 11:00:00 +0100", "", "Gern.", ""), thread = "T1")
     val connector = new TransportConnector:
       def connect(endpoint: Endpoint, security: TransportSecurity, timeouts: Timeouts, cancel: Cancel): Transport =
         (if endpoint.host == "imap.work.example" then work else privat).connector.connect(endpoint, security, timeouts, cancel)
@@ -597,6 +602,24 @@ final class PresentationSpec extends AnyFunSuite:
         ws.messages.search("")
         app.runAll()
         assert(rows.map(_.subject) == Seq("Re: Frage") && ws.messages.query.get.isEmpty)
+
+        // Conversations (10.8): once the sent folder is known, the question and the answer are one conversation; the
+        // list counts it, the reading pane lists it and opens the answer from its own folder.
+        ws.folders.select(ws.folders.withRole("a2", FolderRole.Sent).get)
+        app.runAll()
+        ws.folders.select(FolderKey.AllInboxes)
+        app.runAll()
+        assert(rows.map(r => r.subject -> r.thread) == Seq("Re: Frage" -> 2), rows)
+        ws.messages.open(rows.head)
+        app.runAll()
+        val talk = ws.reader.conversation.snapshot
+        assert(talk.map(r => (r.from.head.mailbox, r.role, r.current)) ==
+          Seq(("carla@example.org", FolderRole.Inbox, true), ("ada@example.org", FolderRole.Sent, false)), talk)
+        ws.reader.openInConversation(talk(1))
+        app.runAll()
+        assert(ws.reader.header.get.exists(_.from.map(_.mailbox) == Seq("ada@example.org")), log.lines)
+        assert(ws.navigation.message.get.exists(_.folder == FolderKey("a2", "Gesendet")), "the list does not close it")
+        assert(ws.reader.conversation.snapshot.map(_.current) == Seq(false, true))
 
         ws.close()
         accounts.close()

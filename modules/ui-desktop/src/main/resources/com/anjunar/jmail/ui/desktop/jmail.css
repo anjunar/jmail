@@ -215,6 +215,15 @@
 .unread-dot { -fx-fill: -jm-accent; }
 .list-note { -fx-text-fill: -jm-muted; }
 .list-group { -fx-text-fill: -jm-muted; -fx-font-size: 12px; -fx-font-weight: 600; -fx-padding: 10 0 6 26; }
+.thread { -fx-padding: 4 0 4 0; }
+.thread-item { -fx-padding: 3 8 3 8; -fx-background-radius: 6; -fx-cursor: hand; }
+.thread-item:hover { -fx-background-color: -jm-hover; }
+.thread-item:current { -fx-background-color: -jm-nav-sel; }
+.thread-item:current .thread-from { -fx-font-weight: 600; -fx-text-fill: -jm-accent; }
+.thread-item:unread .thread-from { -fx-font-weight: 600; }
+.thread-from { -fx-font-size: 12px; }
+.thread-folder, .thread-date { -fx-font-size: 12px; -fx-text-fill: -jm-muted; }
+.thread-count { -fx-font-size: 11px; -fx-text-fill: -jm-muted; -fx-padding: 0 5 0 5; -fx-border-color: -jm-line; -fx-border-radius: 8; }
 .search-field { -fx-font-size: 12px; -fx-pref-height: 26px; }
 
 /* --- reading (7.6) ------------------------------------------------------------------------------------------------ */

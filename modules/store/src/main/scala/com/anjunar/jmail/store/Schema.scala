@@ -14,6 +14,7 @@ import com.anjunar.scalaee.reflection.Reflection
   *     from the index alone (12.4); the unique key of an entry in its folder; the owner of a part; the full-text index without content
   *     (9.5), its `rowid` being `content.fts_row`.
   *  2. the operation queue and the overlay columns of `entry` (10.5), see `Operations`.
+  *  3. `content.conversation`, the key of a conversation (10.8), see `MailIndex.converse`.
   *
   * The manager's check of the live tables is off: it would count the indexes of step 1 as drift (the ORM's `@Index`
   * names one column, ascending).
@@ -41,6 +42,13 @@ object Schema:
         "kind text not null, folder text not null, payload text not null, state integer not null default 0, " +
         "attempts integer not null default 0, created integer not null) strict",
       "create index if not exists operation_queue on operation (account, state, id)"
+    ),
+    // 3. conversations (10.8): the key of a content's conversation, for what is stored already from its envelope.
+    Seq(
+      "alter table content add column conversation text",
+      "update content set conversation = coalesce('t:' || (envelope ->> '$.threadId'), 'm:' || (envelope ->> '$.references[0]'), " +
+        "'m:' || (envelope ->> '$.inReplyTo'), 'm:' || message_id, 'c:' || id)",
+      "create index if not exists content_conversation on content (account_id, conversation)"
     )
   )
 

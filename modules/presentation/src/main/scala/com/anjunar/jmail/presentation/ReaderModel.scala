@@ -5,13 +5,17 @@ import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.collection.mutable
 
 import com.anjunar.jmail.core.{AccountSession, Accounts}
-import com.anjunar.jmail.domain.{Address, Cancel, MailError, Message, SystemFlag, Timestamp}
+import com.anjunar.jmail.domain.{Address, Cancel, Flags, FolderRole, MailError, Message, SystemFlag, Timestamp}
 import com.anjunar.jmail.mime.{Flowed, MimeCharsets, TransferEncoding}
 import com.anjunar.jmail.spi.{AppThread, ByteSink, PartPath, RemoteEnvelope, RemoteFolder, RemoteId, RemotePart, Scheduled, Tasks}
 import com.anjunar.jmail.state.ReadingSettings
-import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyProperty, Subscription}
+import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyListProperty, ReadOnlyProperty, Subscription}
 
 final case class AttachmentRow(part: String, name: String, mimeType: String, size: Long)
+
+/** A message of the conversation shown (10.8, 11.8: a native list; the chosen one shows in the page). */
+final case class ConversationRow(key: MessageKey, from: Seq[Address], date: Timestamp, seen: Boolean, role: FolderRole,
+    folderName: String, current: Boolean)
 
 /** The native head of the reading pane (12.7): it comes from JMail, never from the message, which cannot draw there. */
 final case class ReaderHeader(
@@ -55,6 +59,12 @@ final class ReaderModel(
   val linkRequest: ReadOnlyProperty[Option[String]]  = linkOf
   /** Whether the window shows the dark theme; a text message follows it, HTML mail after `reading.darkMail`. */
   val dark: ReadOnlyProperty[Boolean]                = darkOf
+  private val threadOf = ListProperty[ConversationRow]()
+  /** The messages of the open message's conversation, oldest first; empty for a message on its own. */
+  val conversation: ReadOnlyListProperty[ConversationRow] = threadOf
+
+  /** Another message of the conversation into the reading pane. */
+  def openInConversation(row: ConversationRow): Unit = if !row.current then navigation.message.set(Some(row.key))
 
   // App thread only.
   private var current    = Option.empty[Current]
@@ -124,6 +134,7 @@ final class ReaderModel(
       case None =>
         headerOf.set(None)
         documentOf.set(WebDocument.Blank)
+        threadOf.clear()
       case Some((k, folder, session)) =>
         // The envelope comes from the store, off the app thread.
         val mine = generation
@@ -132,7 +143,8 @@ final class ReaderModel(
             found match
               case Some(envelope) =>
                 showEnvelope(envelope, folder, session)
-                markLater(k.id, envelope)
+                markLater(k.id, envelope, folder, session)
+                showConversation(k, session)
               case None =>
                 headerOf.set(None)
                 documentOf.set(WebDocument.Blank)
@@ -168,13 +180,28 @@ final class ReaderModel(
     }
 
   /** An unread message counts as read after `reading.markReadAfter` seconds open (-1: never by itself). */
-  private def markLater(entry: String, envelope: RemoteEnvelope): Unit =
+  private def markLater(entry: String, envelope: RemoteEnvelope, folder: RemoteFolder, session: AccountSession): Unit =
     val after = reading.markReadAfter.get
     if !envelope.flags.has(SystemFlag.Seen) && after >= 0 then
       val mine = generation
-      def mark(): Unit = if mine == generation then list.markRead(Seq(entry), read = true)
+      def mark(): Unit =
+        if mine == generation then session.setFlags(folder, Seq(entry), Flags(SystemFlag.Seen.bit, Set.empty), Flags.empty)
       if after == 0 then mark()
       else markTimer = Some(tasks.schedule("mark-read", after * 1000L, () => appThread.runOrEnqueue(() => mark())))
+
+  private def showConversation(k: MessageKey, session: AccountSession): Unit =
+    val mine = generation
+    list.conversation(k.id) { items =>
+      if mine == generation then
+        if items.size < 2 then threadOf.clear()
+        else
+          threadOf.setAll(items.map { item =>
+            val role = FolderRole.values.find(_.toString == item.role).getOrElse(FolderRole.None)
+            val name = session.folders.iterator.find(_.id == item.folder).flatMap(_.path.lastOption).getOrElse(item.folder)
+            ConversationRow(MessageKey(FolderKey(session.id, item.folder), item.entry.id), item.entry.from,
+              Timestamp(item.entry.date), (item.entry.flags & SystemFlag.Seen.bit) != 0, role, name, item.entry.id == k.id)
+          })
+    }
 
   private def render(): Unit =
     current.foreach { c =>

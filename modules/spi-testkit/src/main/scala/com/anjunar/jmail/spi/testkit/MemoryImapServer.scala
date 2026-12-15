@@ -61,14 +61,16 @@ final class MemoryImapServer(
   /** Guards the mailboxes: a connection in IDLE reads on a thread of its own while the test delivers. */
   private val lock = Object()
 
-  def deliver(name: String, bytes: Array[Byte], flags: Set[String] = Set.empty, internalDate: String = "08-Dec-2026 10:00:00 +0100"): Long =
-    lock.synchronized(deliverLocked(name, bytes, flags, internalDate))
+  /** `thread`: the THREADID it gets; by default a thread of its own. */
+  def deliver(name: String, bytes: Array[Byte], flags: Set[String] = Set.empty, internalDate: String = "08-Dec-2026 10:00:00 +0100",
+      thread: String = ""): Long =
+    lock.synchronized(deliverLocked(name, bytes, flags, internalDate, thread))
 
-  private def deliverLocked(name: String, bytes: Array[Byte], flags: Set[String], internalDate: String): Long =
+  private def deliverLocked(name: String, bytes: Array[Byte], flags: Set[String], internalDate: String, thread: String): Long =
     val m = mailbox(name)
     ids += 1
     m.highestModSeq += 1
-    val msg = Message(m.uidNext, bytes, flags, m.highestModSeq, internalDate, s"M$ids", s"T$ids")
+    val msg = Message(m.uidNext, bytes, flags, m.highestModSeq, internalDate, s"M$ids", if thread.nonEmpty then thread else s"T$ids")
     m.messages += msg
     m.uidNext += 1
     msg.uid
