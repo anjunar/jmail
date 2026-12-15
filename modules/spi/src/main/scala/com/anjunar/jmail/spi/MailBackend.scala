@@ -186,3 +186,28 @@ trait MailBackend:
   def search(folder: RemoteFolder, text: String, limit: Int, cancel: Cancel): Seq[RemoteId]
   def watch(folders: Seq[RemoteFolder], hint: ChangeHint => Unit): Watch
   def close(): Unit
+
+// ---- Submission (8.5, 10.6)
+
+/** The envelope of a submission: who sends, who receives (To, Cc and Bcc alike; Bcc lives here only). Mailboxes as
+  * `local@domain`. `utf8`: an address or the header needs SMTPUTF8 (RFC 6531).
+  */
+final case class SubmissionEnvelope(from: String, recipients: Seq[String], utf8: Boolean = false)
+
+/** What the server took: the message went to every recipient but `refused` (mailbox and the server's words). A
+  * submission none of whose recipients is taken raises `Rejected`.
+  */
+final case class SubmissionOutcome(refused: Seq[(String, String)])
+
+/** Hands a finished message to the outgoing server. Raises `Rejected`, `AuthenticationFailed` or `LimitExceeded` when
+  * the server refuses it for good; any other error leaves it worth another try.
+  */
+trait MailSubmission:
+  def submit(envelope: SubmissionEnvelope, message: Array[Byte], cancel: Cancel): SubmissionOutcome
+  def close(): Unit
+
+/** One bean per protocol of the outgoing side: `"smtp"`. */
+@reflect
+trait MailSubmissionFactory:
+  def protocol: String
+  def open(account: AccountId, server: ServerConfig, credentials: CredentialSource): MailSubmission

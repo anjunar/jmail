@@ -134,6 +134,10 @@ lazy val sasl = sharedCdi("sasl", "modules/protocol-sasl")
 lazy val imap = sharedCdi("imap", "modules/protocol-imap")
   .dependsOn(spi, mime, sasl, spiTestkit % Test)
 
+/** SMTP (8.5): submission with TLS, SASL and the extensions of the outgoing side. */
+lazy val smtp = sharedCdi("smtp", "modules/protocol-smtp")
+  .dependsOn(spi, sasl, spiTestkit % Test)
+
 /** The state tree and `config.json` (18.5). JVM only for now: the JSON Mapper has no Scala Native row yet (5.1, Q-M13);
   * the rules of 5.3 hold all the same, so the module moves into the matrix once the mapper does.
   */
