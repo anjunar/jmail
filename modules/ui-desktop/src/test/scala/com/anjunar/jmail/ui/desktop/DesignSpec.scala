@@ -49,3 +49,16 @@ final class DesignSpec extends AnyFunSuite:
     assert(Texts.initials(Nil) == "?")
     assert(Texts.extension("Angebot_v2.pdf", "application/pdf") == "PDF")
     assert(Texts.extension("", "application/pdf") == "PDF")
+
+  test("keys the mail view leaves reach the window's shortcuts: Ctrl+R, Ctrl+Shift+R, Delete, F5"):
+    import javafx.scene.input.{KeyCode, KeyCombination}
+    import com.anjunar.jmail.browser.UnhandledKey
+    def event(code: Int, modifiers: Int) = MailWebPane.keyEvent(UnhandledKey(0, code, modifiers)).get
+    assert(MailWebPane.keyCode(0x070015).contains(KeyCode.R) && MailWebPane.keyCode(0x070004).contains(KeyCode.A))
+    assert(MailWebPane.keyCode(0x070027).contains(KeyCode.DIGIT0) && MailWebPane.keyCode(0x07003e).contains(KeyCode.F5))
+    assert(MailWebPane.keyCode(0x07004c).contains(KeyCode.DELETE) && MailWebPane.keyCode(0x0700e0).isEmpty)
+    assert(KeyCombination.keyCombination("Ctrl+R").`match`(event(0x070015, 4)))
+    assert(!KeyCombination.keyCombination("Ctrl+R").`match`(event(0x070015, 4 | 2)))
+    assert(KeyCombination.keyCombination("Ctrl+Shift+R").`match`(event(0x070015, 4 | 2)))
+    assert(KeyCombination.keyCombination("Delete").`match`(event(0x07004c, 0)))
+    assert(KeyCombination.keyCombination("F5").`match`(event(0x07003e, 0)))

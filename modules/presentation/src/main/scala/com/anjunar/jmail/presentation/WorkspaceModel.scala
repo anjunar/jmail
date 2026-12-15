@@ -72,6 +72,22 @@ final class WorkspaceModel(
     c.start(if from.isEmpty then ComposeKind.New else kind, from, account)
     c
 
+  /** The account the window works in: the one of the chosen folder, else the first. */
+  def currentAccount: Option[String] =
+    navigation.folder.get.map(_.account).orElse(state.accounts.iterator.nextOption().map(_.id.get))
+
+  /** The name and outgoing server of an account (8.5), for the dialog that changes it. */
+  def outgoing(account: String): Option[(String, ServerSettings)] =
+    state.accounts.iterator.find(_.id.get == account).map(a => accountName(account) -> a.outgoing.get)
+
+  /** A new outgoing server: saved, and the account's session starts anew with it. */
+  def setOutgoing(account: String, server: ServerSettings): Unit =
+    state.accounts.iterator.find(_.id.get == account).foreach { a =>
+      a.outgoing.set(server.copy(host = server.host.trim))
+      store.scheduleSave()
+      accounts.refresh()
+    }
+
   /** The password of an account, from the login prompt; the session tries again at once. */
   def login(account: String, password: Array[Char]): Unit = accounts.setPassword(account, password)
 

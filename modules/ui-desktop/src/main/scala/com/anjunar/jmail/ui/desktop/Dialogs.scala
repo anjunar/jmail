@@ -93,6 +93,38 @@ object Dialogs:
       else None
     finally password.clear()
 
+  /** The outgoing server of an account (8.5): host, port and the security that goes with the port. */
+  def outgoing(owner: Stage, theme: Theme, account: String, current: ServerSettings): Option[ServerSettings] =
+    val dialog = Dialog[ButtonType]()
+    dialog.initOwner(owner)
+    dress(dialog, theme)
+    dialog.setTitle("Postausgang")
+    dialog.setHeaderText(s"Der Server, über den „$account“ sendet")
+    val host     = TextField(current.host)
+    host.setPromptText("smtp.example.org")
+    val security = ComboBox[Choice]()
+    val outChoices = Seq(Choice(Security.Implicit, 465, "SSL/TLS (Port 465)"), Choice(Security.StartTls, 587, "STARTTLS (Port 587)"))
+    security.getItems.addAll(outChoices*)
+    security.getSelectionModel.select(if current.security == Security.StartTls then 1 else 0)
+    val port     = TextField(current.port.toString)
+    var lastPort = port.getText
+    security.valueProperty().addListener((_, _, choice) =>
+      if choice != null && port.getText == lastPort then
+        port.setText(choice.port.toString)
+        lastPort = port.getText)
+    dialog.getDialogPane.setContent(form("Server" -> host, "Sicherheit" -> security, "Port" -> port))
+    val save = ButtonType("Speichern", ButtonBar.ButtonData.OK_DONE)
+    dialog.getDialogPane.getButtonTypes.addAll(save, ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE))
+    val ok = dialog.getDialogPane.lookupButton(save)
+    def valid(): Boolean = host.getText.trim.nonEmpty && portOf(port.getText).isDefined
+    ok.setDisable(!valid())
+    Seq(host.textProperty(), port.textProperty()).foreach(_.addListener((_, _, _) => ok.setDisable(!valid())))
+    javafx.application.Platform.runLater(() => host.requestFocus())
+    val answer = dialog.showAndWait()
+    if answer.isPresent && answer.get == save && valid() then
+      Some(ServerSettings(host.getText.trim, portOf(port.getText).get, security.getValue.security))
+    else None
+
   def password(owner: Stage, theme: Theme, account: String, serverText: String): Option[Array[Char]] =
     val dialog = Dialog[ButtonType]()
     dialog.initOwner(owner)

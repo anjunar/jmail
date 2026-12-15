@@ -3,10 +3,12 @@ package com.anjunar.jmail.ui.desktop
 import javafx.beans.value.ChangeListener
 import javafx.geometry.Bounds as FxBounds
 import javafx.scene.control.Label
+import javafx.scene.input.{KeyCode, KeyEvent}
 import javafx.scene.layout.StackPane
 import javafx.stage.{Stage, Window}
 
-import com.anjunar.jmail.browser.{BrowserHost, BrowserListener, BrowserProfile, BrowserView, Bounds, HostState, ResourceAnswer, ResourceRequest}
+import com.anjunar.jmail.browser.{BrowserHost, BrowserListener, BrowserProfile, BrowserView, Bounds, HostState, ResourceAnswer, ResourceRequest,
+  UnhandledKey}
 import com.anjunar.jmail.domain.Cancel
 import com.anjunar.jmail.presentation.{LoadState, LoadedPage, WebAnswer, WebContent, WebDocument, WebProfile, WebRequest, WebRules}
 import com.anjunar.jmail.spi.AppThread
@@ -51,6 +53,8 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
     override def navigation(url: String, gesture: Boolean, newWindow: Boolean): Unit =
       if gesture then content.events.linkActivated(url) // a refresh or a form without a click goes nowhere (11.8)
     override def rendererGone(): Unit = content.events.loadState(LoadState.Failed("renderer"))
+    // While the page has the focus the keys go to Chromium; what it leaves goes to the window's shortcuts (11.5).
+    override def keyUnhandled(key: UnhandledKey): Unit = shortcut(key)
 
   private val follow: Subscription = content.document.observe(show)
 
@@ -70,6 +74,22 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
     case HostState.Failed(reason, _) => note.setText(s"Der Browser ist nicht verfügbar ($reason).")
     case HostState.Stopped           => ()
   }
+
+  private var pressed = Option.empty[Int]
+
+  /** A key the page left: the first press (not a repeat) runs the accelerator of the window it matches. */
+  private def shortcut(key: UnhandledKey): Unit =
+    key.event match
+      case 0 | 1 if (key.modifiers & MailWebPane.Repeat) == 0 && !pressed.contains(key.code) =>
+        pressed = Some(key.code)
+        for
+          scene <- Option(getScene)
+          event <- MailWebPane.keyEvent(key)
+        do
+          scene.getAccelerators.entrySet().stream().filter(e => e.getKey.`match`(event)).findFirst()
+            .ifPresent(e => e.getValue.run())
+      case 2 => pressed = None
+      case _ => ()
 
   def close(): Unit =
     follow.close()
@@ -134,3 +154,39 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
       val k           = scene.getWindow.getOutputScaleX
       Bounds(math.round(s.getMinX * k).toInt, math.round(s.getMinY * k).toInt,
         math.max(1, math.round(s.getWidth * k).toInt), math.max(1, math.round(s.getHeight * k).toInt))
+
+object MailWebPane:
+  private val Shift   = 1 << 1
+  private val Control = 1 << 2
+  private val Alt     = 1 << 3
+  private val Command = 1 << 7
+  private[desktop] val Repeat = 1 << 13
+
+  /** The key code of JavaFX for Chromium's DomCode, the USB HID usage of the key (page 7) - the keys of the keymap. */
+  def keyCode(domCode: Int): Option[KeyCode] =
+    val usage = domCode - 0x070000
+    if usage >= 0x04 && usage <= 0x1d then Option(KeyCode.getKeyCode(('A' + usage - 0x04).toChar.toString))
+    else if usage >= 0x1e && usage <= 0x26 then Option(KeyCode.getKeyCode(('1' + usage - 0x1e).toChar.toString))
+    else if usage >= 0x3a && usage <= 0x45 then Option(KeyCode.getKeyCode(s"F${usage - 0x39}"))
+    else usage match
+      case 0x27 => Some(KeyCode.DIGIT0)
+      case 0x28 => Some(KeyCode.ENTER)
+      case 0x29 => Some(KeyCode.ESCAPE)
+      case 0x2a => Some(KeyCode.BACK_SPACE)
+      case 0x2b => Some(KeyCode.TAB)
+      case 0x2c => Some(KeyCode.SPACE)
+      case 0x4a => Some(KeyCode.HOME)
+      case 0x4b => Some(KeyCode.PAGE_UP)
+      case 0x4c => Some(KeyCode.DELETE)
+      case 0x4d => Some(KeyCode.END)
+      case 0x4e => Some(KeyCode.PAGE_DOWN)
+      case 0x4f => Some(KeyCode.RIGHT)
+      case 0x50 => Some(KeyCode.LEFT)
+      case 0x51 => Some(KeyCode.DOWN)
+      case 0x52 => Some(KeyCode.UP)
+      case _    => None
+
+  def keyEvent(key: UnhandledKey): Option[KeyEvent] =
+    keyCode(key.code).map(code =>
+      KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, (key.modifiers & Shift) != 0, (key.modifiers & Control) != 0,
+        (key.modifiers & Alt) != 0, (key.modifiers & Command) != 0))

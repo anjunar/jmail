@@ -263,7 +263,9 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     val quit = MenuItem("Beenden")
     quit.setAccelerator(KeyCombination.keyCombination("Shortcut+Q"))
     quit.setOnAction(_ => stage.close())
-    val file = Menu("Datei", null, add, SeparatorMenuItem(), quit)
+    val outgoing = MenuItem("Postausgang des Kontos …")
+    outgoing.setOnAction(_ => workspace.currentAccount.foreach(editOutgoing))
+    val file = Menu("Datei", null, add, outgoing, SeparatorMenuItem(), quit)
 
     val group = ToggleGroup()
     def look(text: String, value: String): RadioMenuItem =
@@ -320,6 +322,8 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   /** A composer window: a new message, or an answer to or a forward of the open message (11.9). */
   private def compose(kind: ComposeKind): Unit =
+    // An account from before phase 3 has no outgoing server yet: it is asked for first.
+    workspace.currentAccount.filter(a => workspace.outgoing(a).exists(_._2.host.isEmpty)).foreach(editOutgoing)
     if kind == ComposeKind.New || workspace.reader.composeSource.isDefined then
       val model = workspace.composer(kind, MailWindow.offset)
       ComposerWindow(stage, model, theme, waitToUndo).show()
@@ -497,6 +501,11 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   private def promptLogin(account: String, name: String, serverText: String): Unit =
     modal(Dialogs.password(stage, theme, name, serverText)).foreach(pw => workspace.login(account, pw))
+
+  private def editOutgoing(account: String): Unit =
+    workspace.outgoing(account).foreach { (name, current) =>
+      modal(Dialogs.outgoing(stage, theme, name, current)).foreach(s => workspace.setOutgoing(account, s))
+    }
 
   private def addAccount(): Unit =
     modal(Dialogs.account(stage, theme)).foreach(form => workspace.addAccount(form))
