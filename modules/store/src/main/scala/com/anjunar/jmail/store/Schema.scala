@@ -13,6 +13,7 @@ import com.anjunar.scalaee.reflection.Reflection
   *  1. the list index `entry_list` (folder, date descending, id descending): the ids of a folder in list order come
   *     from the index alone (12.4); the unique key of an entry in its folder; the owner of a part; the full-text index without content
   *     (9.5), its `rowid` being `content.fts_row`.
+  *  2. the operation queue and the overlay columns of `entry` (10.5), see `Operations`.
   *
   * The manager's check of the live tables is off: it would count the indexes of step 1 as drift (the ORM's `@Index`
   * names one column, ascending).
@@ -29,6 +30,17 @@ object Schema:
       "create index if not exists part_owner on part (content_id, position)",
       "create virtual table if not exists content_fts using fts5(subject, participants, body, attachments, " +
         "content = '', contentless_delete = 1, tokenize = 'unicode61 remove_diacritics 2')"
+    ),
+    // 2. the queue of operations (10.5) and the overlay on the entries: `pending` keeps the local flags while a flag
+    //    operation is open, `hidden` takes an entry out of the list while its move or delete is on the way. Plain SQL,
+    //    as the overlay is read and written by SQL only.
+    Seq(
+      "alter table entry add column pending integer not null default 0",
+      "alter table entry add column hidden integer not null default 0",
+      "create table if not exists operation (id integer primary key autoincrement, account text not null, " +
+        "kind text not null, folder text not null, payload text not null, state integer not null default 0, " +
+        "attempts integer not null default 0, created integer not null) strict",
+      "create index if not exists operation_queue on operation (account, state, id)"
     )
   )
 

@@ -17,10 +17,20 @@ object Texts:
     "state.secondInstance" -> "JMail läuft schon. Änderungen werden in diesem Fenster nicht gespeichert.",
     "state.saveFailed"     -> "Die Einstellungen ließen sich nicht speichern ({0}).",
     "list.failed"          -> "Die Nachrichten ließen sich nicht laden ({0}).",
-    "reader.failed"        -> "Die Nachricht ließ sich nicht laden ({0})."
+    "reader.failed"        -> "Die Nachricht ließ sich nicht laden ({0}).",
+    "operation.local"      -> "Die Änderung ließ sich nicht speichern.",
+    "operation.refused"    -> "Der Server hat {0} abgelehnt ({1} Nachrichten, {2}). Die Änderung ist zurückgenommen."
   )
 
+  private val operations: Map[String, String] =
+    Map("flags" -> "das Markieren", "move" -> "das Verschieben", "destroy" -> "das Löschen")
+
   def of(message: Message): String =
+    if message.key == "operation.refused" then
+      return pattern(message.copy(args = message.args.updated(0, operations.getOrElse(String.valueOf(message.args.headOption.getOrElse("")), "eine Änderung"))))
+    pattern(message)
+
+  private def pattern(message: Message): String =
     messages.get(message.key) match
       case Some(pattern) =>
         message.args.zipWithIndex.foldLeft(pattern)((text, arg) => text.replace(s"{${arg._2}}", String.valueOf(arg._1)))

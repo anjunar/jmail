@@ -30,7 +30,7 @@ final class WorkspaceModel(
   val folders: FolderTreeModel    = FolderTreeModel(accounts, accountName, navigation)
   val messages: MessageListModel  = MessageListModel(accounts, navigation, mail, tasks, appThread, log)
   val reader: ReaderModel         =
-    ReaderModel(accounts, navigation, messages, state.settings.get.reading.get, state.trustedSenders, charsets)
+    ReaderModel(accounts, navigation, messages, state.settings.get.reading.get, state.trustedSenders, charsets, tasks, appThread)
 
   private val noticesOf = ListProperty[Message]()
 
@@ -47,6 +47,12 @@ final class WorkspaceModel(
     store.startupWarning.foreach(noticesOf.add)
     subscriptions :+= store.saveFailure.observe(_.foreach(m => if !noticesOf.contains(m) then noticesOf.add(m)))
     subscriptions :+= navigation.folder.onChange((_, now) => remember(now))
+    // What the account sessions report, such as a refused operation, joins the notes; each once.
+    var told = accounts.notices.snapshot.size
+    subscriptions :+= accounts.notices.onChange { _ =>
+      accounts.notices.iterator.drop(told).foreach(m => noticesOf.add(m))
+      told = accounts.notices.snapshot.size
+    }
     accounts.refresh()
     subscriptions :+= folders.rows.onChange(_ => restore())
     restore()

@@ -2,7 +2,7 @@ package com.anjunar.jmail.core
 
 import scala.collection.mutable
 
-import com.anjunar.jmail.domain.{AccountId, Cancel, MailError, MailException}
+import com.anjunar.jmail.domain.{AccountId, Cancel, MailError, MailException, Message}
 import com.anjunar.jmail.spi.*
 import com.anjunar.jmail.state.{AccountState, AuthSettings, OAuthAuth, PasswordAuth, Security, StateStore}
 import com.anjunar.jmail.store.MailStore
@@ -16,6 +16,9 @@ import com.anjunar.scalaee.reflection.annotation.reflect
 trait Accounts:
   def sessions: ListProperty[AccountSession]
   def session(id: String): Option[AccountSession]
+
+  /** What the sessions have to tell the user: refused operations (10.5). The view shows them and removes them. */
+  def notices: ListProperty[Message]
 
   /** Brings the sessions in line with the accounts of the state: a new account connects, a removed one closes, one
     * whose server or login changed starts again.
@@ -82,6 +85,9 @@ class DefaultAccounts(
 
   private val all    = ListProperty[AccountSession]()
   private val setups = mutable.Map[String, Setup]()
+  private val told   = ListProperty[Message]()
+
+  def notices: ListProperty[Message] = told
 
   def sessions: ListProperty[AccountSession]      = all
   def session(id: String): Option[AccountSession] = all.iterator.find(_.id == id)
@@ -129,7 +135,7 @@ class DefaultAccounts(
     val open: () => MailBackend = factory match
       case Some(f) => () => f.open(setup.config, credentials)
       case None    => () => MailException.raise(MailError.Unsupported(s"protocol $protocol"))
-    AccountSession(id, open, tasks, appThread, log, mail)
+    AccountSession(id, open, tasks, appThread, log, mail, m => { val _ = told.add(m) })
 
   private def onAppThread(what: String): Unit =
     require(appThread.isAppThread, s"Accounts.$what runs on the app thread")

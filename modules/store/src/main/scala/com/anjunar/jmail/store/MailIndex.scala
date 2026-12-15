@@ -97,7 +97,7 @@ object MailIndex:
     s.rows(sql"select f.listing from folder f join account a on a.id = f.account_id where a.key = $account and f.listing is not null")
       .map(r => text(r, "listing")).filter(_.nonEmpty).map(EnvelopeJson.readFolder).toVector
 
-  private def accountOf(key: String)(using s: Session): Account =
+  private[store] def accountOf(key: String)(using s: Session): Account =
     s.rows(sql"select id from account where key = $key").headOption match
       case Some(r) => s.get[Account](UUID.fromString(text(r, "id")))
       case None =>
@@ -117,12 +117,14 @@ object MailIndex:
     given s: Session = w.session
     val f = s.get[Folder](UUID.fromString(folder))
     if changes.reset then
+      // The UIDs of the queued operations mean other messages now (10.3): they go, with their local effects.
+      Operations.dropFolder(folder)
       val _ = s.rows(sql"delete from entry where folder_id = $folder")
     if changes.destroyed.nonEmpty then
       val gone = Json.Arr(changes.destroyed.map(id => Json.Str(id.value)).toVector).render
       val _ = s.rows(sql"delete from entry where folder_id = $folder and remote_id in (select value from json_each($gone))")
     for change <- changes.updated do
-      val _ = s.rows(sql"update entry set flags = ${change.flags.system}, keywords = ${EnvelopeJson.flagsJson(change.flags)}, version = version + 1 where folder_id = $folder and remote_id = ${change.id.value}")
+      val _ = s.rows(sql"update entry set flags = ${change.flags.system}, keywords = ${EnvelopeJson.flagsJson(change.flags)}, version = version + 1 where folder_id = $folder and remote_id = ${change.id.value} and pending = 0")
     if changes.envelopes.nonEmpty then
       val known = existing(folder, changes.envelopes.map(_.id))
       val fresh = changes.envelopes.filterNot(e => known(e.id.value)).distinctBy(_.id.value)
@@ -208,15 +210,15 @@ object MailIndex:
 
   /** The newest `limit` entries of a folder, in list order. */
   def top(folder: String, limit: Int)(using s: Session): Vector[ListEntry] =
-    s.rows(sql"select e.id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from entry e join content c on c.id = e.content_id where e.folder_id = $folder order by e.date desc, e.id desc limit cast($limit as integer)")
+    s.rows(sql"select e.id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from entry e join content c on c.id = e.content_id where e.folder_id = $folder and e.hidden = 0 and (e.flags & 8) = 0 order by e.date desc, e.id desc limit cast($limit as integer)")
       .map(listEntry)
 
   /** Every entry id of a folder in list order, from the index alone. */
   def ids(folder: String)(using s: Session): Vector[String] =
-    s.rows(sql"select id from entry where folder_id = $folder order by date desc, id desc").map(r => text(r, "id"))
+    s.rows(sql"select id from entry where folder_id = $folder and hidden = 0 and (flags & 8) = 0 order by date desc, id desc").map(r => text(r, "id"))
 
   def count(folder: String)(using s: Session): Long =
-    s.rows(sql"select count(*) as n from entry where folder_id = $folder").headOption.map(r => number(r, "n")).getOrElse(0L)
+    s.rows(sql"select count(*) as n from entry where folder_id = $folder and hidden = 0 and (flags & 8) = 0").headOption.map(r => number(r, "n")).getOrElse(0L)
 
   /** The rows of the given entries, in the order asked. */
   def rows(ids: Seq[String])(using s: Session): Vector[ListEntry] =
@@ -227,10 +229,10 @@ object MailIndex:
 
   /** The envelope behind an entry, with its flags as the store has them now. */
   def envelope(entry: String)(using s: Session): Option[RemoteEnvelope] =
-    s.rows(sql"select e.flags, e.keywords, c.envelope from entry e join content c on c.id = e.content_id where e.id = $entry")
+    s.rows(sql"select e.remote_id, e.flags, e.keywords, c.envelope from entry e join content c on c.id = e.content_id where e.id = $entry")
       .headOption.map { r =>
         val e = EnvelopeJson.read(text(r, "envelope"))
-        e.copy(flags = Flags(number(r, "flags").toInt, EnvelopeJson.keywords(text(r, "keywords"))))
+        e.copy(id = RemoteId(text(r, "remote_id")), flags = Flags(number(r, "flags").toInt, EnvelopeJson.keywords(text(r, "keywords"))))
       }
 
   // --- content (9.4) -------------------------------------------------------------------------------------------------
@@ -263,7 +265,7 @@ object MailIndex:
 
   /** The newest `limit` entries of a folder whose content matches `query` (FTS5 syntax), newest first by arrival. */
   def search(folder: String, query: String, limit: Int)(using s: Session): Vector[ListEntry] =
-    s.rows(sql"select e.id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from (select rowid as r from content_fts where content_fts match $query order by rowid desc) h join content c on c.fts_row = h.r join entry e on e.content_id = c.id where e.folder_id = $folder limit cast($limit as integer)")
+    s.rows(sql"select e.id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from (select rowid as r from content_fts where content_fts match $query order by rowid desc) h join content c on c.fts_row = h.r join entry e on e.content_id = c.id where e.folder_id = $folder and e.hidden = 0 and (e.flags & 8) = 0 limit cast($limit as integer)")
       .map(listEntry)
 
   // --- rows -----------------------------------------------------------------------------------------------------------
@@ -279,12 +281,12 @@ object MailIndex:
       attachment = number(r, "has_attachment") != 0,
       size = number(r, "size"))
 
-  private def text(r: Json.Obj, name: String): String = r.get(name) match
+  private[store] def text(r: Json.Obj, name: String): String = r.get(name) match
     case Some(Json.Str(v)) => v
     case Some(n: Json.Num) => n.lexeme
     case _                 => ""
 
-  private def number(r: Json.Obj, name: String): Long = r.get(name) match
+  private[store] def number(r: Json.Obj, name: String): Long = r.get(name) match
     case Some(n: Json.Num) => n.toBigDecimal.toLong
     case Some(Json.Str(v)) => v.toLongOption.getOrElse(0L)
     case _                 => 0L

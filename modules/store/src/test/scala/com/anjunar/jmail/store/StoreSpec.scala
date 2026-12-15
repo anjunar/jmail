@@ -85,6 +85,80 @@ class StoreSpec extends AnyFunSuite:
       assert(store.blob("../mail.db").isEmpty)
     finally store.close()
 
+  test("operations: flags at once and queued; read then unread sends nothing; the sync keeps open flags"):
+    withStore { (store, _, _) =>
+      val folder = store.write(MailIndex.folder("acc", inbox))
+      store.write(MailIndex.apply(folder, FolderChanges(Seq(envelope(2, "Zwei", 20), envelope(1, "Eins", 10)), Nil, Nil,
+        SyncToken("t1"), more = false, reset = false)))
+      val ids  = store.read(MailIndex.top(folder, 10)).map(_.id)
+      val seen = Flags(SystemFlag.Seen.bit, Set.empty)
+      assert(store.write(Operations.setFlags(folder, ids, seen, Flags.empty)) == 2)
+      assert(store.read(MailIndex.top(folder, 10)).forall(e => (e.flags & SystemFlag.Seen.bit) != 0))
+      // The server still says unread: the open operation wins (10.5).
+      store.write(MailIndex.apply(folder, FolderChanges(Nil, Seq(RemoteFlagChange(RemoteId("1"), Flags.empty)), Nil,
+        SyncToken("t2"), more = false, reset = false)))
+      assert(store.read(MailIndex.top(folder, 10)).forall(e => (e.flags & SystemFlag.Seen.bit) != 0))
+      // Unread again on one of them: only the other one goes to the server.
+      store.write(Operations.setFlags(folder, Seq(ids(0)), Flags.empty, seen))
+      val op = store.write(Operations.next("acc")).get
+      assert(op.kind == OperationKind.SetFlags && op.folder.id == "INBOX" && op.folder.role == FolderRole.Inbox)
+      assert(op.steps == Seq(FlagStep(Seq(RemoteId("1")), seen, Flags.empty)))
+      assert(store.write(Operations.next("acc")).isEmpty, "one operation in flight, none queued")
+      store.write(Operations.done(op.id, Nil))
+      assert(store.read(Operations.count("acc")) == 0)
+      // Done: the sync speaks again.
+      store.write(MailIndex.apply(folder, FolderChanges(Nil, Seq(RemoteFlagChange(RemoteId("1"), Flags.empty)), Nil,
+        SyncToken("t3"), more = false, reset = false)))
+      assert(store.read(MailIndex.top(folder, 10)).forall(e => (e.flags & SystemFlag.Seen.bit) == 0))
+      // A refused operation is taken back.
+      store.write(Operations.setFlags(folder, ids, Flags(SystemFlag.Flagged.bit, Set("$Work")), Flags.empty))
+      val flagged = store.write(Operations.next("acc")).get
+      assert(store.write(Operations.failed(flagged.id)).contains(OperationKind.SetFlags -> 2))
+      assert(store.read(MailIndex.top(folder, 10)).forall(_.flags == 0))
+    }
+
+  test("operations: a move shows at once, takes the new ids, or comes back when refused; back home cancels it"):
+    withStore { (store, _, _) =>
+      val archive = RemoteFolder("Archiv", Seq("Archiv"), Some('/'), FolderRole.Archive, selectable = true, Set.empty)
+      val trash   = RemoteFolder("Trash", Seq("Trash"), Some('/'), FolderRole.Trash, selectable = true, Set.empty)
+      val folder  = store.write(MailIndex.folder("acc", inbox))
+      val target  = store.write(MailIndex.folder("acc", archive))
+      val bin     = store.write(MailIndex.folder("acc", trash))
+      store.write(MailIndex.apply(folder, FolderChanges(Seq(envelope(3, "Drei", 30), envelope(2, "Zwei", 20), envelope(1, "Eins", 10)),
+        Nil, Nil, SyncToken("t1"), more = false, reset = false)))
+      val ids = store.read(MailIndex.top(folder, 10)).map(_.id)
+      assert(store.write(Operations.move(folder, ids.take(2), target)) == 2)
+      assert(store.read(MailIndex.top(folder, 10)).map(_.subject) == Seq("Eins"))
+      val copies = store.read(MailIndex.top(target, 10))
+      assert(copies.map(_.subject) == Seq("Drei", "Zwei") && copies.forall(c => Operations.provisional(c.remoteId)))
+      // The source sync still sees them: they stay out of the list.
+      store.write(MailIndex.apply(folder, FolderChanges(Nil, Nil, Nil, SyncToken("t2"), more = false, reset = false)))
+      assert(store.read(MailIndex.count(folder)) == 1)
+      // One of the copies goes home again before the move starts: that part of the move is gone.
+      assert(store.write(Operations.move(target, Seq(copies(1).id), folder)) == 1)
+      assert(store.read(MailIndex.top(folder, 10)).map(_.subject) == Seq("Zwei", "Eins"))
+      val op = store.write(Operations.next("acc")).get
+      assert(op.kind == OperationKind.Move && op.target.map(_.id).contains("Archiv") && op.ids == Seq(RemoteId("3")))
+      store.write(Operations.done(op.id, Seq(RemoteId("41"))))
+      assert(store.read(MailIndex.top(target, 10)).map(e => e.subject -> e.remoteId) == Seq("Drei" -> "41"))
+      assert(store.read(MailIndex.ids(folder)).size == 2)
+      // A move the server refuses comes back.
+      val zwei = store.read(MailIndex.top(folder, 10)).head.id
+      store.write(Operations.move(folder, Seq(zwei), bin))
+      val refused = store.write(Operations.next("acc")).get
+      assert(store.write(Operations.failed(refused.id)).contains(OperationKind.Move -> 1))
+      assert(store.read(MailIndex.count(folder)) == 2 && store.read(MailIndex.count(bin)) == 0)
+      // A delete for good of a copy whose move waits: a delete in the source.
+      store.write(Operations.move(folder, Seq(zwei), bin))
+      val copy = store.read(MailIndex.top(bin, 10)).head.id
+      assert(store.write(Operations.destroy(bin, Seq(copy))) == 1)
+      val gone = store.write(Operations.next("acc")).get
+      assert(gone.kind == OperationKind.Destroy && gone.folder.id == "INBOX" && gone.ids == Seq(RemoteId("2")))
+      store.write(Operations.done(gone.id, Nil))
+      assert(store.read(MailIndex.count(bin)) == 0 && store.read(MailIndex.top(folder, 10)).map(_.subject) == Seq("Eins"))
+      assert(store.read(Operations.count("acc")) == 0)
+    }
+
   test("a sync step lands in the list newest first, with its envelope and structure"):
     withStore { (store, app, _) =>
       val changes = collection.mutable.ArrayBuffer[StoreChange]()

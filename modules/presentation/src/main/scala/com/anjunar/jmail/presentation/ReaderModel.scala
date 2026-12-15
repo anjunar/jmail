@@ -5,9 +5,9 @@ import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.collection.mutable
 
 import com.anjunar.jmail.core.{AccountSession, Accounts}
-import com.anjunar.jmail.domain.{Address, Cancel, MailError, Message, Timestamp}
+import com.anjunar.jmail.domain.{Address, Cancel, MailError, Message, SystemFlag, Timestamp}
 import com.anjunar.jmail.mime.{Flowed, MimeCharsets, TransferEncoding}
-import com.anjunar.jmail.spi.{ByteSink, PartPath, RemoteEnvelope, RemoteFolder, RemoteId, RemotePart}
+import com.anjunar.jmail.spi.{AppThread, ByteSink, PartPath, RemoteEnvelope, RemoteFolder, RemoteId, RemotePart, Scheduled, Tasks}
 import com.anjunar.jmail.state.ReadingSettings
 import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyProperty, Subscription}
 
@@ -32,7 +32,9 @@ final class ReaderModel(
     list: MessageListModel,
     reading: ReadingSettings,
     trustedSenders: ListProperty[String],
-    charsets: MimeCharsets):
+    charsets: MimeCharsets,
+    tasks: Tasks,
+    appThread: AppThread):
   import ReaderModel.*
 
   private val headerOf   = Property(Option.empty[ReaderHeader])
@@ -58,6 +60,7 @@ final class ReaderModel(
   private var current    = Option.empty[Current]
   private var generation = 0
   private var allowOnce  = false
+  private var markTimer  = Option.empty[Scheduled]
 
   /** Read on the resolver's thread: the message whose parts may be served. */
   @volatile private var parts = Option.empty[Parts]
@@ -96,6 +99,7 @@ final class ReaderModel(
   def linkHandled(): Unit = linkOf.set(None)
 
   def close(): Unit =
+    markTimer.foreach(_.cancel())
     follow.close()
     darkMail.close()
     generation += 1
@@ -104,6 +108,8 @@ final class ReaderModel(
   private def show(key: Option[MessageKey]): Unit =
     generation += 1
     allowOnce = false
+    markTimer.foreach(_.cancel())
+    markTimer = None
     current = None
     parts = None
     errorOf.set(None)
@@ -124,7 +130,9 @@ final class ReaderModel(
         list.envelope(k.id) { found =>
           if mine == generation then
             found match
-              case Some(envelope) => showEnvelope(envelope, folder, session)
+              case Some(envelope) =>
+                showEnvelope(envelope, folder, session)
+                markLater(k.id, envelope)
               case None =>
                 headerOf.set(None)
                 documentOf.set(WebDocument.Blank)
@@ -158,6 +166,15 @@ final class ReaderModel(
                     documentOf.set(WebDocument.Blank)
             }
     }
+
+  /** An unread message counts as read after `reading.markReadAfter` seconds open (-1: never by itself). */
+  private def markLater(entry: String, envelope: RemoteEnvelope): Unit =
+    val after = reading.markReadAfter.get
+    if !envelope.flags.has(SystemFlag.Seen) && after >= 0 then
+      val mine = generation
+      def mark(): Unit = if mine == generation then list.markRead(Seq(entry), read = true)
+      if after == 0 then mark()
+      else markTimer = Some(tasks.schedule("mark-read", after * 1000L, () => appThread.runOrEnqueue(() => mark())))
 
   private def render(): Unit =
     current.foreach { c =>

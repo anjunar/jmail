@@ -371,6 +371,113 @@ final class PresentationSpec extends AnyFunSuite:
         store.close()
       }
 
+  test("commands at once in the list, on the server after; without a network queued until the next contact"):
+    val server = MemoryImapServer()
+    server.create("INBOX")
+    server.create("Archiv", Some("\\Archive"))
+    server.create("Papierkorb", Some("\\Trash"))
+    Seq(report, reply, newsletter).foreach(server.deliver("INBOX", _))
+    var offline = false
+    val connector = new TransportConnector:
+      def connect(endpoint: Endpoint, security: TransportSecurity, timeouts: Timeouts, cancel: Cancel): Transport =
+        if offline then com.anjunar.jmail.domain.MailException.raise(com.anjunar.jmail.domain.MailError.Unreachable("no network"))
+        else server.connector.connect(endpoint, security, timeouts, cancel)
+
+    val files = MemoryAppFiles()
+    files.files(AppDirectory.Config -> StateStore.FileName) = config.getBytes(StandardCharsets.UTF_8)
+    files.dataDirectory = Some(java.nio.file.Files.createTempDirectory("jmail-commands").toString)
+    val log     = MemoryLog()
+    val app     = ManualAppThread()
+    val tasks   = OffAppTasks(app)
+    val secrets = MemorySecretStore()
+    secrets.secrets("jmail/a1") = "secret"
+
+    CdiTestKit
+      .of(
+        Reflection.of[JsonStateCodec],
+        Reflection.of[DefaultStateStore],
+        Reflection.of[DefaultAccounts],
+        Reflection.of[DefaultViewModels],
+        Reflection.of[ImapBackendFactory],
+        Reflection.of[PlainMechanism],
+        Reflection.of[LoginMechanism],
+        Reflection.of[ScramSha256Mechanism],
+        Reflection.of[SqliteMailStore]
+      )
+      .mock[AppFiles](files)
+      .mock[Tasks](tasks)
+      .mock[AppThread](app)
+      .mock[Log](log)
+      .mock[SecretStore](secrets)
+      .mock[Crypto](TestCrypto())
+      .mock[Charsets](JdkTestCharsets)
+      .mock[TransportConnector](connector)
+      .run { container =>
+        val store    = container.select[StateStore].get
+        val accounts = container.select[com.anjunar.jmail.core.Accounts].get
+        store.initialize()
+        val ws = container.select[ViewModels].get.workspace()
+        ws.start()
+        app.runAll()
+        ws.folders.select(ws.folders.withRole("a1", FolderRole.Inbox).get)
+        app.runAll()
+        def row(subject: String) = ws.messages.rows.snapshot.find(_.subject == subject).getOrElse(fail(s"no $subject: ${ws.messages.rows.snapshot}"))
+        def inbox(subject: String) =
+          server.mailbox("INBOX").messages.find(m => new String(m.bytes, StandardCharsets.ISO_8859_1).contains(s"Subject: $subject")).get
+
+        // Open for two seconds: read, in the list and on the server.
+        ws.messages.open(row("Bericht"))
+        app.runAll()
+        assert(!row("Bericht").seen)
+        tasks.advance(2000)
+        app.runAll()
+        assert(row("Bericht").seen, log.lines)
+        assert(inbox("Bericht").flags.contains("\\Seen"))
+
+        // Flagged, archived: the list at once, the server after.
+        ws.messages.markFlagged(Seq(row("Re: Frage").id), flagged = true)
+        app.runAll()
+        assert(row("Re: Frage").flagged && inbox("Re: Frage").flags.contains("\\Flagged"))
+        ws.messages.archive(Seq(row("Re: Frage").id))
+        app.runAll()
+        assert(ws.messages.rows.snapshot.map(_.subject) == Seq("Neuigkeiten", "Bericht"))
+        assert(server.mailbox("Archiv").messages.size == 1 && server.mailbox("INBOX").messages.size == 2)
+
+        // Without a network: deleted and read at once, queued; read then unread sends nothing.
+        offline = true
+        accounts.close()
+        app.runAll()
+        val again = container.select[ViewModels].get.workspace()
+        again.start()
+        app.runAll()
+        def rows = again.messages.rows.snapshot
+        assert(rows.map(_.subject) == Seq("Neuigkeiten", "Bericht"), rows)
+        val news = rows.head.id
+        again.messages.markRead(Seq(news), read = true)
+        app.runAll()
+        again.messages.markRead(Seq(news), read = false)
+        app.runAll()
+        again.messages.delete(Seq(rows.find(_.subject == "Bericht").get.id))
+        app.runAll()
+        assert(rows.map(_.subject) == Seq("Neuigkeiten") && !rows.head.seen)
+        assert(server.mailbox("INBOX").messages.size == 2, "nothing reached the server")
+
+        // Back in contact: the delete goes, into the trash; the unread stays as it was.
+        offline = false
+        accounts.session("a1").get.refreshFolders()
+        app.runAll()
+        assert(server.mailbox("INBOX").messages.size == 1 && server.mailbox("Papierkorb").messages.size == 1)
+        assert(!inbox("Neuigkeiten").flags.contains("\\Seen"))
+        val stores = server.commands.count(_.startsWith("UID STORE"))
+        assert(stores == 2, s"seen and flagged only: ${server.commands}")
+
+        again.close()
+        ws.close()
+        accounts.close()
+        container.select[MailStore].get.close()
+        store.close()
+      }
+
   test("the first start: no account, the form adds one, its password goes to the secret store, its inbox opens"):
     val server = MemoryImapServer(password = "geheim123")
     server.create("INBOX")
@@ -437,6 +544,7 @@ final class PresentationSpec extends AnyFunSuite:
       private val none = com.anjunar.scalaee.property.ListProperty[com.anjunar.jmail.core.AccountSession]()
       def sessions = none
       def session(id: String) = None
+      val notices = com.anjunar.scalaee.property.ListProperty[com.anjunar.jmail.domain.Message]()
       def refresh(): Unit = ()
       def setPassword(id: String, password: Array[Char]): Unit = ()
       def close(): Unit = ()

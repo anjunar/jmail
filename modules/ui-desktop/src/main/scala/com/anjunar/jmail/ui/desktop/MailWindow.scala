@@ -73,6 +73,11 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     if !syncing && row != null && !workspace.navigation.message.get.exists(_.id == row.id) then
       workspace.messages.open(row))
   messageItems.addListener((_: ListChangeListener.Change[? <: MessageRow]) => syncMessage())
+  messageList.setOnKeyPressed { e =>
+    e.getCode match
+      case KeyCode.DELETE => deleteSelected()
+      case _              => ()
+  }
 
   private val listTitle = Label()
   listTitle.getStyleClass.add("card-title")
@@ -242,7 +247,17 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     val refresh = MenuItem("Ordner abgleichen")
     refresh.setAccelerator(KeyCombination.keyCombination("F5"))
     refresh.setOnAction(_ => workspace.messages.refresh())
-    val message = Menu("Nachricht", null, refresh)
+    def command(text: String, keys: String)(action: MessageRow => Unit): MenuItem =
+      val item = MenuItem(text)
+      item.setAccelerator(KeyCombination.keyCombination(keys))
+      item.setOnAction(_ => selected().foreach(action))
+      item
+    val read    = command("Gelesen / ungelesen", "Shortcut+U")(r => workspace.messages.markRead(Seq(r.id), !r.seen))
+    val flag    = command("Markieren / Markierung entfernen", "Shortcut+Shift+G")(r =>
+      workspace.messages.markFlagged(Seq(r.id), !r.flagged))
+    val archive = command("Archivieren", "Shortcut+E")(r => workspace.messages.archive(Seq(r.id)))
+    val delete  = command("Löschen", "Delete")(_ => deleteSelected())
+    val message = Menu("Nachricht", null, refresh, SeparatorMenuItem(), read, flag, archive, delete)
 
     val bar = MenuBar(file, view, message)
     bar.setUseSystemMenuBar(false)
@@ -301,6 +316,10 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       folder.flatMap(f => accountName(f.key.account)).getOrElse(""))
     activity.setText(if workspace.messages.loading.get then folder.fold("Abgleich …")(f =>
       s"${accountName(f.key.account).getOrElse("")}: ${Texts.role(f.role, f.name)} wird abgeglichen …") else "")
+
+  private def selected(): Option[MessageRow] = Option(messageList.getSelectionModel.getSelectedItem)
+
+  private def deleteSelected(): Unit = selected().foreach(r => workspace.messages.delete(Seq(r.id)))
 
   private def accountName(account: String): Option[String] =
     folderItems.toArray.iterator.collectFirst { case a: FolderRow.Account if a.account == account => a.name }

@@ -3,7 +3,7 @@ package com.anjunar.jmail.presentation
 import scala.util.control.NonFatal
 
 import com.anjunar.jmail.core.{AccountSession, AccountStatus, Accounts}
-import com.anjunar.jmail.domain.{Address, MailError, MailException, Message, SystemFlag, Timestamp}
+import com.anjunar.jmail.domain.{Address, Flags, FolderRole, MailError, MailException, Message, SystemFlag, Timestamp}
 import com.anjunar.jmail.spi.{AppThread, Log, LogLevel, RemoteEnvelope, RemoteFolder, Tasks}
 import com.anjunar.jmail.store.{ListEntry, MailIndex, MailStore, StoreChange}
 import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyListProperty, ReadOnlyProperty, Subscription}
@@ -94,6 +94,35 @@ final class MessageListModel(
 
   /** New mail and changed flags. */
   def refresh(): Unit = sync(StepsPerRequest)
+
+  // --- commands on rows (10.5): at once in the store, the bus redraws the list, the server follows -------------------
+
+  def markRead(ids: Seq[String], read: Boolean): Unit = flag(ids, SystemFlag.Seen, read)
+
+  def markFlagged(ids: Seq[String], flagged: Boolean): Unit = flag(ids, SystemFlag.Flagged, flagged)
+
+  /** Into another folder of the same account. */
+  def moveTo(ids: Seq[String], target: FolderKey): Unit =
+    shown.foreach { (session, folder) =>
+      if target.account == session.id && target.folder != folder.id then
+        session.folders.iterator.find(_.id == target.folder).foreach(t => session.move(folder, ids, t))
+    }
+
+  /** Into the archive folder of the account, if its server names one. */
+  def archive(ids: Seq[String]): Unit =
+    shown.foreach { (session, folder) =>
+      session.folders.iterator.find(_.role == FolderRole.Archive).filter(_.id != folder.id)
+        .foreach(t => if ids.nonEmpty then session.move(folder, ids, t))
+    }
+
+  /** Into the trash; in the trash for good. */
+  def delete(ids: Seq[String]): Unit = shown.foreach((session, folder) => if ids.nonEmpty then session.delete(folder, ids))
+
+  private def flag(ids: Seq[String], flag: SystemFlag, on: Boolean): Unit =
+    shown.foreach { (session, folder) =>
+      val bits = Flags(flag.bit, Set.empty)
+      if ids.nonEmpty then session.setFlags(folder, ids, if on then bits else Flags.empty, if on then Flags.empty else bits)
+    }
 
   def close(): Unit =
     follow.close()

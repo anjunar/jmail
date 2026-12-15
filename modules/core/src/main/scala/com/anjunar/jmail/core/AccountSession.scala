@@ -3,9 +3,9 @@ package com.anjunar.jmail.core
 import scala.collection.mutable
 import scala.util.control.NonFatal
 
-import com.anjunar.jmail.domain.{Cancel, MailError, MailException}
+import com.anjunar.jmail.domain.{Cancel, Flags, FolderRole, MailError, MailException, Message}
 import com.anjunar.jmail.spi.*
-import com.anjunar.jmail.store.{FolderChanges, MailIndex, MailStore}
+import com.anjunar.jmail.store.{FolderChanges, MailIndex, MailStore, OperationKind, Operations, QueuedOperation, Writing}
 import com.anjunar.scalaee.property.{ListProperty, Property}
 
 /** The state of an account as the user sees it (10.2). */
@@ -93,7 +93,8 @@ final class AccountSession(
     tasks: Tasks,
     appThread: AppThread,
     log: Log,
-    mail: MailStore):
+    mail: MailStore,
+    report: Message => Unit = _ => ()):
   import AccountSession.*
 
   val status: Property[AccountStatus]                      = Property[AccountStatus](AccountStatus.Idle)
@@ -119,7 +120,9 @@ final class AccountSession(
   def connect(): Unit =
     tasks.worker(s"account-$id-listed", () =>
       val stored =
-        try mail.read(MailIndex.listed(id))
+        try
+          mail.write(Operations.recover(id))
+          mail.read(MailIndex.listed(id))
         catch
           case NonFatal(e) =>
             log.log(LogLevel.Warn, "account", s"$id: no stored folders: ${e.getClass.getSimpleName}")
@@ -140,8 +143,101 @@ final class AccountSession(
       case Right(listing) =>
         listedByServer = true
         folders.setAll(listing.folders)
+        // In contact again: what was queued meanwhile goes now.
+        flushOperations()
       case Left(_) => ()
     }
+
+  // --- commands (10.5) ---------------------------------------------------------------------------------------------
+
+  /** Adds and removes flags on entries (the store's ids) of a folder: at once in the store, then to the server. */
+  def setFlags(folder: RemoteFolder, entries: Seq[String], add: Flags, remove: Flags): Unit =
+    command(Operations.setFlags(MailIndex.folder(id, folder), entries, add, remove))
+
+  def move(folder: RemoteFolder, entries: Seq[String], target: RemoteFolder): Unit =
+    command {
+      val from = MailIndex.folder(id, folder)
+      Operations.move(from, entries, MailIndex.folder(id, target))
+    }
+
+  /** Removes entries for good. */
+  def destroy(folder: RemoteFolder, entries: Seq[String]): Unit =
+    command(Operations.destroy(MailIndex.folder(id, folder), entries))
+
+  /** Delete as the user means it: into the trash; in the trash, or without one, for good. */
+  def delete(folder: RemoteFolder, entries: Seq[String]): Unit =
+    folders.iterator.find(_.role == FolderRole.Trash) match
+      case Some(trash) if trash.id != folder.id => move(folder, entries, trash)
+      case _                                    => destroy(folder, entries)
+
+  private def command(body: Writing ?=> Int): Unit =
+    if !closed then
+      tasks.worker(s"account-$id-command", () =>
+        try
+          val _ = mail.write(body)
+        catch
+          case NonFatal(e) =>
+            log.log(LogLevel.Error, "account", s"$id: command failed: ${e.getClass.getSimpleName}", Some(e))
+            appThread.runOrEnqueue(() => report(Message("operation.local", Nil)))
+        appThread.runOrEnqueue(() => flushOperations())
+      )
+
+  // The app thread only.
+  private var flushing   = false
+  private var flushAgain = false
+
+  /** Carries the queued operations to the server, oldest first (10.5). A lost connection leaves the rest queued; the
+    * next contact goes on. A refusal takes the operation back locally and tells the user.
+    */
+  def flushOperations(): Unit =
+    if !closed then
+      if flushing then flushAgain = true
+      else
+        flushing = true
+        call(drain) { result =>
+          flushing = false
+          result.foreach(_.foreach(report))
+          val again = flushAgain && result.isRight
+          flushAgain = false
+          if again then flushOperations()
+        }
+
+  /** On the worker: one operation after the other, each in flight in the store while it runs. */
+  private def drain(b: MailBackend): Vector[Message] =
+    val refused = Vector.newBuilder[Message]
+    var next    = taken()
+    while next.isDefined do
+      val op = next.get
+      val outcomes =
+        try b.perform(remote(op), cancel)
+        catch
+          case e: Throwable =>
+            try mail.write(Operations.retry(op.id))
+            catch case NonFatal(f) => log.log(LogLevel.Error, "account", s"$id: operation not requeued", Some(f))
+            throw e
+      outcomes.collectFirst { case OperationOutcome.Failed(error) => error } match
+        case Some(error) =>
+          val undone = mail.write(Operations.failed(op.id))
+          log.log(LogLevel.Warn, "account", s"$id: ${op.kind.key} refused: ${kind(error)}")
+          refused += Message("operation.refused", Seq(op.kind.key, undone.fold(0)(_._2), kind(error)))
+        case None =>
+          val newIds = outcomes.collectFirst { case OperationOutcome.Done(ids) if ids.nonEmpty => ids }.getOrElse(Nil)
+          mail.write(Operations.done(op.id, newIds))
+      next = taken()
+    refused.result()
+
+  /** The next operation from the store; a store that fails is no failure of the account. */
+  private def taken(): Option[QueuedOperation] =
+    try mail.write(Operations.next(id))
+    catch
+      case NonFatal(e) =>
+        log.log(LogLevel.Warn, "account", s"$id: no operations: ${e.getClass.getSimpleName}")
+        None
+
+  private def remote(op: QueuedOperation): Seq[RemoteOperation] = op.kind match
+    case OperationKind.SetFlags => op.steps.map(s => RemoteOperation.SetFlags(op.folder, s.ids, s.add, s.remove))
+    case OperationKind.Move     => Seq(RemoteOperation.Move(op.folder, op.ids, op.target.get))
+    case OperationKind.Destroy  => Seq(RemoteOperation.Destroy(op.folder, op.ids))
 
   /** The next page of a folder: from the newest message when `since` is None. */
   def browse(folder: RemoteFolder, since: Option[SyncToken], limit: Int)(done: Either[MailError, FolderPage] => Unit): Unit =
