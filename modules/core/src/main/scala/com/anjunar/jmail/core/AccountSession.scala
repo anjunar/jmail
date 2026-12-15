@@ -143,10 +143,89 @@ final class AccountSession(
       case Right(listing) =>
         listedByServer = true
         folders.setAll(listing.folders)
-        // In contact again: what was queued meanwhile goes now.
+        // In contact again: what was queued meanwhile goes now, and the inbox is watched.
         flushOperations()
+        startWatch()
       case Left(_) => ()
     }
+
+  // --- new mail (10.7) ---------------------------------------------------------------------------------------------
+
+  // The app thread only.
+  private var watching      = Option.empty[Watch]
+  private var watchTimer    = Option.empty[Scheduled]
+  private var watchFailures = 0
+  private var hintSyncing   = false
+  private var hintAgain     = false
+
+  /** IDLE on the inbox while the account is in contact, on a thread of its own; a server without IDLE is looked at
+    * every few minutes. Each hint syncs the folder into the store, whose bus tells the list.
+    */
+  private def startWatch(): Unit =
+    if !closed && watching.isEmpty && watchTimer.isEmpty then
+      folders.iterator.find(_.role == FolderRole.Inbox).foreach { inbox =>
+        if !capabilities.get.exists(_.push) then poll(inbox)
+        else
+          call(b => b.watch(Seq(inbox), h => appThread.execute(() => hinted(h)))) {
+            case Right(w) if closed => w.stop()
+            case Right(w) =>
+              watching = Some(w)
+              tasks.platform(s"account-$id-idle", () =>
+                val ended =
+                  try
+                    w.run()
+                    None
+                  catch
+                    case e: MailException => Some(e.error)
+                    case NonFatal(e)      => Some(MailError.Io(e.getClass.getSimpleName))
+                appThread.execute(() => watchEnded(w, inbox, ended))
+              )
+            case Left(_) => ()
+          }
+      }
+
+  private def watchEnded(w: Watch, inbox: RemoteFolder, ended: Option[MailError]): Unit =
+    if watching.contains(w) then watching = None
+    if !closed then
+      ended match
+        case None => ()
+        case Some(MailError.Unsupported(_)) => poll(inbox)
+        case Some(error) =>
+          watchFailures += 1
+          log.log(LogLevel.Info, "account", s"$id: watch ended: ${kind(error)}")
+          watchTimer = Some(tasks.schedule(s"account-$id-watch", retryDelay(watchFailures + 2), () =>
+            appThread.execute { () =>
+              watchTimer = None
+              startWatch()
+            }))
+
+  private def poll(inbox: RemoteFolder): Unit =
+    watchTimer = Some(tasks.schedule(s"account-$id-poll", PollMillis, () =>
+      appThread.execute { () =>
+        watchTimer = None
+        if !closed then
+          hinted(ChangeHint(Some(inbox)))
+          startWatch()
+      }))
+
+  /** A folder changed on the server: its sync runs, a few steps at most; hints meanwhile make one more round. */
+  private def hinted(hint: ChangeHint): Unit =
+    if !closed then
+      watchFailures = 0
+      hint.folder.foreach(f => syncHinted(f, HintSteps))
+
+  private def syncHinted(folder: RemoteFolder, steps: Int): Unit =
+    if hintSyncing then hintAgain = true
+    else
+      hintSyncing = true
+      sync(folder, HintLimit) { result =>
+        hintSyncing = false
+        val more  = result.exists(_.more) && steps > 1
+        val again = hintAgain
+        hintAgain = false
+        if more then syncHinted(folder, steps - 1)
+        else if again then syncHinted(folder, HintSteps)
+      }
 
   // --- commands (10.5) ---------------------------------------------------------------------------------------------
 
@@ -320,6 +399,10 @@ final class AccountSession(
       closed = true
       cancel.cancel()
       cancelRetry()
+      watching.foreach(_.stop())
+      watching = None
+      watchTimer.foreach(_.cancel())
+      watchTimer = None
       work.submit { () =>
         backend.foreach(b =>
           try b.close()
@@ -423,6 +506,12 @@ object AccountSession:
           buffer.reset()
         else buffer.write(bytes, offset, length)
     def kept: Option[Array[Byte]] = if over then None else Some(buffer.toByteArray)
+
+  /** A server without IDLE is asked for new mail this often. */
+  final val PollMillis = 5L * 60 * 1000
+  /** A hint syncs this many envelopes per step, at most `HintSteps` steps. */
+  final val HintLimit = 200
+  final val HintSteps = 5
 
   final val FirstRetryMillis = 2000L
   final val MaxRetryMillis   = 300000L

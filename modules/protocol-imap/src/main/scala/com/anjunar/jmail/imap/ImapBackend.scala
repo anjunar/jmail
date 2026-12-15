@@ -54,8 +54,20 @@ final class ImapBackend(
   }
 
   private def connect(cancel: Cancel): ImapSession =
+    val s = handshake(settings.timeouts, cancel)
+    try
+      qresync = s.has("QRESYNC") && s.has("ENABLE") && s.enable(Seq("QRESYNC"), cancel).contains("QRESYNC")
+      selection = None
+      s
+    catch
+      case e: Throwable =>
+        s.close()
+        throw e
+
+  /** A logged-in connection; the state of this backend stays as it is (a watch has a connection of its own). */
+  private def handshake(timeouts: Timeouts, cancel: Cancel): ImapSession =
     val server    = account.incoming
-    val transport = connector.connect(Endpoint(server.host, server.port), server.security, settings.timeouts, cancel)
+    val transport = connector.connect(Endpoint(server.host, server.port), server.security, timeouts, cancel)
     val s         = ImapSession.open(transport, settings.limits, settings.trace, cancel)
     try
       if s.capabilities.isEmpty then s.capability(cancel)
@@ -63,8 +75,6 @@ final class ImapBackend(
         if !s.has("STARTTLS") then MailException.raise(MailError.Unsupported("STARTTLS (the server does not offer it)"))
         s.startTls(cancel)
       login(s, cancel)
-      qresync = s.has("QRESYNC") && s.has("ENABLE") && s.enable(Seq("QRESYNC"), cancel).contains("QRESYNC")
-      selection = None
       s
     catch
       case e: Throwable =>
@@ -126,7 +136,7 @@ final class ImapBackend(
       syncStrategy = if qresync then "qresync" else if s.has("CONDSTORE") then "condstore" else "windows",
       objectIds = s.has("OBJECTID") || s.has("X-GM-EXT-1"),
       labels = s.has("X-GM-EXT-1"),
-      push = false,
+      push = s.has("IDLE"),
       serverSearch = true,
       details = s.capabilities.toVector.sorted)
   }
@@ -356,8 +366,36 @@ final class ImapBackend(
         selection = Some(folder.id -> sel)
         sel
 
+  /** IDLE on the inbox (10.7), or the first folder given, on a connection of its own; see [[ImapBackend.IdleWatch]]. */
   def watch(folders: Seq[RemoteFolder], hint: ChangeHint => Unit): Watch =
-    MailException.raise(MailError.Unsupported("IDLE: not built yet (10.7)"))
+    val folder = folders.find(_.role == FolderRole.Inbox).orElse(folders.headOption)
+      .getOrElse(MailException.raise(MailError.Unsupported("IDLE without a folder")))
+    IdleWatch(folder, hint)
+
+  /** Selects the folder read-only, hints once, then IDLEs in rounds of [[ImapBackend.IdleRound]]: the read timeout of
+    * its connection ends a round, DONE and a new IDLE keep NAT and server from dropping it (RFC 2177: below 29 minutes).
+    * `stop` closes the connection from any thread, which ends the blocked read.
+    */
+  private final class IdleWatch(folder: RemoteFolder, hint: ChangeHint => Unit) extends Watch:
+    @volatile private var stopped = false
+    @volatile private var current = Option.empty[ImapSession]
+
+    def run(): Unit =
+      try
+        val s = handshake(Timeouts(settings.timeouts.connect, ImapBackend.IdleRound), Cancel.none)
+        current = Some(s)
+        if !stopped then
+          if !s.has("IDLE") then MailException.raise(MailError.Unsupported("IDLE"))
+          val _ = s.open(folder.id, readOnly = true, Cancel.none)
+          hint(ChangeHint(Some(folder)))
+          while !stopped do s.idle(() => hint(ChangeHint(Some(folder))), () => stopped)
+      catch
+        case _: MailException if stopped => ()
+      finally current.foreach(_.close())
+
+    def stop(): Unit =
+      stopped = true
+      current.foreach(_.close())
 
   def close(): Unit =
     session.foreach(_.logout())
@@ -498,6 +536,9 @@ object FolderRoles:
     out.result()
 
 object ImapBackend:
+  /** The length of one IDLE round: the read timeout of a watch's connection. */
+  final val IdleRound = 25 * 60 * 1000
+
   /** Errors that refuse one operation and leave the connection as it is (a NO of the server). */
   def refusal(error: MailError): Boolean = error match
     case MailError.Rejected(_) | MailError.MessageGone(_) | MailError.FolderNotFound(_) | MailError.QuotaExceeded(_) => true

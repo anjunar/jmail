@@ -351,6 +351,44 @@ final class ImapSession private (transport: Transport, limits: ImapLimits, trace
   /** NOOP: what the server reports meanwhile (EXISTS, EXPUNGE, FETCH, VANISHED). */
   def noop(cancel: Cancel = Cancel.none): Completion = require("NOOP", cancel = cancel)
 
+  /** One round of IDLE (RFC 2177): every untagged report of a change calls `changed`. The round ends with DONE when
+    * the read times out (the caller's keep-alive, below the server's 30 minutes) and returns; while `stopped` holds,
+    * it ends without DONE, as the caller closes the connection. A failure of the connection is thrown.
+    */
+  def idle(changed: () => Unit, stopped: () => Boolean): Unit =
+    tagCounter += 1
+    val tag = f"A$tagCounter%04d"
+    trace.sent(s"$tag IDLE")
+    writeLine(s"$tag IDLE")
+    var waiting = true
+    while waiting do
+      next(Cancel.none) match
+        case Continuation(_) => waiting = false
+        case t: Tagged if t.tag == tag =>
+          MailException.raise(MailError.Unsupported(s"IDLE (${t.status}: ${t.text})"))
+        case other => if change(other) then changed()
+    var round = true
+    while round && !stopped() do
+      try
+        next(Cancel.none) match
+          case UntaggedStatus(Status.Bye, _, text) => MailException.raise(MailError.Unreachable(s"server closed the connection: $text"))
+          case t: Tagged => MailException.raise(MailError.ProtocolViolation(s"completion ${t.tag} during IDLE"))
+          case other     => if change(other) then changed()
+      catch
+        case e: MailException if !stopped() && e.error.isInstanceOf[MailError.Timeout] => round = false
+    if !stopped() then
+      trace.sent("DONE")
+      writeLine("DONE")
+      var done = false
+      while !done do
+        next(Cancel.none) match
+          case t: Tagged if t.tag == tag => done = true
+          case other                    => if change(other) then changed()
+
+  private def change(r: ImapResponse): Boolean = r match
+    case Data(_, name, _) => name == "EXISTS" || name == "EXPUNGE" || name == "FETCH" || name == "VANISHED" || name == "RECENT"
+    case _                => false
+
   def logout(): Unit =
     try execute("LOGOUT")
     catch case _: MailException => ()

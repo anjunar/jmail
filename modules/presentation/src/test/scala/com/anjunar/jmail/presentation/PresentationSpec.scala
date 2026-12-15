@@ -471,6 +471,15 @@ final class PresentationSpec extends AnyFunSuite:
         val stores = server.commands.count(_.startsWith("UID STORE"))
         assert(stores == 2, s"seen and flagged only: ${server.commands}")
 
+        // New mail: IDLE on the inbox brings it into the list without a request (10.7).
+        server.deliver("INBOX", mail("From: Bob <bob@example.org>", "To: Ada <ada@example.org>", "Subject: Frisch",
+          "Message-ID: <r9@example.org>", "Date: Wed, 9 Dec 2026 10:00:00 +0100", "", "Hallo", ""))
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while !rows.exists(_.subject == "Frisch") && System.nanoTime() < deadline do
+          app.runAll()
+          Thread.sleep(5)
+        assert(rows.map(_.subject) == Seq("Frisch", "Neuigkeiten"), s"$rows ${server.commands}")
+
         again.close()
         ws.close()
         accounts.close()

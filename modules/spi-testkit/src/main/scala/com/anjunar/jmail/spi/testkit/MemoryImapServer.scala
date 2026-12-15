@@ -58,7 +58,13 @@ final class MemoryImapServer(
     mailboxes += m
     m
 
+  /** Guards the mailboxes: a connection in IDLE reads on a thread of its own while the test delivers. */
+  private val lock = Object()
+
   def deliver(name: String, bytes: Array[Byte], flags: Set[String] = Set.empty, internalDate: String = "08-Dec-2026 10:00:00 +0100"): Long =
+    lock.synchronized(deliverLocked(name, bytes, flags, internalDate))
+
+  private def deliverLocked(name: String, bytes: Array[Byte], flags: Set[String], internalDate: String): Long =
     val m = mailbox(name)
     ids += 1
     m.highestModSeq += 1
@@ -67,21 +73,23 @@ final class MemoryImapServer(
     m.uidNext += 1
     msg.uid
 
-  def setFlags(name: String, uid: Long, flags: Set[String]): Unit =
+  def setFlags(name: String, uid: Long, flags: Set[String]): Unit = lock.synchronized {
     val m = mailbox(name)
     m.messages.find(_.uid == uid).foreach { msg =>
       m.highestModSeq += 1
       msg.flags = flags
       msg.modSeq = m.highestModSeq
     }
+  }
 
-  def expunge(name: String, uid: Long): Unit =
+  def expunge(name: String, uid: Long): Unit = lock.synchronized {
     val m = mailbox(name)
     val i = m.messages.indexWhere(_.uid == uid)
     if i >= 0 then
       m.highestModSeq += 1
       m.messages.remove(i)
       m.vanished += uid -> m.highestModSeq
+  }
 
   /** A new UID validity: every message gets a new UID, as after the server rebuilt its index. */
   def renumber(name: String): Unit =
@@ -131,6 +139,7 @@ final class MemoryImapServer(
     private var awaitingAuth = Option.empty[String] // the tag of an AUTHENTICATE that waits for the client's response
     private var continued    = -1 // the buffer position up to which a continuation for a literal has been sent
     private var closed       = false
+    private var idling       = Option.empty[String] // the tag of a running IDLE
 
     send(s"* OK [CAPABILITY ${capabilityLine}] memory IMAP ready")
 
@@ -138,7 +147,21 @@ final class MemoryImapServer(
       val base = capabilities.toVector.sorted
       (if !encrypted && tlsInfo.isEmpty && has("STARTTLS") then base else base.filterNot(_ == "STARTTLS")).mkString(" ")
 
-    def read(buffer: Array[Byte], offset: Int, length: Int): Int =
+    def read(buffer: Array[Byte], offset: Int, length: Int): Int = lock.synchronized {
+      // In IDLE the client waits: for a change of the mailbox (from the test or another connection), or for its close.
+      // A client forgotten by its test is let go after half a minute, as a server would (with BYE), so that no thread
+      // stays behind.
+      val since = System.nanoTime()
+      while outPos >= output.length && idling.isDefined && !closed do
+        if System.nanoTime() - since > 30_000_000_000L then
+          send("* BYE idle too long")
+          closed = true
+        selected.foreach { (m, _) =>
+          if reported != (m.messages.size, m.highestModSeq) then
+            send(s"* ${m.messages.size} EXISTS")
+            reported = (m.messages.size, m.highestModSeq)
+        }
+        if outPos >= output.length then lock.wait(10)
       if outPos >= output.length then
         if closed then return -1
         fail("the client reads, but the server has nothing to say")
@@ -146,11 +169,14 @@ final class MemoryImapServer(
       System.arraycopy(output, outPos, buffer, offset, n)
       outPos += n
       n
+    }
 
-    def write(buffer: Array[Byte], offset: Int, length: Int): Unit =
+    def write(buffer: Array[Byte], offset: Int, length: Int): Unit = lock.synchronized {
       if closed then fail("write after close")
       input.write(buffer, offset, length)
       process()
+      lock.notifyAll()
+    }
 
     def flush(): Unit = ()
 
@@ -161,7 +187,10 @@ final class MemoryImapServer(
 
     def tls: Option[TlsInfo] = tlsInfo
 
-    def close(): Unit = closed = true
+    def close(): Unit = lock.synchronized {
+      closed = true
+      lock.notifyAll()
+    }
 
     private def send(line: String): Unit = sendBytes((line + "\r\n").getBytes(UTF_8))
 
@@ -184,7 +213,14 @@ final class MemoryImapServer(
             input.reset()
             input.write(bytes, end, bytes.length - end)
             continued = -1
-            awaitingAuth match
+            if idling.isDefined then
+              val tag = idling.get
+              idling = None
+              if upper(String(command, UTF_8).trim) == "DONE" then
+                commands += "DONE"
+                send(s"$tag OK IDLE terminated")
+              else send(s"$tag BAD DONE expected")
+            else awaitingAuth match
               case Some(tag) =>
                 awaitingAuth = None
                 authResponse(tag, String(command, UTF_8).stripSuffix("\r\n"))
@@ -322,6 +358,9 @@ final class MemoryImapServer(
       case "UID MOVE" if has("MOVE") => copy(tag, args, move = true)
       case "UID EXPUNGE" if has("UIDPLUS") => current(tag).foreach(m => expunge(tag, m, Some(uidSet(args(0).text, m))))
       case "EXPUNGE" => current(tag).foreach(m => expunge(tag, m, None))
+      case "IDLE" if has("IDLE") =>
+        idling = Some(tag)
+        send("+ idling")
       case _ => send(s"$tag BAD unknown command $name")
 
     private def authResponse(tag: String, base64: String): Unit =

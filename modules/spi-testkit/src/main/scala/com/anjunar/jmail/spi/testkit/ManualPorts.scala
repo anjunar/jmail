@@ -81,7 +81,8 @@ final class ManualTasks extends Tasks:
   private var now     = 0L
 
   def worker(name: String, work: () => Unit): Unit   = workers.enqueue(name -> work)
-  def platform(name: String, work: () => Unit): Unit = workers.enqueue(name -> work)
+  /** A real thread: platform work runs long (a store's writer, an IDLE watch) and would block the test. */
+  def platform(name: String, work: () => Unit): Unit = ManualPorts.daemon(name, work)
 
   def schedule(name: String, delayMillis: Long, work: () => Unit): Scheduled =
     val t = Timer(now + delayMillis, name, work, cancelled = false)
@@ -133,7 +134,7 @@ final class InlineTasks extends Tasks:
   private val timers = ManualTasks()
 
   def worker(name: String, work: () => Unit): Unit   = work()
-  def platform(name: String, work: () => Unit): Unit = work()
+  def platform(name: String, work: () => Unit): Unit = ManualPorts.daemon(name, work)
   def schedule(name: String, delayMillis: Long, work: () => Unit): Scheduled = timers.schedule(name, delayMillis, work)
   def advance(millis: Long): Unit = timers.advance(millis)
 
@@ -151,9 +152,12 @@ final class OffAppTasks(app: ManualAppThread) extends Tasks:
     finally app.onAppThread = was
 
   def worker(name: String, work: () => Unit): Unit   = app.execute(() => off(work))
-  def platform(name: String, work: () => Unit): Unit =
+  def platform(name: String, work: () => Unit): Unit = ManualPorts.daemon(name, work)
+  def schedule(name: String, delayMillis: Long, work: () => Unit): Scheduled = timers.schedule(name, delayMillis, () => off(work))
+  def advance(millis: Long): Unit = timers.advance(millis)
+
+private object ManualPorts:
+  def daemon(name: String, work: () => Unit): Unit =
     val t = new Thread(() => work(), name)
     t.setDaemon(true)
     t.start()
-  def schedule(name: String, delayMillis: Long, work: () => Unit): Scheduled = timers.schedule(name, delayMillis, () => off(work))
-  def advance(millis: Long): Unit = timers.advance(millis)

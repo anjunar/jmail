@@ -299,3 +299,31 @@ class ImapBackendSpec extends AnyFunSuite:
       assert(r.entries.toMap == serverView(s, "INBOX"), name)
     }
   }
+
+  test("IDLE: a hint when the watch stands and on every change; stop ends it without DONE; no IDLE is reported") {
+    val s     = server(MemoryImapServer.Full, 2)
+    val b     = backend(s)
+    val box   = inbox(b)
+    val hints = java.util.concurrent.LinkedBlockingQueue[ChangeHint]()
+    val w     = b.watch(Seq(box), h => hints.put(h))
+    val ended = java.util.concurrent.CompletableFuture.runAsync(() => w.run())
+    def hint(): ChangeHint =
+      Option(hints.poll(5, java.util.concurrent.TimeUnit.SECONDS)).getOrElse(fail(s"no hint: ${s.commands}"))
+    assert(hint() == ChangeHint(Some(box)), "the first hint: the watch stands")
+    // The commands are in once the hint came; IDLE itself may still be on its way.
+    while !s.commands.contains("IDLE") do Thread.sleep(5)
+    s.deliver("INBOX", message(3))
+    assert(hint().folder.contains(box))
+    s.setFlags("INBOX", 1, Set("\\Flagged"))
+    assert(hint().folder.contains(box))
+    w.stop()
+    ended.get(5, java.util.concurrent.TimeUnit.SECONDS)
+    assert(!s.commands.contains("DONE"))
+    assert(b.capabilities.push)
+    b.close()
+
+    val plain = backend(server(MemoryImapServer.Full - "IDLE", 1))
+    assert(!plain.capabilities.push)
+    val refused = intercept[MailException](plain.watch(Seq(inbox(plain)), _ => ()).run())
+    assert(refused.error.isInstanceOf[MailError.Unsupported])
+  }

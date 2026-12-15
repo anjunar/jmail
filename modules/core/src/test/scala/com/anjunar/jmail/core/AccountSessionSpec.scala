@@ -84,7 +84,7 @@ final class AccountSessionSpec extends AnyFunSuite:
     assert(f.session.status.get == AccountStatus.Offline(MailError.Timeout("read"), 4000))
     f.tasks.advance(4000)
     assert(f.session.status.get == AccountStatus.Connected)
-    assert(f.tasks.queued.isEmpty, "no further attempt")
+    assert(f.tasks.queued == Seq("account-a1-poll"), "no further attempt; a server without IDLE is looked at now and then")
     assert(AccountSession.retryDelay(30) == AccountSession.MaxRetryMillis)
 
   test("a refused login waits for the user; a new attempt runs at once"):

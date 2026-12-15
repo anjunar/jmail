@@ -165,8 +165,13 @@ enum OperationOutcome:
 /** A hint that a folder may have changed; the core answers with a round of `changes`. */
 final case class ChangeHint(folder: Option[RemoteFolder])
 
-/** A running watch over folders (IDLE); `stop` ends it. */
+/** A watch over folders (IDLE) on a connection of its own. `run` blocks on the caller's thread and calls the hint on
+  * it whenever the server reports a change; it returns when `stop` is called (from any thread) and throws a
+  * MailException when the connection fails. The first hint comes once the watch stands: whatever happened before it
+  * is worth a round of `changes`.
+  */
 trait Watch:
+  def run(): Unit
   def stop(): Unit
 
 /** One object per account, not a bean (18.1). One thread at a time: the account session serialises calls. */
