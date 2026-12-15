@@ -317,6 +317,11 @@ final class MemoryImapServer(
       case "SELECT" | "EXAMINE" => select(tag, name == "EXAMINE", args)
       case "UID FETCH" => fetch(tag, args)
       case "UID SEARCH" => search(tag, args)
+      case "UID STORE" => store(tag, args)
+      case "UID COPY" => copy(tag, args, move = false)
+      case "UID MOVE" if has("MOVE") => copy(tag, args, move = true)
+      case "UID EXPUNGE" if has("UIDPLUS") => current(tag).foreach(m => expunge(tag, m, Some(uidSet(args(0).text, m))))
+      case "EXPUNGE" => current(tag).foreach(m => expunge(tag, m, None))
       case _ => send(s"$tag BAD unknown command $name")
 
     private def authResponse(tag: String, base64: String): Unit =
@@ -415,6 +420,90 @@ final class MemoryImapServer(
       else send(("* SEARCH" +: found.map(_.toString)).mkString(" "))
       send(s"$tag OK UID SEARCH completed")
     }
+
+    // --- Changing (RFC 3501 6.4.6 to 6.4.8, RFC 4315 UIDPLUS, RFC 6851 MOVE) ----------------------------------
+
+    private def writable(tag: String): Option[Mailbox] =
+      current(tag).flatMap { m =>
+        if selected.exists(_._2) then
+          send(s"$tag NO [READ-ONLY] mailbox is read-only")
+          None
+        else Some(m)
+      }
+
+    private def store(tag: String, args: Vector[Token]): Unit = writable(tag).foreach { m =>
+      val set    = uidSet(args(0).text, m)
+      val op     = upper(args(1).text)
+      val silent = op.endsWith(".SILENT")
+      val flags  = args(2) match
+        case Token.Group(vs) => vs.map(_.text).toSet
+        case other           => Set(other.text)
+      m.messages.zipWithIndex.foreach { (msg, i) =>
+        if set(msg.uid) then
+          val next =
+            if op.startsWith("+") then msg.flags ++ flags
+            else if op.startsWith("-") then msg.flags -- flags
+            else flags
+          if next != msg.flags then
+            m.highestModSeq += 1
+            msg.flags = next
+            msg.modSeq = m.highestModSeq
+          if !silent then send(s"* ${i + 1} FETCH (UID ${msg.uid} FLAGS (${msg.flags.toVector.sorted.mkString(" ")}))")
+      }
+      if !silent then reported = (m.messages.size, m.highestModSeq)
+      send(s"$tag OK STORE completed")
+    }
+
+    private def copy(tag: String, args: Vector[Token], move: Boolean): Unit =
+      (if move then writable(tag) else current(tag)).foreach { m =>
+        val set = uidSet(args(0).text, m)
+        named(args(1).text) match
+          case None => send(s"$tag NO [TRYCREATE] no such mailbox")
+          case Some(target) =>
+            val chosen = m.messages.filter(msg => set(msg.uid)).toVector
+            val copied = chosen.map { msg =>
+              target.highestModSeq += 1
+              val c = Message(target.uidNext, msg.bytes, msg.flags, target.highestModSeq, msg.internalDate, msg.emailId, msg.threadId)
+              target.messages += c
+              target.uidNext += 1
+              c.uid
+            }
+            val code =
+              if has("UIDPLUS") && chosen.nonEmpty then
+                s"[COPYUID ${target.uidValidity} ${ranges(chosen.map(_.uid))} ${ranges(copied)}] "
+              else ""
+            if move then
+              if code.nonEmpty then send(s"* OK $code moved")
+              remove(m, chosen.map(_.uid))
+              send(s"$tag OK MOVE completed")
+            else send(s"$tag OK ${code}COPY completed")
+      }
+
+    private def expunge(tag: String, m: Mailbox, within: Option[Long => Boolean]): Unit =
+      if selected.exists(_._2) then send(s"$tag NO [READ-ONLY] mailbox is read-only")
+      else
+        val gone = m.messages.filter(msg => msg.flags.exists(f => upper(f) == "\\DELETED") && within.forall(_(msg.uid)))
+        remove(m, gone.map(_.uid).toVector)
+        send(s"$tag OK EXPUNGE completed")
+
+    /** Removes messages and tells this connection: VANISHED with QRESYNC, else EXPUNGE from the highest number down. */
+    private def remove(m: Mailbox, uids: Vector[Long]): Unit =
+      if uids.nonEmpty then
+        val gone = uids.toSet
+        if qresync then send(s"* VANISHED ${ranges(uids.sorted)}")
+        else
+          m.messages.zipWithIndex.filter((msg, _) => gone(msg.uid)).map(_._2).sortBy(-_).foreach(i => send(s"* ${i + 1} EXPUNGE"))
+        uids.foreach { uid =>
+          val i = m.messages.indexWhere(_.uid == uid)
+          if i >= 0 then
+            m.highestModSeq += 1
+            m.messages.remove(i)
+            m.vanished += uid -> m.highestModSeq
+        }
+        reported = (m.messages.size, m.highestModSeq)
+
+    private def named(name: String): Option[Mailbox] =
+      mailboxes.find(m => m.name == name || (upper(name) == "INBOX" && upper(m.name) == "INBOX"))
 
     /** A UID set (RFC 3501 9, `sequence-set`). `n:*` with n above the largest UID still holds the largest (6.4.8). */
     private def uidSet(s: String, m: Mailbox): Long => Boolean =

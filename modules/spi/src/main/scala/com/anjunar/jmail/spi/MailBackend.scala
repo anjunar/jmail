@@ -144,11 +144,20 @@ final case class RemoteEnvelope(
 trait ByteSink:
   def write(bytes: Array[Byte], offset: Int, length: Int): Unit
 
-/** A change the user made, to be carried to the server (10.5). Reading comes first (8.2): none is implemented yet. */
+/** A change the user made, to be carried to the server (10.5). */
 enum RemoteOperation:
   case SetFlags(folder: RemoteFolder, ids: Seq[RemoteId], add: Flags, remove: Flags)
   case Move(from: RemoteFolder, ids: Seq[RemoteId], to: RemoteFolder)
+  /** Removes messages for good (the trash emptied, a delete in the trash). Without a way to remove them alone the
+    * backend may leave them marked as deleted; the core hides such messages.
+    */
+  case Destroy(folder: RemoteFolder, ids: Seq[RemoteId])
 
+/** The result of one operation. `Done.newIds`: for a move, the ids in the target in the order of `ids` (an empty value
+  * where the server did not say), or empty when the server reports none (IMAP without UIDPLUS); the sync finds them.
+  * `Failed`: the server refused this operation for good; errors of the connection are thrown instead, and the operation
+  * stays queued.
+  */
 enum OperationOutcome:
   case Done(newIds: Seq[RemoteId])
   case Failed(error: com.anjunar.jmail.domain.MailError)

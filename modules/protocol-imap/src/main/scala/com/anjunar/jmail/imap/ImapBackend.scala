@@ -297,8 +297,64 @@ final class ImapBackend(
       case Some(other)         => MailException.raise(MailError.ProtocolViolation(s"body section as $other"))
   }
 
-  def perform(operations: Seq[RemoteOperation], cancel: Cancel): Seq[OperationOutcome] =
-    MailException.raise(MailError.Unsupported("changing messages: the IMAP backend reads only so far (8.2)"))
+  /** The operations in order (10.5). A refusal of the server fails the one operation; a failure of the connection
+    * ends the call, and what was not done stays queued in the core.
+    */
+  def perform(operations: Seq[RemoteOperation], cancel: Cancel): Seq[OperationOutcome] = guarded {
+    val s = connection(cancel)
+    operations.map { op =>
+      try OperationOutcome.Done(run(s, op, cancel))
+      catch
+        case e: MailException if ImapBackend.refusal(e.error) => OperationOutcome.Failed(e.error)
+    }
+  }
+
+  private def run(s: ImapSession, op: RemoteOperation, cancel: Cancel): Seq[RemoteId] = op match
+    case RemoteOperation.SetFlags(folder, ids, add, remove) =>
+      val set = uidsOf(ids)
+      if set.nonEmpty then
+        writable(s, folder, cancel)
+        if !ImapBackend.isEmpty(add) then s.uidStore(set.render, "+FLAGS", ImapBackend.names(add), cancel)
+        if !ImapBackend.isEmpty(remove) then s.uidStore(set.render, "-FLAGS", ImapBackend.names(remove), cancel)
+      Nil
+
+    case RemoteOperation.Move(from, ids, to) =>
+      val set = uidsOf(ids)
+      if set.isEmpty then Nil
+      else
+        writable(s, from, cancel)
+        val copied =
+          if s.has("MOVE") then s.uidMove(set.render, to.id, cancel)
+          else
+            // RFC 6851 3.3 by hand: copy, mark, remove only these where UIDPLUS allows (10.5).
+            val c = s.uidCopy(set.render, to.id, cancel)
+            s.uidStore(set.render, "+FLAGS", Seq("\\Deleted"), cancel)
+            if s.has("UIDPLUS") then s.uidExpunge(set.render, cancel)
+            c
+        copied.filter(c => to.id.nonEmpty && c.mapping.nonEmpty) match
+          case Some(c) =>
+            ids.map(id => RemoteId(id.value.toLongOption.flatMap(c.mapping.get).fold("")(_.toString)))
+          case None => Nil
+
+    case RemoteOperation.Destroy(folder, ids) =>
+      val set = uidsOf(ids)
+      if set.nonEmpty then
+        writable(s, folder, cancel)
+        s.uidStore(set.render, "+FLAGS", Seq("\\Deleted"), cancel)
+        if s.has("UIDPLUS") then s.uidExpunge(set.render, cancel)
+      Nil
+
+  private def uidsOf(ids: Seq[RemoteId]): UidSet = UidSet.of(ids.flatMap(_.value.toLongOption))
+
+  /** The folder selected for changes: SELECT, not EXAMINE. */
+  private def writable(s: ImapSession, folder: RemoteFolder, cancel: Cancel): Selected =
+    selection match
+      case Some((name, sel)) if name == folder.id && !sel.readOnly => sel
+      case _ =>
+        val sel = s.open(folder.id, readOnly = false, cancel)
+        if sel.readOnly then MailException.raise(MailError.Rejected(s"${folder.name} is read-only"))
+        selection = Some(folder.id -> sel)
+        sel
 
   def watch(folders: Seq[RemoteFolder], hint: ChangeHint => Unit): Watch =
     MailException.raise(MailError.Unsupported("IDLE: not built yet (10.7)"))
@@ -440,3 +496,15 @@ object FolderRoles:
       at = s.indexOf(c, from)
     out += s.substring(from)
     out.result()
+
+object ImapBackend:
+  /** Errors that refuse one operation and leave the connection as it is (a NO of the server). */
+  def refusal(error: MailError): Boolean = error match
+    case MailError.Rejected(_) | MailError.MessageGone(_) | MailError.FolderNotFound(_) | MailError.QuotaExceeded(_) => true
+    case _                                                                                                          => false
+
+  def isEmpty(flags: Flags): Boolean = flags.system == 0 && flags.keywords.isEmpty
+
+  /** Flags as IMAP names: the system flags with their backslash, keywords as they are. */
+  def names(flags: Flags): Seq[String] =
+    SystemFlag.values.toSeq.filter(flags.has).map(_.imapName) ++ flags.keywords.toSeq.sorted

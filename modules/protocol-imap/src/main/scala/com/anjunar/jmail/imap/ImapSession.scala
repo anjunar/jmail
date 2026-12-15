@@ -24,6 +24,34 @@ final case class Selected(
     flags: Vector[String],
     readOnly: Boolean)
 
+/** What COPYUID says (RFC 4315 3): the UID validity of the target and the new UID of each copied one. */
+final case class CopyUid(uidValidity: Long, mapping: Map[Long, Long])
+
+object CopyUid:
+  /** From the tagged completion (COPY) or an untagged OK (MOVE). */
+  def of(c: Completion): Option[CopyUid] =
+    val codes = c.tagged.code.toVector ++ c.untagged.collect { case UntaggedStatus(Status.Ok, Some(code), _) => code }
+    codes.find(code => Ascii.upper(code.name) == "COPYUID").flatMap { code =>
+      code.values.map(_.text) match
+        case Vector(Some(validity), Some(source), Some(target)) =>
+          val from = sequence(source)
+          val to   = sequence(target)
+          if from.size != to.size || validity.toLongOption.isEmpty then None
+          else Some(CopyUid(validity.toLong, from.zip(to).toMap))
+        case _ => None
+    }
+
+  /** A UID set as the server wrote it, in its order: `4,2:3` gives 4, 2, 3 (RFC 4315: the sets correspond in order). */
+  private def sequence(s: String): Vector[Long] =
+    FolderRoles.splitOn(s, ',').flatMap { part =>
+      part.indexOf(':') match
+        case -1 => part.toLongOption.toVector
+        case k =>
+          (part.substring(0, k).toLongOption, part.substring(k + 1).toLongOption) match
+            case (Some(a), Some(b)) => if a <= b then (a to b).toVector else (b to a).reverse.toVector
+            case _                  => Vector.empty
+    }
+
 /** One FETCH response: its sequence number and its items by upper-case name. */
 final case class FetchItem(sequence: Long, items: Map[String, ImapValue]):
   def uid: Option[Long] = items.get("UID").collect { case Number(n) => n }
@@ -301,6 +329,24 @@ final class ImapSession private (transport: Transport, limits: ImapLimits, trace
     else
       val c = require("UID SEARCH", Seq(Arg.Raw(criteria)), cancel)
       UidSet.of(c.data("SEARCH").flatMap(_.values.collect { case Number(n) => n }))
+
+  // --- Commands of the second stage: changing (8.2) ---------------------------------------------------------------
+
+  /** UID STORE with `.SILENT` (RFC 3501 6.4.6): `change` is `+FLAGS`, `-FLAGS` or `FLAGS`. */
+  def uidStore(set: String, change: String, flags: Seq[String], cancel: Cancel = Cancel.none): Completion =
+    require("UID STORE", Seq(Arg.Raw(set), Arg.Raw(change + ".SILENT"), Arg.Raw(flags.mkString("(", " ", ")"))), cancel)
+
+  /** UID COPY to a mailbox by its name on the wire; the new UIDs where the server reports them (RFC 4315 COPYUID). */
+  def uidCopy(set: String, encodedName: String, cancel: Cancel = Cancel.none): Option[CopyUid] =
+    CopyUid.of(require("UID COPY", Seq(Arg.Raw(set), Arg.Text(encodedName)), cancel))
+
+  /** UID MOVE (RFC 6851); COPYUID comes in an untagged OK before the expunges. */
+  def uidMove(set: String, encodedName: String, cancel: Cancel = Cancel.none): Option[CopyUid] =
+    CopyUid.of(require("UID MOVE", Seq(Arg.Raw(set), Arg.Text(encodedName)), cancel))
+
+  /** UID EXPUNGE (RFC 4315): removes only the given messages marked `\Deleted`. */
+  def uidExpunge(set: String, cancel: Cancel = Cancel.none): Completion =
+    require("UID EXPUNGE", Seq(Arg.Raw(set)), cancel)
 
   /** NOOP: what the server reports meanwhile (EXISTS, EXPUNGE, FETCH, VANISHED). */
   def noop(cancel: Cancel = Cancel.none): Completion = require("NOOP", cancel = cancel)

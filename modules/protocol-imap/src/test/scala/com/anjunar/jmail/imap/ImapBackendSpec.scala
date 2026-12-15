@@ -261,3 +261,41 @@ class ImapBackendSpec extends AnyFunSuite:
     assert(ImapToken.decode(t.encode).contains(t))
     assert(ImapToken.decode(SyncToken("jmap:xyz")).isEmpty)
   }
+
+  test("operations: flags, a move with the new UIDs, a delete for good; the replica follows in every mode") {
+    val withoutMove = MemoryImapServer.Full - "MOVE"
+    val withoutUidPlus = MemoryImapServer.Plain - "MOVE" - "UIDPLUS"
+    (modes :+ ("copy" -> withoutMove) :+ ("no uidplus" -> withoutUidPlus)).foreach { (name, caps) =>
+      val s = server(caps, 6)
+      val b = backend(s)
+      val r = Replica()
+      val folders = b.folders(Cancel.none).folders
+      val f       = folders.find(_.role == FolderRole.Inbox).get
+      val archive = folders.find(_.name == "2025").get
+      r.round(b, f, 10)
+      val seen = Flags(SystemFlag.Seen.bit, Set.empty)
+      val outcomes = b.perform(Seq(
+        RemoteOperation.SetFlags(f, Seq(RemoteId("1"), RemoteId("2")), seen, Flags.empty),
+        RemoteOperation.SetFlags(f, Seq(RemoteId("3")), Flags(SystemFlag.Flagged.bit, Set("$Work")), seen),
+        RemoteOperation.Move(f, Seq(RemoteId("5"), RemoteId("4")), archive),
+        RemoteOperation.Destroy(f, Seq(RemoteId("6"))),
+        RemoteOperation.Move(f, Seq(RemoteId("1")), archive.copy(id = "Nirgends"))
+      ), Cancel.none)
+      assert(s.mailbox("INBOX").messages.find(_.uid == 1).exists(_.flags == Set("\\Seen")), name)
+      assert(s.mailbox("INBOX").messages.find(_.uid == 3).exists(_.flags == Set("\\Flagged", "$Work")), name)
+      assert(s.mailbox("Archiv/2025").messages.map(_.uid) == Seq(1L, 2L), name)
+      val moved = outcomes(2)
+      if caps.contains("UIDPLUS") then
+        assert(moved == OperationOutcome.Done(Seq(RemoteId("2"), RemoteId("1"))), name)
+        assert(s.mailbox("INBOX").uids == Vector(1L, 2L, 3L), name)
+      else
+        assert(moved == OperationOutcome.Done(Nil), name)
+        // Without UIDPLUS nothing is removed that JMail did not name: the messages stay, marked as deleted (10.5).
+        assert(s.mailbox("INBOX").messages.filter(_.flags.contains("\\Deleted")).map(_.uid) == Seq(4L, 5L, 6L), name)
+      assert(outcomes(4) match
+        case OperationOutcome.Failed(MailError.Rejected(_)) => true
+        case _                                              => false, s"$name: ${outcomes(4)}")
+      r.round(b, f, 10)
+      assert(r.entries.toMap == serverView(s, "INBOX"), name)
+    }
+  }
