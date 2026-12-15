@@ -319,15 +319,22 @@ final class ImapSession private (transport: Transport, limits: ImapLimits, trace
     (fetchItems(c), vanished)
 
   /** UID SEARCH; with ESEARCH (RFC 4731) the result comes as compact ranges. */
-  def uidSearch(criteria: String, cancel: Cancel = Cancel.none): UidSet =
+  def uidSearch(criteria: String, cancel: Cancel = Cancel.none): UidSet = uidSearchArgs(Seq(Arg.Raw(criteria)), cancel)
+
+  /** Messages whose header or body contains `text` (RFC 3501 6.4.4 TEXT); UTF-8 is named only where it is needed. */
+  def uidSearchText(text: String, cancel: Cancel = Cancel.none): UidSet =
+    val charset = if text.forall(_ < 128) then Nil else Seq(Arg.Raw("CHARSET UTF-8"))
+    uidSearchArgs(charset ++ Seq(Arg.Raw("TEXT"), Arg.Text(text)), cancel)
+
+  private def uidSearchArgs(criteria: Seq[Arg], cancel: Cancel): UidSet =
     if has("ESEARCH") then
-      val c = require("UID SEARCH", Seq(Arg.Raw(s"RETURN (ALL) $criteria")), cancel)
+      val c = require("UID SEARCH", Arg.Raw("RETURN (ALL)") +: criteria, cancel)
       c.data("ESEARCH").foldLeft(UidSet.empty) { (acc, d) =>
         val i = d.values.indexWhere(_.text.exists(t => Ascii.upper(t) == "ALL"))
         if i < 0 then acc else acc ++ d.values.lift(i + 1).flatMap(_.text).map(UidSet.parse).getOrElse(UidSet.empty)
       }
     else
-      val c = require("UID SEARCH", Seq(Arg.Raw(criteria)), cancel)
+      val c = require("UID SEARCH", criteria, cancel)
       UidSet.of(c.data("SEARCH").flatMap(_.values.collect { case Number(n) => n }))
 
   // --- Commands of the second stage: changing (8.2) ---------------------------------------------------------------

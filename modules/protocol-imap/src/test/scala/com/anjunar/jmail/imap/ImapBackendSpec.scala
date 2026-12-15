@@ -327,3 +327,17 @@ class ImapBackendSpec extends AnyFunSuite:
     val refused = intercept[MailException](plain.watch(Seq(inbox(plain)), _ => ()).run())
     assert(refused.error.isInstanceOf[MailError.Unsupported])
   }
+
+  test("search: header and text on the server, newest first, at most the limit; UTF-8 only where needed") {
+    for caps <- Seq(MemoryImapServer.Full, MemoryImapServer.Plain) do
+      val s = server(caps, 5)
+      val b = backend(s)
+      val box = inbox(b)
+      assert(b.search(box, "Hallo 3", 10, Cancel.none) == Seq(RemoteId("3")))
+      assert(b.search(box, "hallo", 3, Cancel.none) == Seq("5", "4", "3").map(RemoteId(_)))
+      assert(b.search(box, "Grüße 2", 10, Cancel.none) == Seq(RemoteId("2")))
+      assert(b.search(box, "nirgends", 10, Cancel.none).isEmpty)
+      assert(s.commands.exists(_.startsWith("UID SEARCH")) && s.commands.exists(_.contains("CHARSET UTF-8")))
+      assert(!s.commands.exists(c => c.contains("CHARSET") && c.contains("Hallo")))
+      b.close()
+  }

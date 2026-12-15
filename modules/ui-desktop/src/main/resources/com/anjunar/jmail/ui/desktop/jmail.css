@@ -214,6 +214,8 @@
 .messages .list-cell:unread .when { -fx-font-family: "Segoe UI Semibold"; -fx-text-fill: -jm-accent-text; }
 .unread-dot { -fx-fill: -jm-accent; }
 .list-note { -fx-text-fill: -jm-muted; }
+.list-group { -fx-text-fill: -jm-muted; -fx-font-size: 12px; -fx-font-weight: 600; -fx-padding: 10 0 6 26; }
+.search-field { -fx-font-size: 12px; -fx-pref-height: 26px; }
 
 /* --- reading (7.6) ------------------------------------------------------------------------------------------------ */
 

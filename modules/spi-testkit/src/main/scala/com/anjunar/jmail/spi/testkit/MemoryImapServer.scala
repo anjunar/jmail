@@ -450,15 +450,26 @@ final class MemoryImapServer(
       if rest.headOption.exists(a => upper(a.text) == "RETURN") then
         esearch = true
         rest = rest.drop(2)
+      if rest.headOption.exists(a => upper(a.text) == "CHARSET") then rest = rest.drop(2)
       val set = rest match
         case Vector(Token.Atom(a), Token.Atom(s)) if upper(a) == "UID" => uidSet(s, m)
         case Vector(Token.Atom(a)) if upper(a) == "ALL"                => (_: Long) => true
+        case Vector(Token.Atom(a), t) if upper(a) == "TEXT" =>
+          // Header and body, without regard to case (RFC 3501 6.4.4), over the decoded text of every part.
+          val wanted = t.text.toLowerCase(java.util.Locale.ROOT)
+          (uid: Long) => m.messages.find(_.uid == uid).exists(msg => searchable(msg).contains(wanted))
         case other => throw IllegalArgumentException(s"search criteria ${other.map(show).mkString(" ")}")
       val found = m.uids.filter(set)
       if esearch then send(s"* ESEARCH (TAG \"$tag\") UID${if found.isEmpty then "" else " ALL " + ranges(found)}")
       else send(("* SEARCH" +: found.map(_.toString)).mkString(" "))
       send(s"$tag OK UID SEARCH completed")
     }
+
+    private def searchable(msg: Message): String =
+      val raw   = String(msg.bytes, UTF_8)
+      val texts = msg.mime.walk.filter(p => p.contentType.isText).map(_.text).mkString(" ")
+      val heads = msg.mime.headers.fields.map(f => msg.mime.headers.text(f.name).getOrElse("")).mkString(" ")
+      (raw + " " + heads + " " + texts).toLowerCase(java.util.Locale.ROOT)
 
     // --- Changing (RFC 3501 6.4.6 to 6.4.8, RFC 4315 UIDPLUS, RFC 6851 MOVE) ----------------------------------
 

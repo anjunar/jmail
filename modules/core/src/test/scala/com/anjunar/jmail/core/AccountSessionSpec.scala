@@ -36,6 +36,8 @@ final class AccountSessionSpec extends AnyFunSuite:
       sink.write("Hallo".getBytes, 0, 5)
     def perform(operations: Seq[RemoteOperation], cancel: Cancel): Seq[OperationOutcome] =
       MailException.raise(MailError.Unsupported("perform"))
+    def search(folder: RemoteFolder, text: String, limit: Int, cancel: Cancel): Seq[RemoteId] =
+      MailException.raise(MailError.Unsupported("search"))
     def watch(folders: Seq[RemoteFolder], hint: ChangeHint => Unit): Watch =
       MailException.raise(MailError.Unsupported("watch"))
     def close(): Unit = closed = true

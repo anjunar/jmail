@@ -341,6 +341,19 @@ final class AccountSession(
       SyncStep(local, batch.more, envelopes.size)
     }(done)
 
+  /** The server's search over a folder (10.8): its hits, newest first; those the store does not hold yet come into it
+    * with their envelopes, so that the list can show them and the reading pane open them.
+    */
+  def search(folder: RemoteFolder, text: String, limit: Int)(done: Either[MailError, Seq[RemoteId]] => Unit): Unit =
+    call { b =>
+      val hits    = b.search(folder, text, limit, cancel)
+      val local   = mail.write(MailIndex.folder(id, folder))
+      val known   = mail.read(MailIndex.entryIds(local, hits))
+      val missing = hits.filterNot(known.contains)
+      if missing.nonEmpty then mail.write(MailIndex.found(local, b.envelopes(folder, missing, cancel)))
+      hits
+    }(done)
+
   /** The bytes of a message or one of its parts: from the blob store when they were loaded before (9.4), so that read
     * mail opens without a network; else from the server, and kept for the next time. `sink` is called on a worker.
     * May be called from any thread; `done` arrives on the app thread.

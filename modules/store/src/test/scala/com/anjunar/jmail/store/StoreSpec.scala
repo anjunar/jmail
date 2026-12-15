@@ -159,6 +159,28 @@ class StoreSpec extends AnyFunSuite:
       assert(store.read(Operations.count("acc")) == 0)
     }
 
+  test("search: words as prefixes over several folders; what the server found joins the folder, not its token"):
+    withStore { (store, _, _) =>
+      val sent  = RemoteFolder("Sent", Seq("Sent"), Some('/'), FolderRole.Sent, selectable = true, Set.empty)
+      val one   = store.write(MailIndex.folder("acc", inbox))
+      val two   = store.write(MailIndex.folder("other", sent))
+      store.write(MailIndex.apply(one, FolderChanges(Seq(envelope(2, "Angebot Küche", 20), envelope(1, "Rechnung", 10)), Nil, Nil,
+        SyncToken("t1"), more = true, reset = false)))
+      store.write(MailIndex.apply(two, FolderChanges(Seq(envelope(7, "Re: Angebot", 30)), Nil, Nil,
+        SyncToken("s1"), more = false, reset = false)))
+      assert(MailIndex.ftsQuery("  ") .isEmpty)
+      assert(MailIndex.ftsQuery("Ang \"x") .contains("\"Ang\"* \"\"\"x\"*"))
+      val q = MailIndex.ftsQuery("ange").get
+      assert(store.read(MailIndex.search(Seq(one, two), q, 10)).map(_.subject) == Seq("Re: Angebot", "Angebot Küche"))
+      assert(store.read(MailIndex.search(Seq(one), MailIndex.ftsQuery("angebot kü").get, 10)).map(_.subject) == Seq("Angebot Küche"))
+      // An older message the server found: into the list, the token stays.
+      store.write(MailIndex.found(one, Seq(envelope(1, "Rechnung", 10), envelope(0, "Alt", 1))))
+      assert(store.read(MailIndex.top(one, 10)).map(_.subject) == Seq("Angebot Küche", "Rechnung", "Alt"))
+      assert(store.read(MailIndex.syncState(one))._1.contains(SyncToken("t1")))
+      val ids = store.read(MailIndex.entryIds(one, Seq(RemoteId("0"), RemoteId("9"))))
+      assert(ids.keySet == Set(RemoteId("0")))
+    }
+
   test("a sync step lands in the list newest first, with its envelope and structure"):
     withStore { (store, app, _) =>
       val changes = collection.mutable.ArrayBuffer[StoreChange]()

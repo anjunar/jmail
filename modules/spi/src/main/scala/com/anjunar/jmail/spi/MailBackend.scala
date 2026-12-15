@@ -182,5 +182,7 @@ trait MailBackend:
   def envelopes(folder: RemoteFolder, ids: Seq[RemoteId], cancel: Cancel): Seq[RemoteEnvelope]
   def content(folder: RemoteFolder, id: RemoteId, part: PartPath, sink: ByteSink, cancel: Cancel): Unit
   def perform(operations: Seq[RemoteOperation], cancel: Cancel): Seq[OperationOutcome]
+  /** The server's search over header and text of a folder (10.8): the newest `limit` hits, newest first. */
+  def search(folder: RemoteFolder, text: String, limit: Int, cancel: Cancel): Seq[RemoteId]
   def watch(folders: Seq[RemoteFolder], hint: ChangeHint => Unit): Watch
   def close(): Unit

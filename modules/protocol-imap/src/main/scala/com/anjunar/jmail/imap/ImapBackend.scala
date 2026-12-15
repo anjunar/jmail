@@ -366,6 +366,12 @@ final class ImapBackend(
         selection = Some(folder.id -> sel)
         sel
 
+  def search(folder: RemoteFolder, text: String, limit: Int, cancel: Cancel): Seq[RemoteId] = guarded {
+    val s = connection(cancel)
+    val _ = select(s, folder, fresh = false, cancel)
+    s.uidSearchText(text, cancel).descending.take(limit).map(uid => RemoteId(uid.toString)).toVector
+  }
+
   /** IDLE on the inbox (10.7), or the first folder given, on a connection of its own; see [[ImapBackend.IdleWatch]]. */
   def watch(folders: Seq[RemoteFolder], hint: ChangeHint => Unit): Watch =
     val folder = folders.find(_.role == FolderRole.Inbox).orElse(folders.headOption)

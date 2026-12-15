@@ -83,7 +83,20 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   listTitle.getStyleClass.add("card-title")
   private val listMeta = Label()
   listMeta.getStyleClass.add("card-meta")
-  private val listHead = HBox(listTitle, listMeta, grow(), quiet("reload", "Aktualisieren (F5)")(workspace.messages.refresh()))
+  // The search is the list with another query (7.9): Enter searches, Escape ends it.
+  private val searchField = TextField()
+  searchField.setPromptText("Suchen")
+  searchField.getStyleClass.add("search-field")
+  searchField.setPrefColumnCount(12)
+  searchField.setOnAction(_ => workspace.messages.search(searchField.getText))
+  searchField.setOnKeyPressed { e =>
+    if e.getCode == KeyCode.ESCAPE then
+      searchField.clear()
+      workspace.messages.search("")
+  }
+  private val listHead = HBox(8, listTitle, listMeta, grow(), searchField,
+    quiet("reload", "Aktualisieren (F5)")(workspace.messages.refresh()))
+  listHead.setAlignment(Pos.CENTER_LEFT)
   listHead.getStyleClass.add("card-head")
   private val listCard = VBox(listHead, messageList)
   listCard.getStyleClass.add("card")
@@ -192,6 +205,9 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   subscriptions :+= workspace.notices.onChange(_ => showNotices())
   subscriptions :+= workspace.messages.loading.observe(_ => listChanged())
   subscriptions :+= workspace.messages.error.observe(_ => listChanged())
+  subscriptions :+= workspace.messages.query.observe(_ => listChanged())
+  subscriptions :+= workspace.messages.searchingServer.observe(_ => listChanged())
+  subscriptions :+= workspace.messages.rows.onChange(_ => if workspace.messages.query.get.nonEmpty then listChanged())
   subscriptions :+= workspace.navigation.folder.observe(_ => listChanged())
   subscriptions :+= workspace.navigation.message.observe(_ => syncMessage())
   subscriptions :+= workspace.folders.selected.observe(_ => syncFolder())
@@ -257,7 +273,10 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       workspace.messages.markFlagged(Seq(r.id), !r.flagged))
     val archive = command("Archivieren", "Shortcut+E")(r => workspace.messages.archive(Seq(r.id)))
     val delete  = command("Löschen", "Delete")(_ => deleteSelected())
-    val message = Menu("Nachricht", null, refresh, SeparatorMenuItem(), read, flag, archive, delete)
+    val find = MenuItem("Suchen")
+    find.setAccelerator(KeyCombination.keyCombination("Shortcut+F"))
+    find.setOnAction(_ => searchField.requestFocus())
+    val message = Menu("Nachricht", null, refresh, find, SeparatorMenuItem(), read, flag, archive, delete)
 
     val bar = MenuBar(file, view, message)
     bar.setUseSystemMenuBar(false)
@@ -313,7 +332,13 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       folderItems.toArray.iterator.collectFirst { case f: FolderRow.Folder if f.key == key => f })
     val unified = workspace.navigation.folder.get.exists(_.unified)
     listTitle.setText(if unified then Texts.AllInboxes else folder.fold("")(f => Texts.role(f.role, f.name)))
-    listMeta.setText(if unified then "Alle Konten" else folder.flatMap(f => accountName(f.key.account)).getOrElse(""))
+    val query = workspace.messages.query.get
+    if query.isEmpty && searchField.getText.nonEmpty && !searchField.isFocused then searchField.clear()
+    listMeta.setText(
+      if query.nonEmpty then
+        s"${messageItems.size} Treffer für „$query“" + (if workspace.messages.searchingServer.get then " · Server wird durchsucht …" else "")
+      else if unified then "Alle Konten"
+      else folder.flatMap(f => accountName(f.key.account)).getOrElse(""))
     activity.setText(
       if !workspace.messages.loading.get then ""
       else if unified then "Posteingänge werden abgeglichen …"
@@ -546,7 +571,12 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     bottom.setAlignment(Pos.CENTER_LEFT)
     private val lines  = VBox(3, top, bottom)
     HBox.setHgrow(lines, Priority.ALWAYS)
-    private val box    = HBox(gutter, lines)
+    private val line   = HBox(gutter, lines)
+    // Above the first hit only the server found (7.9).
+    private val group  = Label("Vom Server")
+    group.getStyleClass.add("list-group")
+    group.managedProperty().bind(group.visibleProperty())
+    private val box    = VBox(group, line)
     setText(null)
 
     override def updateItem(row: MessageRow, empty: Boolean): Unit =
@@ -561,6 +591,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
         title.setText(if row.subject.nonEmpty then row.subject else "(kein Betreff)")
         dot.setVisible(!row.seen)
         mark.setVisible(workspace.messages.unified.get)
+        group.setVisible(getIndex == workspace.messages.serverFrom.get)
         mark.getStyleClass.setAll("account-mark", s"account-${accountIndex(row.account) % 6 + 1}")
         val reply: Seq[Node] = if row.answered then Seq(Glyphs("reply", 13, "muted")) else Nil
         replied.getChildren.setAll(reply*)

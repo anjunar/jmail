@@ -127,9 +127,31 @@ object MailIndex:
       val _ = s.rows(sql"delete from entry where folder_id = $folder and remote_id in (select value from json_each($gone))")
     for change <- changes.updated do
       val _ = s.rows(sql"update entry set flags = ${change.flags.system}, keywords = ${EnvelopeJson.flagsJson(change.flags)}, version = version + 1 where folder_id = $folder and remote_id = ${change.id.value} and pending = 0")
-    if changes.envelopes.nonEmpty then
-      val known = existing(folder, changes.envelopes.map(_.id))
-      val fresh = changes.envelopes.filterNot(e => known(e.id.value)).distinctBy(_.id.value)
+    insert(f, changes.envelopes)
+    f.syncToken.set(Some(changes.next.value))
+    f.more.set(changes.more || (f.more.get && changes.envelopes.nonEmpty))
+    val _ = s.save(f)
+    w.touched(folder)
+
+  /** Messages the server found for a search (10.8), outside what the sync brought so far: into the folder, without
+    * touching its token; the sync later meets them as known.
+    */
+  def found(folder: String, envelopes: Seq[RemoteEnvelope])(using w: Writing): Unit =
+    given s: Session = w.session
+    if envelopes.nonEmpty then
+      insert(s.get[Folder](UUID.fromString(folder)), envelopes)
+      w.touched(folder)
+
+  /** The store's ids of a folder's entries by the server's ids, for those the store holds. */
+  def entryIds(folder: String, remoteIds: Seq[RemoteId])(using s: Session): Map[RemoteId, String] =
+    val list = Json.Arr(remoteIds.map(id => Json.Str(id.value)).toVector).render
+    s.rows(sql"select id, remote_id from entry where folder_id = $folder and hidden = 0 and remote_id in (select value from json_each($list))")
+      .map(r => RemoteId(text(r, "remote_id")) -> text(r, "id")).toMap
+
+  private def insert(f: Folder, envelopes: Seq[RemoteEnvelope])(using s: Session): Unit =
+    if envelopes.nonEmpty then
+      val known = existing(f.id.get.toString, envelopes.map(_.id))
+      val fresh = envelopes.filterNot(e => known(e.id.value)).distinctBy(_.id.value)
       if fresh.nonEmpty then
         var row = nextFtsRow()
         val account = f.account.get
@@ -150,10 +172,6 @@ object MailIndex:
         }
         val _ = s.saveAll(entries)
         index(fresh.zip(contents))
-    f.syncToken.set(Some(changes.next.value))
-    f.more.set(changes.more || (f.more.get && changes.envelopes.nonEmpty))
-    val _ = s.save(f)
-    w.touched(folder)
 
   /** Flags of entries the user changed here, before the server confirms (10.5). */
   def setFlags(folder: String, ids: Seq[String], flags: Flags)(using w: Writing): Unit =
@@ -276,6 +294,16 @@ object MailIndex:
   // --- full text (9.5) ----------------------------------------------------------------------------------------------
 
   /** The newest `limit` entries of a folder whose content matches `query` (FTS5 syntax), newest first by arrival. */
+  def search(folders: Seq[String], query: String, limit: Int)(using s: Session): Vector[ListEntry] =
+    val list = Json.Arr(folders.map(Json.Str(_)).toVector).render
+    s.rows(sql"select e.id, e.folder_id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from (select rowid as r from content_fts where content_fts match $query) h join content c on c.fts_row = h.r join entry e on e.content_id = c.id where e.folder_id in (select value from json_each($list)) and e.hidden = 0 and (e.flags & 8) = 0 order by e.date desc, e.id desc limit cast($limit as integer)")
+      .map(listEntry)
+
+  /** What the user typed as an FTS5 query: every word as a prefix, all of them required; None without a word. */
+  def ftsQuery(text: String): Option[String] =
+    val words = text.split("\\s+").iterator.map(_.trim).filter(_.nonEmpty).map(w => "\"" + w.replace("\"", "\"\"") + "\"*").toVector
+    Option.when(words.nonEmpty)(words.mkString(" "))
+
   def search(folder: String, query: String, limit: Int)(using s: Session): Vector[ListEntry] =
     s.rows(sql"select e.id, e.folder_id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from (select rowid as r from content_fts where content_fts match $query order by rowid desc) h join content c on c.fts_row = h.r join entry e on e.content_id = c.id where e.folder_id = $folder and e.hidden = 0 and (e.flags & 8) = 0 limit cast($limit as integer)")
       .map(listEntry)

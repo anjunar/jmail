@@ -4,7 +4,7 @@ import scala.util.control.NonFatal
 
 import com.anjunar.jmail.core.{AccountSession, AccountStatus, Accounts}
 import com.anjunar.jmail.domain.{Address, Flags, FolderRole, MailError, MailException, Message, SystemFlag, Timestamp}
-import com.anjunar.jmail.spi.{AppThread, Log, LogLevel, RemoteEnvelope, RemoteFolder, Tasks}
+import com.anjunar.jmail.spi.{AppThread, Log, LogLevel, RemoteEnvelope, RemoteFolder, RemoteId, Tasks}
 import com.anjunar.jmail.store.{ListEntry, MailIndex, MailStore, StoreChange}
 import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyListProperty, ReadOnlyProperty, Subscription, computed}
 
@@ -57,6 +57,9 @@ final class MessageListModel(
   private val moreOf    = Property(false)
   private val errorOf   = Property(Option.empty[Message])
   private val unifiedOf = Property(false)
+  private val queryOf   = Property("")
+  private val serverAt  = Property(-1)
+  private val askingOf  = Property(false)
 
   val rows: ReadOnlyListProperty[MessageRow]   = rowsOf
   val loading: ReadOnlyProperty[Boolean]       = loadingOf
@@ -65,6 +68,12 @@ final class MessageListModel(
   val error: ReadOnlyProperty[Option[Message]] = errorOf
   /** The list spans several accounts: its rows carry the account's mark (DESIGN.md 7.4). */
   val unified: ReadOnlyProperty[Boolean]       = unifiedOf
+  /** The search the list shows, empty for the folder itself (7.9). */
+  val query: ReadOnlyProperty[String]          = queryOf
+  /** Where the hits that only the server found start in `rows`; -1 while there are none (7.9, "Vom Server"). */
+  val serverFrom: ReadOnlyProperty[Int]        = serverAt
+  /** The servers are still being searched. */
+  val searchingServer: ReadOnlyProperty[Boolean] = askingOf
 
   private type Target = (AccountSession, RemoteFolder)
 
@@ -77,6 +86,9 @@ final class MessageListModel(
   private var running    = Set.empty[(String, String)]
   private var generation = 0
   private var inboxWatch = Option.empty[Subscription]
+  private var serverHits = Map.empty[(String, String), Seq[RemoteId]]
+  private var asking     = Set.empty[(String, String)]
+  private var searchGen  = 0
 
   /** The inbox of every account whose folders are known, for the unified inbox. */
   private val inboxes: ReadOnlyProperty[Vector[Target]] = computed {
@@ -107,6 +119,38 @@ final class MessageListModel(
 
   /** New mail and changed flags. */
   def refresh(): Unit = sync(StepsPerRequest, shown)
+
+  /** Searches the folders shown (10.8): the local index at once, then each server; empty ends the search. */
+  def search(text: String): Unit =
+    val q = text.trim
+    if q != queryOf.get then
+      searchGen += 1
+      queryOf.set(q)
+      serverHits = Map.empty
+      asking = Set.empty
+      askingOf.set(false)
+      window = pageSize
+      reload()
+      if q.nonEmpty then shown.foreach(askServer)
+
+  private def askServer(target: Target): Unit =
+    val (session, folder) = target
+    if session.capabilities.get.forall(_.serverSearch) then
+      val key  = session.id -> folder.id
+      val mine = searchGen
+      val text = queryOf.get
+      asking += key
+      askingOf.set(true)
+      session.search(folder, text, ServerHits) { result =>
+        if mine == searchGen then
+          asking -= key
+          askingOf.set(asking.nonEmpty)
+          result match
+            case Right(hits) =>
+              serverHits += key -> hits
+              reload()
+            case Left(error) => log.log(LogLevel.Info, "list", s"server search: ${kindOf(error)}")
+      }
 
   // --- commands on rows (10.5): at once in the store, the bus redraws the list, the server follows -------------------
 
@@ -153,6 +197,12 @@ final class MessageListModel(
 
   private def show(key: Option[FolderKey]): Unit =
     generation += 1
+    searchGen += 1
+    queryOf.set("")
+    serverHits = Map.empty
+    asking = Set.empty
+    askingOf.set(false)
+    serverAt.set(-1)
     inboxWatch.foreach(_.close())
     inboxWatch = None
     rowsOf.clear()
@@ -190,6 +240,7 @@ final class MessageListModel(
     }
     if removed then reload()
     sync(StepsPerRequest, added)
+    if queryOf.get.nonEmpty then added.foreach(askServer)
 
   private def same(a: Target, b: Target): Boolean = a._1.id == b._1.id && a._2.id == b._2.id
 
@@ -235,12 +286,28 @@ final class MessageListModel(
       val size   = window
       val owners = local
       val ids    = owners.keys.toVector.sorted
+      val text   = queryOf.get
+      val found  = serverHits
+      val search = searchGen
       background { s =>
         given com.anjunar.scalaee.orm.Session = s
-        (MailIndex.top(ids, size), MailIndex.count(ids))
+        if text.isEmpty then (MailIndex.top(ids, size), MailIndex.count(ids), 0)
+        else
+          // The local hits first, newest first; then what only the servers found (7.9).
+          val local  = MailIndex.ftsQuery(text).fold(Vector.empty[ListEntry])(q => MailIndex.search(ids, q, size))
+          val have   = local.iterator.map(_.id).toSet
+          val remote = owners.toVector.flatMap { (localId, t) =>
+            val hits = found.getOrElse(t._1.id -> t._2.id, Nil)
+            if hits.isEmpty then Vector.empty
+            else
+              val byRemote = MailIndex.entryIds(localId, hits)
+              MailIndex.rows(hits.flatMap(byRemote.get))
+          }.filterNot(e => have(e.id)).sortBy(e => (-e.date, e.id))
+          (local ++ remote, (local.size + remote.size).toLong, local.size)
       } {
-        case Right((entries, count)) if mine == generation =>
+        case Right((entries, count, localHits)) if mine == generation && search == searchGen =>
           held = count
+          serverAt.set(if text.nonEmpty && entries.size > localHits then localHits else -1)
           rowsOf.setAll(entries.flatMap(e =>
             owners.get(e.folder).map((session, f) => MessageRow.of(e).copy(account = session.id, folder = f.id))))
           moreOf.set(remoteMore.nonEmpty || held > window)
@@ -266,6 +333,8 @@ final class MessageListModel(
 
 object MessageListModel:
   final val PageSize        = 100
+  /** Hits a server search brings at most, per folder. */
+  final val ServerHits      = 200
   /** Steps of one request that may bring nothing new (a pass over flags); then the list waits for the next request. */
   final val StepsPerRequest = 8
 

@@ -582,6 +582,22 @@ final class PresentationSpec extends AnyFunSuite:
         app.runAll()
         assert(store.state.session.get.navigation.get.folder.get == FolderRef("*", "inbox", ""))
 
+        // Search (7.9, 10.8): the subject is found locally; a word of the text only the server knows comes "from the server".
+        ws.messages.search("frag")
+        app.runAll()
+        assert(rows.map(_.subject) == Seq("Re: Frage") && ws.messages.serverFrom.get == -1)
+        ws.messages.search("danke")
+        app.runAll()
+        assert(rows.map(r => r.subject -> r.account) == Seq("Re: Frage" -> "a2") && ws.messages.serverFrom.get == 0, rows)
+        assert(!ws.messages.searchingServer.get)
+        assert(work.commands.exists(_.startsWith("UID SEARCH")))
+        ws.messages.search("nichts dergleichen")
+        app.runAll()
+        assert(rows.isEmpty)
+        ws.messages.search("")
+        app.runAll()
+        assert(rows.map(_.subject) == Seq("Re: Frage") && ws.messages.query.get.isEmpty)
+
         ws.close()
         accounts.close()
         container.select[MailStore].get.close()
