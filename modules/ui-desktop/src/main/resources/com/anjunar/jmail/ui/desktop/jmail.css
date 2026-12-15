@@ -215,13 +215,88 @@
 .unread-dot { -fx-fill: -jm-accent; }
 .list-note { -fx-text-fill: -jm-muted; }
 .list-group { -fx-text-fill: -jm-muted; -fx-font-size: 12px; -fx-font-weight: 600; -fx-padding: 10 0 6 26; }
-.composer { -fx-background-color: -jm-paper; }
-.composer-bar { -fx-padding: 10 12 10 12; -fx-background-color: -jm-canvas; -fx-border-color: -jm-line; -fx-border-width: 0 0 1 0; }
-.button.send { -fx-background-color: -jm-accent, -jm-accent; -fx-text-fill: -jm-on-accent; -fx-font-weight: 600; }
+/* --- composer (7.7): a card on the canvas; rows of 38 with hairlines, the strip, the text, the footer ------------ */
+
+.composer { -fx-background-color: -jm-canvas; -fx-padding: 8; }
+.composer-card { -fx-background-color: -jm-edge, -jm-panel; }
+.composer-row {
+  -fx-min-height: 38; -fx-pref-height: 38; -fx-padding: 0 16 0 20; -fx-spacing: 0;
+  -fx-border-color: transparent transparent -jm-line transparent;
+}
+.composer-row.files-row { -fx-min-height: 44; -fx-pref-height: -1; -fx-padding: 6 16 6 20; }
+.composer-label { -fx-text-fill: -jm-muted; -fx-min-width: 70; -fx-pref-width: 70; }
+.text-field.composer-field, .text-field.composer-field:focused {
+  -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0 4 0 0;
+  -fx-text-fill: -jm-text; -fx-prompt-text-fill: -jm-muted; -fx-highlight-fill: -jm-select-edge; -fx-highlight-text-fill: -jm-text;
+}
+.text-field.composer-subject { -fx-font-family: "Segoe UI Semibold"; }
+.combo-box.sender-box, .combo-box.sender-box:focused {
+  -fx-background-color: -jm-edge, -jm-well; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5; -fx-padding: 0 4 0 2;
+}
+.combo-box.sender-box:hover { -fx-background-color: -jm-edge, -jm-hover; }
+.combo-box.sender-box:focused { -fx-background-color: -jm-focus, -jm-focus, -jm-well; -fx-background-insets: -2, 0, 1; -fx-background-radius: 8, 6, 5; }
+.combo-box.sender-box .list-cell { -fx-padding: 3 6 3 8; -fx-graphic-text-gap: 8; }
+.combo-box.sender-box .arrow-button { -fx-background-color: transparent; -fx-padding: 0 8 0 2; }
+.combo-box.sender-box .arrow { -fx-background-color: -jm-muted; -fx-padding: 2 4 2 4; }
+.account-dot { -fx-fill: -jm-account-1; }
+.account-dot.account-2 { -fx-fill: -jm-account-2; }
+.account-dot.account-3 { -fx-fill: -jm-account-3; }
+.account-dot.account-4 { -fx-fill: -jm-account-4; }
+.account-dot.account-5 { -fx-fill: -jm-account-5; }
+.account-dot.account-6 { -fx-fill: -jm-account-6; }
+.button.link-button { -fx-background-color: transparent; -fx-padding: 4 6 4 6; -fx-text-fill: -jm-accent-text; -fx-font-family: "Segoe UI"; }
+.button.link-button:hover { -fx-underline: true; }
+.button.link-button:focused { -fx-background-color: -jm-focus, -jm-panel; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5; }
+.attachment.chip { -fx-min-height: 30; -fx-pref-height: 30; -fx-padding: 0 2 0 5; -fx-spacing: 6; }
+.attachment.chip .button.quiet { -fx-padding: 3 5 3 5; }
+.button.attach-add {
+  -fx-background-color: transparent; -fx-border-color: -jm-edge; -fx-border-style: segments(4, 3); -fx-border-radius: 6;
+  -fx-padding: 5 10 5 8; -fx-graphic-text-gap: 6; -fx-font-family: "Segoe UI"; -fx-text-fill: -jm-subtle; -fx-min-height: 30;
+}
+.button.attach-add:hover { -fx-background-color: -jm-hover; -fx-background-radius: 6; }
+.button.attach-add:focused { -fx-border-color: -jm-focus; -fx-border-style: solid; }
+
+.format-strip {
+  -fx-background-color: -jm-strip; -fx-padding: 5 12 5 14; -fx-min-height: 40;
+  -fx-border-color: transparent transparent -jm-line transparent;
+}
+.button.format:disabled { -fx-opacity: 0.55; }
+.format-letter { -fx-font-size: 14px; -fx-min-width: 16; -fx-alignment: center; -fx-text-fill: -jm-subtle; }
+.format-letter.bold { -fx-font-family: "Segoe UI Semibold"; }
+.format-letter.italic { -fx-font-style: italic; }
+.format-letter.underline { -fx-underline: true; }
+.segments { -fx-background-color: -jm-edge, -jm-panel; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5; -fx-padding: 2; -fx-spacing: 2; }
+.segments .toggle-button {
+  -fx-background-color: transparent; -fx-background-radius: 4; -fx-padding: 3 10 3 10; -fx-text-fill: -jm-subtle;
+  -fx-font-family: "Segoe UI";
+}
+.segments .toggle-button:selected { -fx-background-color: -jm-select; -fx-text-fill: -jm-accent-text; -fx-font-family: "Segoe UI Semibold"; }
+.segments .toggle-button:disabled { -fx-opacity: 0.55; }
+.segments .toggle-button:focused { -fx-background-color: -jm-focus, -jm-select; -fx-background-insets: 0, 1; }
+
+.text-area.composer-body, .text-area.composer-body:focused {
+  -fx-background-color: transparent; -fx-background-insets: 0; -fx-font-size: 14px; -fx-text-fill: -jm-text;
+  -fx-highlight-fill: -jm-select-edge; -fx-highlight-text-fill: -jm-text;
+}
+.text-area.composer-body .content { -fx-background-color: -jm-panel; -fx-padding: 18 24 18 24; -fx-background-radius: 0; }
+.text-area.composer-body .scroll-pane, .text-area.composer-body .scroll-pane > .viewport { -fx-background-color: transparent; }
+.composer-problem { -fx-padding: 8 20 0 20; }
+
+.composer-foot {
+  -fx-padding: 10 14 10 14; -fx-background-color: -jm-panel; -fx-background-radius: 0 0 7 7;
+  -fx-border-color: -jm-line transparent transparent transparent;
+}
+.composer-foot .card-meta { -fx-text-fill: -jm-muted; }
+.button.send { -fx-background-color: -jm-accent, -jm-accent; -fx-padding: 6 8 6 14; -fx-font-family: "Segoe UI Semibold"; }
 .button.send:hover { -fx-background-color: -jm-accent-hover, -jm-accent-hover; }
+.button.send:focused { -fx-background-color: -jm-focus, -jm-on-accent, -jm-accent; -fx-background-insets: -2, 0, 1; }
+.button.send .label { -fx-text-fill: -jm-on-accent; -fx-font-family: "Segoe UI Semibold"; }
 .button.send .glyph .glyph-stroke { -fx-stroke: -jm-on-accent; }
-.composer-body { -fx-font-size: 14px; }
-.composer-body .content { -fx-padding: 10; }
+.button.send .kbd { -fx-background-color: -jm-accent-hover; -fx-border-color: -jm-on-accent; -fx-border-width: 1; -fx-border-radius: 4; -fx-opacity: 0.9; }
+.kbd { -fx-font-family: "Monospaced"; -fx-font-size: 11px; -fx-padding: 0 5 0 5; -fx-background-radius: 4; }
+.button.plain { -fx-background-color: transparent; -fx-font-family: "Segoe UI"; -fx-text-fill: -jm-subtle; -fx-padding: 6 12 6 12; }
+.button.plain:hover { -fx-background-color: -jm-hover; -fx-background-radius: 6; }
+.button.plain:focused { -fx-background-color: -jm-focus, -jm-panel; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5; }
 .undo-bar { -fx-padding: 6 10 6 10; -fx-background-color: -jm-raised; -fx-background-radius: 8; -fx-border-color: -jm-line; -fx-border-radius: 8; -fx-spacing: 10; -fx-alignment: center-left; }
 .thread { -fx-padding: 4 0 4 0; }
 .thread-item { -fx-padding: 3 8 3 8; -fx-background-radius: 6; -fx-cursor: hand; }

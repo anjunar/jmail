@@ -115,6 +115,9 @@ object Texts:
   def longDate(t: Timestamp): String =
     if t.epochMillis <= 0 then "" else Instant.ofEpochMilli(t.epochMillis).atZone(zone).format(full)
 
+  /** The time of day, as in the footer of the composer ("Entwurf gespeichert, 14:31"). */
+  def clock(millis: Long): String = Instant.ofEpochMilli(millis).atZone(zone).format(time)
+
   def size(bytes: Long): String =
     if bytes < 1024 then s"$bytes B"
     else if bytes < 1024 * 1024 then s"${(bytes + 512) / 1024} KB"
