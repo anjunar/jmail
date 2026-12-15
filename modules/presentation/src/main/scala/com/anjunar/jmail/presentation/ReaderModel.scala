@@ -63,6 +63,18 @@ final class ReaderModel(
   /** The messages of the open message's conversation, oldest first; empty for a message on its own. */
   val conversation: ReadOnlyListProperty[ConversationRow] = threadOf
 
+  /** The open message as the source of a reply or forward: its key, envelope and text (HTML as text). None while it
+    * loads.
+    */
+  def composeSource: Option[ComposeSource] =
+    for
+      key  <- navigation.message.get
+      c    <- current
+      body <- c.body
+    yield ComposeSource(key, c.envelope, body match
+      case MailDocument.Body.Plain(t) => t
+      case MailDocument.Body.Html(h)  => Quoting.htmlText(h))
+
   /** Another message of the conversation into the reading pane. */
   def openInConversation(row: ConversationRow): Unit = if !row.current then navigation.message.set(Some(row.key))
 

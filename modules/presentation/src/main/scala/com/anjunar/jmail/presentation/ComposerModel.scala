@@ -1,0 +1,345 @@
+package com.anjunar.jmail.presentation
+
+import java.util.Locale
+
+import com.anjunar.jmail.core.{AccountSession, Accounts}
+import com.anjunar.jmail.domain.{Address, MailError, Message, Timestamp}
+import com.anjunar.jmail.mime.{Addresses, MimeCharsets, MimeWriter, OutgoingAttachment, OutgoingMessage}
+import com.anjunar.jmail.spi.{Clock, Crypto, RemoteEnvelope, RemoteFolder}
+import com.anjunar.jmail.state.{AccountState, ComposeSettings, Identity}
+import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyProperty}
+
+enum ComposeKind:
+  case New, Reply, ReplyAll, Forward
+
+/** The message a new one refers to: its key, its envelope and its text, as the reading pane has them. */
+final case class ComposeSource(key: MessageKey, envelope: RemoteEnvelope, text: String)
+
+/** A sender: an account and one of its identities. */
+final case class Sender(account: String, identity: Int, address: Address, signature: String):
+  def label: String = MimeWriter.address(address)
+
+/** The draft as a property object (12.6). The recipients are the text the user types; they are read with the parser
+  * that reads mail (`jmail-mime`) when the message is checked. The body is the editor's text: the plain-text editor now,
+  * the document of ember in JavaFX once it is there (11.9).
+  */
+final class Draft:
+  val sender      = Property(Option.empty[Sender])
+  val to          = Property("")
+  val cc          = Property("")
+  val bcc         = Property("")
+  val subject     = Property("")
+  val body        = Property("")
+  val attachments = ListProperty[OutgoingAttachment]()
+
+/** Where the composer is. `Queued`: in the outbox, sending can be undone until `until`. */
+enum ComposerState:
+  case Editing
+  case Saving
+  case Queued(account: String, outboxId: Long, until: Long)
+  case Sent
+
+/** The composer (11.9, 12.2): the draft, its check, sending through the outbox with its pause to undo, saving to the
+  * Drafts folder. On the app thread.
+  */
+final class ComposerModel(
+    accounts: Accounts,
+    accountStates: () => Seq[AccountState],
+    compose: ComposeSettings,
+    crypto: Crypto,
+    clock: Clock,
+    charsets: MimeCharsets,
+    /** The offset of the system's zone at a moment, in minutes: the view module knows zones (5.3). */
+    offset: Long => Int):
+
+  val draft = Draft()
+
+  private val stateOf    = Property[ComposerState](ComposerState.Editing)
+  private val problemOf  = Property(Option.empty[Message])
+  private val sendersOf  = ListProperty[Sender]()
+
+  val state: ReadOnlyProperty[ComposerState]  = stateOf
+  /** Why the message cannot go: a catalogue key with its arguments. */
+  val problem: ReadOnlyProperty[Option[Message]] = problemOf
+  /** Every identity of every account, for the sender's choice. */
+  val senders: ListProperty[Sender] = sendersOf
+
+  // The context of a reply or forward.
+  private var source     = Option.empty[ComposeSource]
+  private var kind       = ComposeKind.New
+  private var savedDraft = Option.empty[(RemoteFolder, String)]
+
+  /** Fills the draft for a new message, a reply, a reply to all or a forward. `account`: the account whose identity
+    * sends a new message; for a reply the account of the message, its identity by the address it went to.
+    */
+  def start(kind: ComposeKind, from: Option[ComposeSource], account: Option[String]): Unit =
+    this.kind = kind
+    source = from
+    sendersOf.setAll(allSenders())
+    val accountOf = from.map(_.key.folder.account).orElse(account).filter(_.nonEmpty)
+    val mine = from.toSeq.flatMap(s => s.envelope.to ++ s.envelope.cc).map(a => lower(a.mailbox)).toSet
+    val chosen =
+      sendersOf.iterator.find(s => accountOf.contains(s.account) && mine.contains(lower(s.address.mailbox)))
+        .orElse(sendersOf.iterator.find(s => accountOf.contains(s.account)))
+        .orElse(sendersOf.iterator.nextOption())
+    draft.sender.set(chosen)
+    val own = sendersOf.iterator.map(s => lower(s.address.mailbox)).toSet
+    from.foreach { s =>
+      val e = s.envelope
+      kind match
+        case ComposeKind.Reply =>
+          draft.to.set(list(if e.replyTo.nonEmpty then e.replyTo else e.from))
+          draft.subject.set(Quoting.reply(e.subject))
+          draft.body.set(Quoting.quote(s.text, e.from.headOption, e.date))
+        case ComposeKind.ReplyAll =>
+          val first = if e.replyTo.nonEmpty then e.replyTo else e.from
+          val toAll = (first ++ e.to).filterNot(a => own(lower(a.mailbox))).distinctBy(a => lower(a.mailbox))
+          val ccAll = e.cc.filterNot(a => own(lower(a.mailbox)) || toAll.exists(t => lower(t.mailbox) == lower(a.mailbox)))
+          draft.to.set(list(if toAll.nonEmpty then toAll else first))
+          draft.cc.set(list(ccAll))
+          draft.subject.set(Quoting.reply(e.subject))
+          draft.body.set(Quoting.quote(s.text, e.from.headOption, e.date))
+        case ComposeKind.Forward =>
+          draft.subject.set(Quoting.forward(e.subject))
+          draft.body.set(Quoting.forwarded(s.text, e))
+        case ComposeKind.New => ()
+    }
+    chosen.filter(_.signature.nonEmpty).foreach(s => draft.body.set(Quoting.withSignature(draft.body.get, s.signature)))
+    problemOf.set(None)
+    stateOf.set(ComposerState.Editing)
+
+  def attach(name: String, mimeType: String, bytes: Array[Byte]): Unit =
+    draft.attachments.add(OutgoingAttachment(name, if mimeType.nonEmpty then mimeType else Quoting.mimeTypeOf(name), bytes))
+
+  def detach(index: Int): Unit =
+    val now = draft.attachments.snapshot
+    if index >= 0 && index < now.size then draft.attachments.setAll(now.patch(index, Nil, 1))
+
+  /** The message as it would go, or why it cannot. */
+  def check(): Either[Message, (Sender, OutgoingMessage, Seq[Address])] =
+    for
+      sender <- draft.sender.get.toRight(Message("compose.noSender"))
+      to     <- parse(draft.to.get, "compose.to")
+      cc     <- parse(draft.cc.get, "compose.cc")
+      bcc    <- parse(draft.bcc.get, "compose.bcc")
+      _      <- Either.cond((to ++ cc ++ bcc).nonEmpty, (), Message("compose.noRecipient"))
+    yield (sender, message(sender, to, cc), bcc)
+
+  /** Into the outbox; it goes after the pause of the settings, which `undo` can stop. */
+  def send(): Unit =
+    if stateOf.get == ComposerState.Editing then
+      check() match
+        case Left(m) => problemOf.set(Some(m))
+        case Right((sender, message, bcc)) =>
+          accounts.session(sender.account) match
+            case None => problemOf.set(Some(Message("compose.noAccount")))
+            case Some(session) =>
+              problemOf.set(None)
+              stateOf.set(ComposerState.Saving)
+              val delay = math.max(compose.undoSendSeconds.get, 0) * 1000L
+              session.send(message, bcc, answered(session), savedDraft.toSeq, delay) {
+                case Right(id) => stateOf.set(ComposerState.Queued(sender.account, id, clock.now().epochMillis + delay))
+                case Left(e) =>
+                  stateOf.set(ComposerState.Editing)
+                  problemOf.set(Some(Message("compose.failed", Seq(MessageListModel.kindOf(e)))))
+              }
+
+  /** Takes a queued message back for editing; false when it has gone already. */
+  def undo(done: Boolean => Unit): Unit =
+    stateOf.get match
+      case ComposerState.Queued(account, id, _) =>
+        accounts.session(account) match
+          case Some(session) =>
+            session.unsend(id) { item =>
+              stateOf.set(if item.isDefined then ComposerState.Editing else ComposerState.Sent)
+              done(item.isDefined)
+            }
+          case None => done(false)
+      case _ => done(false)
+
+  /** The pause is over: the composer has nothing left to undo. */
+  def settled(): Unit = stateOf.get match
+    case _: ComposerState.Queued => stateOf.set(ComposerState.Sent)
+    case _ => ()
+
+  /** Into the Drafts folder of the sender's account, replacing the draft saved before. */
+  def saveDraft(done: Either[MailError, Unit] => Unit): Unit =
+    draft.sender.get.flatMap(s => accounts.session(s.account).map(s -> _)) match
+      case None => done(Left(MailError.Unsupported("an account to save in")))
+      case Some((sender, session)) =>
+        val to  = parse(draft.to.get, "compose.to").getOrElse(Nil)
+        val cc  = parse(draft.cc.get, "compose.cc").getOrElse(Nil)
+        val msg = message(sender, to, cc)
+        session.saveDraft(msg, savedDraft.toSeq) { r =>
+          // The new draft's entry comes with the next sync of the folder; the old one is gone.
+          if r.isRight then savedDraft = None
+          done(r)
+        }
+
+  private def answered(session: AccountSession): Seq[(RemoteFolder, String)] =
+    if kind == ComposeKind.Reply || kind == ComposeKind.ReplyAll then
+      source.flatMap(s => session.folders.iterator.find(_.id == s.key.folder.folder).map(_ -> s.key.id)).toSeq
+    else Nil
+
+  private def message(sender: Sender, to: Seq[Address], cc: Seq[Address]): OutgoingMessage =
+    val e   = source.map(_.envelope)
+    val now = clock.now().epochMillis
+    val reply = kind == ComposeKind.Reply || kind == ComposeKind.ReplyAll
+    OutgoingMessage(
+      from = Seq(sender.address),
+      to = to,
+      cc = cc,
+      subject = draft.subject.get,
+      date = now,
+      offset = offset(now),
+      messageId = MimeWriter.messageId(crypto.random(16), sender.address.domain),
+      text = draft.body.get,
+      attachments = draft.attachments.snapshot,
+      inReplyTo = if reply then e.flatMap(_.messageId).map(Quoting.bare) else None,
+      references = if reply then e.toSeq.flatMap(x => (x.references ++ x.messageId).map(Quoting.bare)).distinct else Nil)
+
+  private def parse(text: String, field: String): Either[Message, Seq[Address]] =
+    if text.trim.isEmpty then Right(Nil)
+    else
+      // One address per part the user separated; the parser of mail reads each (a group would be a list of its own).
+      val parts = Quoting.splitRecipients(text).map(p => p -> Addresses.parse(p, charsets))
+      parts.find((_, found) => found.size != 1 || found.exists(a => a.local.isEmpty || a.domain.isEmpty || !a.domain.contains('.'))) match
+        case Some((part, _)) => Left(Message("compose.badAddress", Seq(field, part)))
+        case None            => Right(parts.flatMap(_._2))
+
+  private def allSenders(): Seq[Sender] =
+    accountStates().flatMap { a =>
+      val ids = a.identities.snapshot
+      val usable = if ids.nonEmpty then ids else Seq(Identity(a.name.get, a.auth.get.user, ""))
+      usable.zipWithIndex.flatMap { (i, n) =>
+        Addresses.parse(i.address, charsets).headOption.filter(x => x.local.nonEmpty && x.domain.nonEmpty).map { x =>
+          Sender(a.id.get, n, Address(Option(i.name).filter(_.nonEmpty).orElse(x.name), x.local, x.domain), i.signature)
+        }
+      }
+    }
+
+  private def list(xs: Seq[Address]): String = xs.map(MimeWriter.address).mkString(", ")
+  private def lower(s: String): String = s.toLowerCase(Locale.ROOT)
+
+/** Quoting and subjects of replies and forwards (11.9): the original's text below, quoted with "> ". */
+object Quoting:
+  def reply(subject: String): String = if prefixed(subject, Seq("re:", "aw:")) then subject else s"Re: $subject"
+  def forward(subject: String): String = if prefixed(subject, Seq("fwd:", "fw:", "wg:")) then subject else s"Fwd: $subject"
+
+  private def prefixed(s: String, ps: Seq[String]): Boolean =
+    val l = s.trim.toLowerCase(Locale.ROOT)
+    ps.exists(l.startsWith)
+
+  def quote(text: String, from: Option[Address], date: Timestamp): String =
+    val who = from.map(a => a.name.filter(_.nonEmpty).getOrElse(a.mailbox)).getOrElse("")
+    val head = s"$who schrieb:"
+    val body = lines(text).map(l => if l.startsWith(">") then s">$l" else if l.isEmpty then ">" else s"> $l").mkString("\n")
+    s"\n\n$head\n$body\n"
+
+  def forwarded(text: String, e: RemoteEnvelope): String =
+    val head = Seq(
+      "-------- Weitergeleitete Nachricht --------",
+      s"Betreff: ${e.subject}",
+      s"Von: ${e.from.map(MimeWriter.address).mkString(", ")}",
+      s"An: ${e.to.map(MimeWriter.address).mkString(", ")}") ++
+      (if e.cc.nonEmpty then Seq(s"Kopie: ${e.cc.map(MimeWriter.address).mkString(", ")}") else Nil)
+    s"\n\n${head.mkString("\n")}\n\n$text\n"
+
+  /** The signature below the text, after the separator of RFC 3676 4.3 ("-- "), above a quote. */
+  def withSignature(body: String, signature: String): String =
+    val sig = s"\n\n-- \n$signature"
+    if body.startsWith("\n\n") then sig + body else body + sig
+
+  def bare(id: String): String = id.trim.stripPrefix("<").stripSuffix(">")
+
+  /** Recipients as the user separated them (comma or semicolon outside quotes and angle brackets). */
+  def splitRecipients(text: String): Seq[String] =
+    val parts = Vector.newBuilder[String]
+    val b = new StringBuilder
+    var quoted = false
+    var angle = 0
+    text.foreach { c =>
+      if c == '"' then quoted = !quoted
+      if !quoted && c == '<' then angle += 1
+      if !quoted && c == '>' && angle > 0 then angle -= 1
+      if !quoted && angle == 0 && (c == ',' || c == ';') then
+        parts += b.toString
+        b.clear()
+      else b.append(c)
+    }
+    parts += b.toString
+    parts.result().map(_.trim).filter(_.nonEmpty)
+
+  /** Text from HTML for a quote: blocks become lines, tags go, the common entities are read. Tolerant, no tree. */
+  def htmlText(html: String): String =
+    val out = new StringBuilder
+    var i = 0
+    val lowerHtml = html.toLowerCase(Locale.ROOT)
+    while i < html.length do
+      val c = html.charAt(i)
+      if c == '<' then
+        val end = html.indexOf('>', i)
+        if end < 0 then i = html.length
+        else
+          val tag = lowerHtml.substring(i + 1, end).trim
+          val name = tag.stripPrefix("/").takeWhile(ch => ch.isLetterOrDigit)
+          if (name == "script" || name == "style") && !tag.startsWith("/") then
+            val close = lowerHtml.indexOf(s"</$name", end)
+            i = if close < 0 then html.length else html.indexOf('>', close) + 1
+          else
+            if Set("br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table")(name) then out.append('\n')
+            i = end + 1
+      else if c == '&' then
+        val end = html.indexOf(';', i)
+        val entity = if end > i && end - i < 10 then html.substring(i + 1, end) else ""
+        val decoded = entity match
+          case "amp" => "&"
+          case "lt" => "<"
+          case "gt" => ">"
+          case "quot" => "\""
+          case "nbsp" => " "
+          case "apos" | "#39" => "'"
+          case e if e.startsWith("#x") || e.startsWith("#X") =>
+            scala.util.Try(Integer.parseInt(e.drop(2), 16)).toOption.filter(Character.isValidCodePoint).map(cp => new String(Character.toChars(cp))).getOrElse("")
+          case e if e.startsWith("#") => e.drop(1).toIntOption.filter(Character.isValidCodePoint).map(cp => new String(Character.toChars(cp))).getOrElse("")
+          case _ => ""
+        if decoded.nonEmpty then
+          out.append(decoded)
+          i = end + 1
+        else
+          out.append('&')
+          i += 1
+      else
+        out.append(if c == '\r' || c == '\n' || c == '\t' then ' ' else c)
+        i += 1
+    lines(out.toString).map(_.trim).mkString("\n").replace("\n\n\n", "\n\n").trim
+
+  def mimeTypeOf(name: String): String =
+    name.toLowerCase(Locale.ROOT).reverse.takeWhile(_ != '.').reverse match
+      case "pdf" => "application/pdf"
+      case "png" => "image/png"
+      case "jpg" | "jpeg" => "image/jpeg"
+      case "gif" => "image/gif"
+      case "txt" => "text/plain"
+      case "html" | "htm" => "text/html"
+      case "zip" => "application/zip"
+      case "doc" => "application/msword"
+      case "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      case "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      case "csv" => "text/csv"
+      case "ics" => "text/calendar"
+      case _ => "application/octet-stream"
+
+  private def lines(text: String): Seq[String] =
+    val b = Vector.newBuilder[String]
+    val cur = new StringBuilder
+    var k = 0
+    while k < text.length do
+      val c = text.charAt(k)
+      if c == '\n' then
+        b += cur.toString
+        cur.clear()
+      else if c != '\r' then cur.append(c)
+      k += 1
+    b += cur.toString
+    b.result()

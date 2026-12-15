@@ -198,6 +198,7 @@ final class PresentationSpec extends AnyFunSuite:
       .mock[Log](log)
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
+      .mock[Clock](ManualClock(1796720400000L))
       .mock[Charsets](JdkTestCharsets)
       .mock[TransportConnector](server.connector)
       .run { container =>
@@ -308,6 +309,7 @@ final class PresentationSpec extends AnyFunSuite:
       .mock[Log](log)
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
+      .mock[Clock](ManualClock(1796720400000L))
       .mock[Charsets](JdkTestCharsets)
       .mock[TransportConnector](connector)
       .run { container =>
@@ -410,6 +412,7 @@ final class PresentationSpec extends AnyFunSuite:
       .mock[Log](log)
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
+      .mock[Clock](ManualClock(1796720400000L))
       .mock[Charsets](JdkTestCharsets)
       .mock[TransportConnector](connector)
       .run { container =>
@@ -543,6 +546,7 @@ final class PresentationSpec extends AnyFunSuite:
       .mock[Log](log)
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
+      .mock[Clock](ManualClock(1796720400000L))
       .mock[Charsets](JdkTestCharsets)
       .mock[TransportConnector](connector)
       .run { container =>
@@ -654,6 +658,7 @@ final class PresentationSpec extends AnyFunSuite:
       .mock[Log](MemoryLog())
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
+      .mock[Clock](ManualClock(1796720400000L))
       .mock[Charsets](JdkTestCharsets)
       .mock[TransportConnector](server.connector)
       .run { container =>
@@ -699,7 +704,7 @@ final class PresentationSpec extends AnyFunSuite:
       def close(): Unit = ()
     val app  = ManualAppThread()
     val mail = SqliteMailStore(files, OffAppTasks(app), app, MemoryLog())
-    val ws   = WorkspaceModel(accounts, store, com.anjunar.jmail.mime.MimeCharsets.builtin, mail, OffAppTasks(app), app, MemoryLog())
+    val ws   = WorkspaceModel(accounts, store, com.anjunar.jmail.mime.MimeCharsets.builtin, mail, OffAppTasks(app), app, MemoryLog(), TestCrypto(), ManualClock(1796720400000L))
     ws.start()
     assert(ws.notices.snapshot.map(_.key) == Vector("state.corrupt"))
     ws.dismiss(ws.notices(0))

@@ -5,7 +5,7 @@ import java.util.Locale
 import com.anjunar.jmail.core.Accounts
 import com.anjunar.jmail.domain.{FolderRole, Message}
 import com.anjunar.jmail.mime.MimeCharsets
-import com.anjunar.jmail.spi.{AppThread, Charsets, Log, Tasks}
+import com.anjunar.jmail.spi.{AppThread, Charsets, Clock, Crypto, Log, Tasks}
 import com.anjunar.jmail.store.MailStore
 import com.anjunar.jmail.state.{AccountState, FolderRef, Identity, PasswordAuth, Security, ServerSettings, Settings, StateStore}
 import com.anjunar.scalaee.cdi.context.ApplicationScoped
@@ -23,7 +23,9 @@ final class WorkspaceModel(
     mail: MailStore,
     tasks: Tasks,
     appThread: AppThread,
-    log: Log):
+    log: Log,
+    crypto: Crypto,
+    clock: Clock):
   private val state = store.state
 
   val navigation: Navigation      = Navigation()
@@ -59,6 +61,17 @@ final class WorkspaceModel(
 
   def dismiss(notice: Message): Unit = noticesOf.remove(notice)
 
+  /** A composer (11.9): a new message, or a reply or forward of the open message. `offset`: the zone of the system in
+    * minutes at a moment, from the view module (5.3).
+    */
+  def composer(kind: ComposeKind, offset: Long => Int): ComposerModel =
+    val c = ComposerModel(accounts, () => state.accounts.snapshot, settings.compose.get, crypto, clock, charsets, offset)
+    val from = if kind == ComposeKind.New then None else reader.composeSource
+    val account = navigation.folder.get.map(_.account).filter(a => a.nonEmpty && a != WorkspaceModel.AllAccounts)
+      .orElse(accounts.sessions.iterator.nextOption().map(_.id))
+    c.start(if from.isEmpty then ComposeKind.New else kind, from, account)
+    c
+
   /** The password of an account, from the login prompt; the session tries again at once. */
   def login(account: String, password: Array[Char]): Unit = accounts.setPassword(account, password)
 
@@ -70,7 +83,8 @@ final class WorkspaceModel(
     val id    = Iterator.from(1).map(n => s"a$n").find(!taken(_)).get
     val name  = if form.name.trim.nonEmpty then form.name.trim else form.address.trim
     state.accounts.add(AccountState.of(id, name, ServerSettings(form.host.trim, form.port, form.security),
-      ServerSettings(port = 465), PasswordAuth(form.user.trim, ""), Seq(Identity(name, form.address.trim, ""))))
+      form.outgoing.getOrElse(WorkspaceModel.outgoingFor(form.host.trim)), PasswordAuth(form.user.trim, ""),
+      Seq(Identity(name, form.address.trim, ""))))
     store.scheduleSave()
     accounts.setPassword(id, form.password)
     java.util.Arrays.fill(form.password, '\u0000')
@@ -127,11 +141,17 @@ final case class AccountForm(
     port: Int,
     security: Security,
     user: String,
-    password: Array[Char])
+    password: Array[Char],
+    /** The outgoing server; by default the incoming one's name with `smtp.` for `imap.`, port 465 (RFC 8314). */
+    outgoing: Option[ServerSettings] = None)
 
 object WorkspaceModel:
   /** The account of a remembered folder over all accounts, such as the unified inbox. */
   final val AllAccounts = "*"
+
+  def outgoingFor(incoming: String): ServerSettings =
+    val host = if incoming.startsWith("imap.") then "smtp." + incoming.drop(5) else incoming
+    ServerSettings(host, 465, Security.Implicit)
 
   def roleId(role: FolderRole): String = role.toString.toLowerCase(Locale.ROOT)
   def roleOf(id: String): Option[FolderRole] = FolderRole.values.find(r => roleId(r) == id && r != FolderRole.None)
@@ -149,6 +169,8 @@ class DefaultViewModels(
     mail: MailStore,
     tasks: Tasks,
     appThread: AppThread,
-    log: Log
+    log: Log,
+    crypto: Crypto,
+    clock: Clock
 ) extends ViewModels:
-  def workspace(): WorkspaceModel = WorkspaceModel(accounts, store, MimeCharsets(charsets), mail, tasks, appThread, log)
+  def workspace(): WorkspaceModel = WorkspaceModel(accounts, store, MimeCharsets(charsets), mail, tasks, appThread, log, crypto, clock)

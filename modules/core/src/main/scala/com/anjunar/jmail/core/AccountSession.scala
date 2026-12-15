@@ -338,9 +338,11 @@ final class AccountSession(
   private var sendFailures = 0
 
   /** Freezes a message into bytes and puts it into the outbox; it goes after `delayMillis` (the pause in which it can
-    * be undone), now or at the next contact. `done` gets its id in the outbox.
+    * be undone), now or at the next contact. `answered`: the messages it answers, `drafts` the drafts it replaces
+    * (folder and store entry). `done` gets its id in the outbox.
     */
-  def send(message: OutgoingMessage, bcc: Seq[Address], after: OutboxAfter, delayMillis: Long)(done: Either[MailError, Long] => Unit): Unit =
+  def send(message: OutgoingMessage, bcc: Seq[Address], answered: Seq[(RemoteFolder, String)], drafts: Seq[(RemoteFolder, String)],
+      delayMillis: Long)(done: Either[MailError, Long] => Unit): Unit =
     if closed then done(Left(MailError.Cancelled))
     else
       tasks.worker(s"account-$id-send", () =>
@@ -351,7 +353,11 @@ final class AccountSession(
             val from      = message.from.headOption.map(_.mailbox).getOrElse("")
             val utf8      = (from +: everyone).exists(_.exists(_ > 127))
             val due       = now() + math.max(delayMillis, 0L)
-            Right(mail.write(Outbox.add(id, message.subject, SubmissionEnvelope(from, everyone, utf8), bytes, after, due)) -> due)
+            val queued = mail.write {
+              val after = OutboxAfter(answered.map((f, e) => MailIndex.folder(id, f) -> e), drafts.map((f, e) => MailIndex.folder(id, f) -> e))
+              Outbox.add(id, message.subject, SubmissionEnvelope(from, everyone, utf8), bytes, after, due)
+            }
+            Right(queued -> due)
           catch
             case e: MailException => Left(e.error)
             case NonFatal(e) =>
@@ -362,6 +368,27 @@ final class AccountSession(
           done(result.map(_._1))
         }
       )
+
+  /** Saves a draft in the Drafts folder (12.6) as a message flagged `\Draft`, and drops the draft it replaces. Needs
+    * the server; `done` tells whether it went.
+    */
+  def saveDraft(message: OutgoingMessage, replaces: Seq[(RemoteFolder, String)])(done: Either[MailError, Unit] => Unit): Unit =
+    folders.iterator.find(_.role == FolderRole.Drafts) match
+      case None => done(Left(MailError.FolderNotFound("Drafts")))
+      case Some(drafts) =>
+        call { b =>
+          val bytes = MimeWriter.write(message)
+          b.perform(Seq(RemoteOperation.Append(drafts, bytes, Flags(SystemFlag.Draft.bit | SystemFlag.Seen.bit, Set.empty))), cancel) match
+            case Seq(OperationOutcome.Failed(e)) => MailException.raise(e)
+            case _ =>
+          if replaces.nonEmpty then
+            val _ = mail.write {
+              replaces.groupBy(_._1).map((f, xs) => Operations.destroy(MailIndex.folder(id, f), xs.map(_._2))).sum
+            }
+        } { result =>
+          if result.isRight then flushOperations()
+          done(result)
+        }
 
   /** Undo send: the message back from the outbox while it waits; None once it is on its way. */
   def unsend(outboxId: Long)(done: Option[OutboxItem] => Unit): Unit =

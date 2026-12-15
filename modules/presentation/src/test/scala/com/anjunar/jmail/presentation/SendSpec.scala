@@ -12,7 +12,7 @@ import com.anjunar.jmail.sasl.PlainMechanism
 import com.anjunar.jmail.smtp.SmtpSubmission
 import com.anjunar.jmail.spi.*
 import com.anjunar.jmail.spi.testkit.*
-import com.anjunar.jmail.store.{MailIndex, MailStore, Outbox, OutboxAfter, SqliteMailStore}
+import com.anjunar.jmail.store.{MailIndex, MailStore, Outbox, SqliteMailStore}
 
 /** Sending (10.6) through the account session: the outbox in the store, the pause to undo, SMTP, then the copy in Sent,
   * the answered mark and offline sending at the next contact.
@@ -92,7 +92,7 @@ final class SendSpec extends AnyFunSuite:
       w.start()
       val entry = w.inboxEntry
       var queued = Option.empty[Either[MailError, Long]]
-      w.session.send(answer("Ja, gern."), Seq(Address(None, "carla", "example.org")), OutboxAfter(answered = Seq(w.inboxId -> entry)),
+      w.session.send(answer("Ja, gern."), Seq(Address(None, "carla", "example.org")), Seq(w.folder(FolderRole.Inbox) -> entry), Nil,
         delayMillis = 10000)(r => queued = Some(r))
       w.app.runAll()
       assert(queued.exists(_.isRight) && w.outbox == Vector(Outbox.Queued))
@@ -115,7 +115,7 @@ final class SendSpec extends AnyFunSuite:
     try
       w.start()
       var id = 0L
-      w.session.send(answer("Doch nicht."), Nil, OutboxAfter(), delayMillis = 10000)(r => id = r.toOption.get)
+      w.session.send(answer("Doch nicht."), Nil, Nil, Nil, delayMillis = 10000)(r => id = r.toOption.get)
       w.app.runAll()
       var back = Option.empty[Option[String]]
       w.session.unsend(id)(r => back = Some(r.map(_.subject)))
@@ -123,7 +123,7 @@ final class SendSpec extends AnyFunSuite:
       assert(back.contains(Some("Re: Frage")) && w.outbox.isEmpty)
       w.later(20000)
       assert(w.smtp.received.isEmpty)
-      w.session.send(answer("Jetzt aber."), Nil, OutboxAfter(), delayMillis = 0)(r => id = r.toOption.get)
+      w.session.send(answer("Jetzt aber."), Nil, Nil, Nil, delayMillis = 0)(r => id = r.toOption.get)
       w.app.runAll()
       w.later(100)
       w.session.unsend(id)(r => back = Some(r.map(_.subject)))
@@ -137,7 +137,7 @@ final class SendSpec extends AnyFunSuite:
     try
       w.start()
       w.offline = true
-      w.session.send(answer("Später."), Nil, OutboxAfter(), delayMillis = 0)(_ => ())
+      w.session.send(answer("Später."), Nil, Nil, Nil, delayMillis = 0)(_ => ())
       w.app.runAll()
       w.later(100)
       assert(w.smtp.received.isEmpty && w.outbox == Vector(Outbox.Queued))
@@ -154,12 +154,12 @@ final class SendSpec extends AnyFunSuite:
     try
       w.start()
       w.smtp.refuse = Set("bob@example.org")
-      w.session.send(answer("Nein."), Nil, OutboxAfter(), delayMillis = 0)(_ => ())
+      w.session.send(answer("Nein."), Nil, Nil, Nil, delayMillis = 0)(_ => ())
       w.app.runAll()
       w.later(100)
       assert(w.outbox == Vector(Outbox.Refused))
       assert(w.notices.map(_.key) == Seq("send.refused"))
-      w.session.send(answer("Teils."), Seq(Address(None, "carla", "example.org")), OutboxAfter(), delayMillis = 0)(_ => ())
+      w.session.send(answer("Teils."), Seq(Address(None, "carla", "example.org")), Nil, Nil, delayMillis = 0)(_ => ())
       w.app.runAll()
       w.later(100)
       assert(w.smtp.received.map(_.recipients) == Seq(Vector("carla@example.org")))
