@@ -117,8 +117,8 @@ final class ReaderModel(
     loadingOf.set(false)
     val target = for
       k       <- key
-      folder  <- list.folder
       session <- accounts.session(k.folder.account)
+      folder  <- session.folders.iterator.find(_.id == k.folder.folder)
     yield (k, folder, session)
     target match
       case None =>

@@ -36,6 +36,8 @@ object Texts:
         message.args.zipWithIndex.foldLeft(pattern)((text, arg) => text.replace(s"{${arg._2}}", String.valueOf(arg._1)))
       case None => message.key + message.args.mkString(" (", ", ", ")")
 
+  val AllInboxes = "Gemeinsamer Eingang"
+
   def role(role: FolderRole, name: String): String = role match
     case FolderRole.Inbox   => "Posteingang"
     case FolderRole.Drafts  => "Entwürfe"

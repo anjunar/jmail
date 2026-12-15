@@ -17,7 +17,9 @@ final case class ListEntry(
     subject: String,
     from: Seq[Address],
     attachment: Boolean,
-    size: Long)
+    size: Long,
+    /** The store's id of the entry's folder: in a list over several folders, where the row belongs. */
+    folder: String = "")
 
 /** One step of a folder's sync as the core applies it (10.3, 10.4): new envelopes, changed flags, removed entries and the
   * token that stands for them, all in one transaction.
@@ -210,8 +212,18 @@ object MailIndex:
 
   /** The newest `limit` entries of a folder, in list order. */
   def top(folder: String, limit: Int)(using s: Session): Vector[ListEntry] =
-    s.rows(sql"select e.id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from entry e join content c on c.id = e.content_id where e.folder_id = $folder and e.hidden = 0 and (e.flags & 8) = 0 order by e.date desc, e.id desc limit cast($limit as integer)")
+    s.rows(sql"select e.id, e.folder_id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from entry e join content c on c.id = e.content_id where e.folder_id = $folder and e.hidden = 0 and (e.flags & 8) = 0 order by e.date desc, e.id desc limit cast($limit as integer)")
       .map(listEntry)
+
+  /** The newest `limit` entries of several folders together, in list order: the unified inbox (12.4). */
+  def top(folders: Seq[String], limit: Int)(using s: Session): Vector[ListEntry] =
+    if folders.size == 1 then top(folders.head, limit)
+    else
+      val list = Json.Arr(folders.map(Json.Str(_)).toVector).render
+      s.rows(sql"select e.id, e.folder_id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from entry e join content c on c.id = e.content_id where e.folder_id in (select value from json_each($list)) and e.hidden = 0 and (e.flags & 8) = 0 order by e.date desc, e.id desc limit cast($limit as integer)")
+        .map(listEntry)
+
+  def count(folders: Seq[String])(using s: Session): Long = folders.map(count).sum
 
   /** Every entry id of a folder in list order, from the index alone. */
   def ids(folder: String)(using s: Session): Vector[String] =
@@ -223,7 +235,7 @@ object MailIndex:
   /** The rows of the given entries, in the order asked. */
   def rows(ids: Seq[String])(using s: Session): Vector[ListEntry] =
     val list  = Json.Arr(ids.map(Json.Str(_)).toVector).render
-    val found = s.rows(sql"select e.id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from entry e join content c on c.id = e.content_id where e.id in (select value from json_each($list))")
+    val found = s.rows(sql"select e.id, e.folder_id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from entry e join content c on c.id = e.content_id where e.id in (select value from json_each($list))")
       .map(listEntry).map(r => r.id -> r).toMap
     ids.toVector.flatMap(found.get)
 
@@ -265,7 +277,7 @@ object MailIndex:
 
   /** The newest `limit` entries of a folder whose content matches `query` (FTS5 syntax), newest first by arrival. */
   def search(folder: String, query: String, limit: Int)(using s: Session): Vector[ListEntry] =
-    s.rows(sql"select e.id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from (select rowid as r from content_fts where content_fts match $query order by rowid desc) h join content c on c.fts_row = h.r join entry e on e.content_id = c.id where e.folder_id = $folder and e.hidden = 0 and (e.flags & 8) = 0 limit cast($limit as integer)")
+    s.rows(sql"select e.id, e.folder_id, e.remote_id, e.flags, e.date, c.subject, c.sender, c.has_attachment, c.size from (select rowid as r from content_fts where content_fts match $query order by rowid desc) h join content c on c.fts_row = h.r join entry e on e.content_id = c.id where e.folder_id = $folder and e.hidden = 0 and (e.flags & 8) = 0 limit cast($limit as integer)")
       .map(listEntry)
 
   // --- rows -----------------------------------------------------------------------------------------------------------
@@ -279,7 +291,8 @@ object MailIndex:
       subject = text(r, "subject"),
       from = EnvelopeJson.readAddresses(text(r, "sender")),
       attachment = number(r, "has_attachment") != 0,
-      size = number(r, "size"))
+      size = number(r, "size"),
+      folder = text(r, "folder_id"))
 
   private[store] def text(r: Json.Obj, name: String): String = r.get(name) match
     case Some(Json.Str(v)) => v

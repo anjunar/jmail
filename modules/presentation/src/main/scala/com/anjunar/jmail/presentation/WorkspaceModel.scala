@@ -93,6 +93,8 @@ final class WorkspaceModel(
       val stored = state.session.get.navigation.get.folder.get
       val remembered =
         if stored.account.isEmpty then None
+        else if stored.account == WorkspaceModel.AllAccounts then
+          Option.when(accounts.sessions.snapshot.size > 1)(FolderKey.AllInboxes)
         else
           accounts.session(stored.account).flatMap { s =>
             val byRole = WorkspaceModel.roleOf(stored.role).flatMap(r => s.folders.iterator.find(_.role == r))
@@ -100,13 +102,17 @@ final class WorkspaceModel(
           }
       val fallback =
         accounts.sessions.iterator.flatMap(s => folders.withRole(s.id, FolderRole.Inbox)).nextOption()
-      val waitForRemembered = stored.account.nonEmpty && accounts.session(stored.account).exists(_.folders.isEmpty)
+      val waitForRemembered =
+        stored.account.nonEmpty && stored.account != WorkspaceModel.AllAccounts &&
+          accounts.session(stored.account).exists(_.folders.isEmpty)
       remembered.orElse(if waitForRemembered then None else fallback).foreach(folders.select)
 
   private def remember(folder: Option[FolderKey]): Unit =
     val ref = folder.fold(FolderRef()) { key =>
-      val role = accounts.session(key.account).flatMap(_.folders.iterator.find(_.id == key.folder)).map(_.role)
-      FolderRef(key.account, role.filter(_ != FolderRole.None).fold("")(WorkspaceModel.roleId), key.folder)
+      if key.unified then FolderRef(WorkspaceModel.AllAccounts, key.folder, "")
+      else
+        val role = accounts.session(key.account).flatMap(_.folders.iterator.find(_.id == key.folder)).map(_.role)
+        FolderRef(key.account, role.filter(_ != FolderRole.None).fold("")(WorkspaceModel.roleId), key.folder)
     }
     val holder = state.session.get.navigation.get.folder
     if holder.get != ref then
@@ -124,6 +130,9 @@ final case class AccountForm(
     password: Array[Char])
 
 object WorkspaceModel:
+  /** The account of a remembered folder over all accounts, such as the unified inbox. */
+  final val AllAccounts = "*"
+
   def roleId(role: FolderRole): String = role.toString.toLowerCase(Locale.ROOT)
   def roleOf(id: String): Option[FolderRole] = FolderRole.values.find(r => roleId(r) == id && r != FolderRole.None)
 

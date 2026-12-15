@@ -487,6 +487,107 @@ final class PresentationSpec extends AnyFunSuite:
         store.close()
       }
 
+  test("two accounts: the unified inbox lists both inboxes with their accounts, commands reach the right server"):
+    val privat = MemoryImapServer()
+    privat.create("INBOX")
+    privat.create("Archiv", Some("\\Archive"))
+    Seq(report, newsletter).foreach(privat.deliver("INBOX", _))
+    val work = MemoryImapServer()
+    work.create("INBOX")
+    work.deliver("INBOX", reply)
+    val connector = new TransportConnector:
+      def connect(endpoint: Endpoint, security: TransportSecurity, timeouts: Timeouts, cancel: Cancel): Transport =
+        (if endpoint.host == "imap.work.example" then work else privat).connector.connect(endpoint, security, timeouts, cancel)
+    val two =
+      """{
+        |  "version": 1,
+        |  "accounts": [ { "id": "a1", "name": "Privat", "protocol": "imap",
+        |    "incoming": { "host": "imap.example.org", "port": 993, "security": "implicit" },
+        |    "auth": { "kind": "password", "user": "ada", "secret": "jmail/a1" } },
+        |    { "id": "a2", "name": "Arbeit", "protocol": "imap",
+        |    "incoming": { "host": "imap.work.example", "port": 993, "security": "implicit" },
+        |    "auth": { "kind": "password", "user": "ada", "secret": "jmail/a2" } } ],
+        |  "session": { "navigation": { "folder": { "account": "*", "role": "inbox", "path": "" } } }
+        |}""".stripMargin
+
+    val files = MemoryAppFiles()
+    files.files(AppDirectory.Config -> StateStore.FileName) = two.getBytes(StandardCharsets.UTF_8)
+    files.dataDirectory = Some(java.nio.file.Files.createTempDirectory("jmail-unified").toString)
+    val log     = MemoryLog()
+    val app     = ManualAppThread()
+    val tasks   = OffAppTasks(app)
+    val secrets = MemorySecretStore()
+    secrets.secrets("jmail/a1") = "secret"
+    secrets.secrets("jmail/a2") = "secret"
+
+    CdiTestKit
+      .of(
+        Reflection.of[JsonStateCodec],
+        Reflection.of[DefaultStateStore],
+        Reflection.of[DefaultAccounts],
+        Reflection.of[DefaultViewModels],
+        Reflection.of[ImapBackendFactory],
+        Reflection.of[PlainMechanism],
+        Reflection.of[LoginMechanism],
+        Reflection.of[ScramSha256Mechanism],
+        Reflection.of[SqliteMailStore]
+      )
+      .mock[AppFiles](files)
+      .mock[Tasks](tasks)
+      .mock[AppThread](app)
+      .mock[Log](log)
+      .mock[SecretStore](secrets)
+      .mock[Crypto](TestCrypto())
+      .mock[Charsets](JdkTestCharsets)
+      .mock[TransportConnector](connector)
+      .run { container =>
+        val store    = container.select[StateStore].get
+        val accounts = container.select[com.anjunar.jmail.core.Accounts].get
+        store.initialize()
+        val ws = container.select[ViewModels].get.workspace()
+        ws.start()
+        app.runAll()
+
+        // The tree starts with the unified inbox; the session remembered it.
+        assert(ws.folders.rows.snapshot.head == FolderRow.All(FolderKey.AllInboxes, FolderRole.Inbox))
+        assert(ws.navigation.folder.get.contains(FolderKey.AllInboxes))
+        assert(ws.messages.unified.get)
+        def rows = ws.messages.rows.snapshot
+        assert(rows.map(r => r.subject -> r.account) == Seq("Neuigkeiten" -> "a1", "Re: Frage" -> "a2", "Bericht" -> "a1"),
+          s"$rows ${log.lines}")
+
+        // A row of the second account opens from its own server.
+        ws.messages.open(rows.find(_.subject == "Re: Frage").get)
+        app.runAll()
+        assert(ws.reader.header.get.exists(_.subject == "Re: Frage"), log.lines)
+        assert(ws.reader.error.get.isEmpty)
+
+        // Commands over both accounts reach each account's server.
+        ws.messages.markFlagged(rows.map(_.id), flagged = true)
+        app.runAll()
+        assert(rows.forall(_.flagged))
+        assert(privat.mailbox("INBOX").messages.forall(_.flags.contains("\\Flagged")))
+        assert(work.mailbox("INBOX").messages.forall(_.flags.contains("\\Flagged")))
+        // The second account has no archive: its row stays.
+        ws.messages.archive(rows.map(_.id))
+        app.runAll()
+        assert(rows.map(_.subject) == Seq("Re: Frage"))
+        assert(privat.mailbox("Archiv").messages.size == 2 && work.mailbox("INBOX").messages.size == 1)
+
+        // One account's inbox alone: no marks; the choice is remembered by role and account.
+        ws.folders.select(ws.folders.withRole("a2", FolderRole.Inbox).get)
+        app.runAll()
+        assert(!ws.messages.unified.get && rows.map(_.subject) == Seq("Re: Frage"))
+        ws.folders.select(FolderKey.AllInboxes)
+        app.runAll()
+        assert(store.state.session.get.navigation.get.folder.get == FolderRef("*", "inbox", ""))
+
+        ws.close()
+        accounts.close()
+        container.select[MailStore].get.close()
+        store.close()
+      }
+
   test("the first start: no account, the form adds one, its password goes to the secret store, its inbox opens"):
     val server = MemoryImapServer(password = "geheim123")
     server.create("INBOX")

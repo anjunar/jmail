@@ -311,11 +311,13 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       else workspace.messages.error.get.fold("Keine Nachrichten")(Texts.of))
     val folder = workspace.navigation.folder.get.flatMap(key =>
       folderItems.toArray.iterator.collectFirst { case f: FolderRow.Folder if f.key == key => f })
-    listTitle.setText(folder.fold("")(f => Texts.role(f.role, f.name)))
-    listMeta.setText(
-      folder.flatMap(f => accountName(f.key.account)).getOrElse(""))
-    activity.setText(if workspace.messages.loading.get then folder.fold("Abgleich …")(f =>
-      s"${accountName(f.key.account).getOrElse("")}: ${Texts.role(f.role, f.name)} wird abgeglichen …") else "")
+    val unified = workspace.navigation.folder.get.exists(_.unified)
+    listTitle.setText(if unified then Texts.AllInboxes else folder.fold("")(f => Texts.role(f.role, f.name)))
+    listMeta.setText(if unified then "Alle Konten" else folder.flatMap(f => accountName(f.key.account)).getOrElse(""))
+    activity.setText(
+      if !workspace.messages.loading.get then ""
+      else if unified then "Posteingänge werden abgeglichen …"
+      else folder.fold("Abgleich …")(f => s"${accountName(f.key.account).getOrElse("")}: ${Texts.role(f.role, f.name)} wird abgeglichen …"))
 
   private def selected(): Option[MessageRow] = Option(messageList.getSelectionModel.getSelectedItem)
 
@@ -331,6 +333,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     while index < 0 && i < folderItems.size do
       folderItems.get(i) match
         case f: FolderRow.Folder if key.contains(f.key) => index = i
+        case a: FolderRow.All if key.contains(a.key)    => index = i
         case _                                          => ()
       i += 1
     val model = folderList.getSelectionModel
@@ -458,6 +461,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
           val onArrow = e.getX < 8 + f.depth * 16 + 20
           if f.children && (onArrow || e.getClickCount == 2) then workspace.folders.toggle(f)
           else workspace.folders.select(f)
+        case all: FolderRow.All => workspace.folders.select(all)
       }
       syncFolder()
     }
@@ -497,6 +501,12 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
             name.setText(Texts.role(f.role, f.name))
             name.getStyleClass.setAll("label", "folder-name")
             box.setPadding(Insets(0, 0, 0, 8 + f.depth * 16))
+          case all: FolderRow.All =>
+            chevron.getChildren.clear()
+            icon.getChildren.setAll(Glyphs("layers", 16, "folder-glyph"))
+            name.setText(Texts.AllInboxes)
+            name.getStyleClass.setAll("label", "folder-name")
+            box.setPadding(Insets(0, 0, 0, 8))
         setGraphic(box)
 
     private def label(text: String, styles: String*): Label =
@@ -526,7 +536,11 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     title.setMaxWidth(Double.MaxValue)
     HBox.setHgrow(sender, Priority.ALWAYS)
     HBox.setHgrow(title, Priority.ALWAYS)
-    private val top    = HBox(6, sender, replied, when)
+    // The account's mark, in a list over several accounts (DESIGN.md 7.4).
+    private val mark   = Circle(4)
+    mark.getStyleClass.add("account-mark")
+    mark.managedProperty().bind(mark.visibleProperty())
+    private val top    = HBox(6, mark, sender, replied, when)
     top.setAlignment(Pos.CENTER_LEFT)
     private val bottom = HBox(6, title, marks)
     bottom.setAlignment(Pos.CENTER_LEFT)
@@ -546,6 +560,8 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
         when.setText(Texts.shortDate(row.date))
         title.setText(if row.subject.nonEmpty then row.subject else "(kein Betreff)")
         dot.setVisible(!row.seen)
+        mark.setVisible(workspace.messages.unified.get)
+        mark.getStyleClass.setAll("account-mark", s"account-${accountIndex(row.account) % 6 + 1}")
         val reply: Seq[Node] = if row.answered then Seq(Glyphs("reply", 13, "muted")) else Nil
         replied.getChildren.setAll(reply*)
         val shown: Seq[Node] = (if row.attachment then Seq(Glyphs("clip", 13, "muted")) else Nil) ++

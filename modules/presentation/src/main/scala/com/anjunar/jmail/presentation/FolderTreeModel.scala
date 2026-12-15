@@ -7,8 +7,15 @@ import com.anjunar.jmail.domain.FolderRole
 import com.anjunar.jmail.spi.RemoteFolder
 import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyListProperty, ReadOnlyProperty, Subscription, computed}
 
-/** A folder of an account: the backend's key of the folder (for IMAP the mailbox name). */
-final case class FolderKey(account: String, folder: String)
+/** A folder of an account: the backend's key of the folder (for IMAP the mailbox name). Without an account, a folder
+  * of all accounts by its role: the unified inbox (12.4).
+  */
+final case class FolderKey(account: String, folder: String):
+  def unified: Boolean = account.isEmpty
+
+object FolderKey:
+  /** The inboxes of all accounts as one list. */
+  val AllInboxes: FolderKey = FolderKey("", "inbox")
 
 /** A message of a folder by the backend's key (for IMAP the UID). */
 final case class MessageKey(folder: FolderKey, id: String)
@@ -22,6 +29,8 @@ final class Navigation:
 
 /** A row of the folder tree, flat with its depth: a virtualised list on every platform shows it as it is. */
 enum FolderRow:
+  /** A folder over all accounts, on top while there is more than one (DESIGN.md 7.3, "Alle Konten"). */
+  case All(key: FolderKey, role: FolderRole)
   case Account(account: String, name: String, status: AccountStatus, expanded: Boolean)
   case Folder(key: FolderKey, name: String, role: FolderRole, depth: Int, selectable: Boolean, children: Boolean, expanded: Boolean)
 
@@ -39,7 +48,9 @@ final class FolderTreeModel(accounts: Accounts, accountName: String => String, n
   private val tree: ReadOnlyProperty[Vector[FolderRow]] = computed {
     val collapsed = collapsedAccounts()
     val expanded  = expandedFolders()
-    accounts.sessions().snapshot.flatMap { session =>
+    val sessions = accounts.sessions().snapshot
+    val all = if sessions.size > 1 then Vector(FolderRow.All(FolderKey.AllInboxes, FolderRole.Inbox)) else Vector.empty
+    all ++ sessions.flatMap { session =>
       val open = !collapsed(session.id)
       val head = FolderRow.Account(session.id, accountName(session.id), session.status(), open)
       if open then head +: folderRows(session.id, session.folders().snapshot, expanded) else Vector(head)
@@ -53,6 +64,7 @@ final class FolderTreeModel(accounts: Accounts, accountName: String => String, n
 
   def select(row: FolderRow): Unit = row match
     case f: FolderRow.Folder if f.selectable => select(f.key)
+    case a: FolderRow.All                    => select(a.key)
     case _                                   => ()
 
   def select(key: FolderKey): Unit =
