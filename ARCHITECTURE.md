@@ -4,7 +4,7 @@ Mail-Client für den Desktop, für Android und für iOS, geschrieben in **Scala 
 
 | | |
 | --- | --- |
-| **Stand** | Entwurf 0.5 vom 2026-12-08. Die Durchstiche D0.1, D0.2, D0.4 und D0.5 sind gelaufen, D0.3 bis auf die Messung über das ORM (`docs/d01` bis `docs/d05`). Sieben Grundsatzfragen hat der Eigentümer am 2026-12-08 entschieden (24.3); was nicht als **[D]** markiert ist, ist ein Vorschlag. |
+| **Stand** | Entwurf 0.6 vom 2026-12-15. Die Durchstiche D0.1, D0.2, D0.4 und D0.5 sind gelaufen, D0.3 bis auf die Messung über das ORM (`docs/d01` bis `docs/d05`). Sieben Grundsatzfragen hat der Eigentümer am 2026-12-08 entschieden (24.3), am 2026-12-15 dazu den Wirt des Verfassers auf dem Desktop: ember läuft dort in JavaFX (11.9); was nicht als **[D]** markiert ist, ist ein Vorschlag. |
 | **Auftrag** | Zwei Nachrichten des Eigentümers vom 2026-12-08: (1) ein Architekturdokument für einen Mail-Client auf `scala-ee-*`, der später als Native Image mit der GraalVM läuft und Chrome als Browser integriert; (2) der Client soll auch auf iOS und Android laufen, Scala EE UI wird beide unterstützen. |
 | **Grundlage** | Gelesen am 2026-12-08: `HANDOVER.md` (Stand 2026-12-07) und `RELEASE-1.0.md` (2026-12-08) im Wurzelordner; README, Guides und Architekturdokumente der neun `scala-ee-*`-Projekte, vor allem Scala EE UI, Draft 0.12 (Abschnitte 4, 5, 14, 15, 21, 22); `jcommander` (`ARCHITECTURE.md`, `HANDOVER.md`, `build.sbt`) als Vorbild einer Native-Image-Anwendung auf der Familie; `scalajs-ember` (README). Dazu die Webseiten im Abschnitt „Quellen". |
 | **Root-Package** | `com.anjunar.jmail` (Q-M14) |
@@ -61,7 +61,7 @@ JMail in zwölf Sätzen:
 3. **Die Oberfläche ist Scala EE UI, je Plattform nativ** **[R]**: JavaFX auf dem Desktop, das `View`-System unter Android, UIKit unter iOS. Ein gemeinsames Präsentationsmodul trägt die View-Models, je Plattform gibt es ein dünnes View-Modul. So verlangt es Scala EE UI selbst (dort Abschnitt 4) (doc).
 4. **Chrome heißt auf dem Desktop: Chromium über CEF, in einem eigenen Prozess** **[D]** (Q-M1). Google Chrome selbst lässt sich nicht als Bibliothek einbetten; eingebettet wird Chromium, die offene Grundlage von Chrome, über das Chromium Embedded Framework. Der Browser läuft als Nachbarprozess `jmail-browser` mit vollständiger Sandbox und spricht mit JMail über ein versioniertes Protokoll auf einer Pipe. Seit CEF M138 gibt es die Windows-Sandbox nur noch, wenn CEFs eigenes Startprogramm den Client als DLL lädt (web); ein Native Image kann das nicht sein. Der eigene Prozess ist deshalb keine Stilfrage, sondern die Bedingung dafür, feindliche HTML-Post in einer Sandbox zu zeigen (Abschnitt 11.4).
 5. **Mobil ist die Web-Engine die des Systems** **[D]** (Q-M6). Unter Android ist das die System-WebView, die aus Chromium gebaut ist (k). Unter iOS ist es WKWebView auf WebKit: Apple lässt dort keine andere Engine zu, auch Chrome für iOS läuft auf WebKit (k). „Chrome als Browser" ist auf iOS deshalb nicht erfüllbar; das Dokument sagt es hier offen.
-6. **Die Web-Engine hat drei Rollen mit drei getrennten Profilen** **[P]**: `mail` zeigt fremde HTML-Post ohne Skripte, ohne Cookies und ohne Netz; `app` trägt den Verfasser, eine eigene Scala.js-Anwendung auf `scalajs-ember`; `web` sind echte Browser-Tabs für Links (zunächst nur Desktop). Die Profile teilen nichts (Abschnitt 11.1).
+6. **Die Web-Engine hat drei Rollen mit drei getrennten Profilen** **[P]**: `mail` zeigt fremde HTML-Post ohne Skripte, ohne Cookies und ohne Netz; `app` trägt auf Android und iOS den Verfasser, eine eigene Scala.js-Anwendung auf `scalajs-ember`; `web` sind echte Browser-Tabs für Links (zunächst nur Desktop). Die Profile teilen nichts (Abschnitt 11.1). Auf dem Desktop läuft der Verfasser ohne Web-Engine: ember in JavaFX **[D]** (11.9).
 7. **Sicherheit der HTML-Post wird in der Engine durchgesetzt, nicht im Text** **[P]**: kein Skript, jede Ressourcenanfrage wird abgefangen, Navigation wird abgefangen, dazu eine Content Security Policy. Ein Bereinigen des HTML ist die zweite Verteidigungslinie, nicht die erste (Abschnitt 11.8).
 8. **Lokal zuerst** **[P]**. Die Oberfläche liest ausschließlich aus dem lokalen Bestand: einer SQLite-Datenbank mit Volltextindex und einer Blob-Ablage für Inhalte. SQLite gibt es auf allen drei Laufzeiten; ein schmaler Treiber-Port verbirgt, wie man es erreicht. Darüber liegt das ORM der Familie, `scala-ee-orm`, das dafür SQLite als zweites Ziel bekommt **[D]** (Q-M19, Abschnitt 9).
 9. **Die Mail-Protokolle sind eigene Module in reinem Scala** **[D]** (Q-M3): IMAP, SMTP-Submission, MIME und SASL, ohne Reflection und ohne Fremdbibliothek, für JVM und Scala Native. Der Grund ist iOS: Dort gibt es keine JVM, also kein Jakarta Mail. Zwei verschiedene Protokollstapel hinter einem Port würden die heikelste Logik des Clients, den Abgleich, doppelt ausprägen. Angus Mail, die Referenz für Jakarta Mail, dient auf der JVM als Vergleichsmaßstab in den Tests, so wie die Familie sich an Weld, Undertow, RESTEasy und Hibernate Validator misst (Abschnitt 8).
@@ -161,7 +161,7 @@ Stand nach `HANDOVER.md` und `RELEASE-1.0.md` (doc). „Erwartet" heißt: Scala 
 | **ORM** | Phasen 1 bis 5 fertig, nur PostgreSQL 19 (doc) | Der lokale Speicher auf SQLite, sobald das ORM dieses Ziel hat (Q-M19, XR-M8) | ja, nach XR-M8 | ja, nach XR-M8 und D0.7 | nach XR-M8 und XR-M4 |
 | **JAX-RS-Server, Property Policy** | RS0 bis RS5; PP1 bis PP3 | Im Client keine. Erst in einem optionalen Begleitdienst für Push (Phase 9) | entfällt | entfällt | entfällt |
 | **UI** | UI0 bis UI5 und UI8 fertig, 1.0 vorbereitet | Die Oberfläche | `javafx*` ja; JCommander läuft damit als Native Image | UI6 nicht gebaut, S3 nicht gelaufen | UI7 nicht gebaut, S4 nicht gelaufen |
-| **scalajs-ember** (kein Mitglied) | 1.0.4; auf Scala EE UI als Patch aus UI8 | Verfasser für HTML-Post in der Web-Engine | über CEF | über WebView | über WKWebView |
+| **scalajs-ember** (kein Mitglied) | 1.0.4; auf Scala EE UI als Patch aus UI8; wird für JavaFX vorbereitet und erweitert (Stand 2026-12-15) | Verfasser für HTML-Post | in JavaFX **[D]** | über WebView | über WKWebView |
 
 ### 3.2 Befunde
 
@@ -250,7 +250,7 @@ Android und iOS (Phasen 7 und 8). JMAP, Microsoft Graph und die Gmail-API als we
 | Zustandsbaum, Einstellungen, Anbieterdaten | Schlüsselspeicher, Benachrichtigungen |
 | View-Models, Befehle, Texte (Katalogschlüssel) | Ansichten, Navigation im Stil der Plattform, Tastatur und Gesten |
 | Vertrag der Web-Inhalte (`WebContent`) | Die Web-Engine und ihre Einbettung |
-| Der Verfasser (Scala.js, ember) | Sein Wirt: CEF, WebView, WKWebView |
+| Der Verfasser (ember) | Sein Wirt: JavaFX auf dem Desktop, WebView, WKWebView |
 
 Scala EE UI nennt das „one shared module and one view module per platform" und hält ausdrücklich fest, dass es keinen gemeinsamen `Button` und kein gemeinsames Layout gibt (doc). JMail folgt dem: Eine Ansicht wird je Plattform geschrieben, im selben Idiom.
 
@@ -367,7 +367,7 @@ Die Anwendungsmodule binden zusätzlich die Protokollmodule ein; im Bild fehlen 
 | `jmail-platform-ios` | SQLite, Transport, Schlüsselbund, CommonCrypto, Hintergrundaufgaben, Benachrichtigungen über C | `spi` | Native |
 | `jmail-ui-desktop` | Fenster, Ansichten, Dialoge, Themes; der Web-Bereich auf dem Browser-Host | `presentation`, `browser-host`, `scala-ee-ui-javafx-controls`, `scala-ee-property-javafx` | JVM (Native Image) |
 | `jmail-ui-android`, `jmail-ui-ios` | Die Ansichten der Plattform, der Web-Bereich auf WebView beziehungsweise WKWebView | `presentation`, das Plattformmodul von Scala EE UI | JVM für ART; Native |
-| `jmail-ui-web` | Der Verfasser: ember auf `scala-ee-ui-browser`, die Host-Brücke | `domain` (JS), `scala-ee-ui-browser`, ember, `scala-ee-json-mapper` | JS |
+| `jmail-ui-web` | Der Verfasser für Android und iOS: ember auf `scala-ee-ui-browser`, die Host-Brücke. Auf dem Desktop sitzt ember in `jmail-ui-desktop`, in JavaFX (11.9) | `domain` (JS), `scala-ee-ui-browser`, ember, `scala-ee-json-mapper` | JS |
 | `jmail-app-desktop`, `-android`, `-ios` | Einstieg, `cdiApplication := true`, Ressourcen, Paketierung | Alles ihrer Plattform | je eine |
 | `native/desktop`, `native/browser`, `ios/shim` | C++-Quellen von `jmail_native` und `jmail-browser` (CMake); der C-Shim für iOS | CEF-Distribution, SQLite-Quelltext | je System |
 
@@ -779,7 +779,7 @@ Gmail zeigt dieselbe Nachricht in jedem Ordner, dessen Label sie trägt. Mit `X-
 | Profil | Zeigt | Skript | Netz | Cookies und Speicher | Navigation |
 | --- | --- | --- | --- | --- | --- |
 | `mail` | Fremde HTML-Post | Aus | Gesperrt; Bilder erst nach Freigabe | Keine; nichts bleibt | Jeder Klick geht an JMail |
-| `app` | Den Verfasser, eine eigene Anwendung | Nur das eigene | Keines; nur `jmail://app` | Keine | Keine |
+| `app` | Den Verfasser, eine eigene Anwendung; nur auf Android und iOS (11.9) | Nur das eigene | Keines; nur `jmail://app` | Keine | Keine |
 | `web` | Webseiten in Tabs | An | Frei | Ein eigenes, dauerhaftes Profil | Frei; Downloads und Berechtigungen fragt JMail ab |
 
 Die Profile teilen nichts: keinen Cookie, keinen Cache, keinen Prozess für fremde Inhalte. Eine Mail kann nicht sehen, wo der Nutzer im Web angemeldet ist, und eine Webseite sieht keine Mail.
@@ -789,7 +789,8 @@ Die Profile teilen nichts: keinen Cookie, keinen Cache, keinen Prozess für frem
 | | Desktop | Android | iOS |
 | --- | --- | --- | --- |
 | **Engine** | Chromium über CEF, im eigenen Prozess | System-WebView: aus Chromium gebaut und über den Store aktualisiert (k) | WKWebView auf WebKit |
-| **`mail`, `app`** | Ja | Ja | Ja |
+| **`mail`** | Ja | Ja | Ja |
+| **`app`** | Entfällt: der Verfasser läuft in JavaFX (11.9) | Ja | Ja |
 | **`web`** | Tabs im Client | Custom Tabs: der Browser des Nutzers, meist Chrome, in seinem eigenen Prozess | `SFSafariViewController` |
 | **Wer aktualisiert** | JMail (11.7) | Das System | Das System |
 
@@ -912,10 +913,12 @@ Was JMail vor dem Laden selbst tut, ist wenig und nicht sicherheitstragend: den 
 
 ### 11.9 Der Verfasser (Q-M5)
 
-HTML-Post lässt sich nur in einer Web-Engine getreu bearbeiten. Native Textfelder haben je Plattform ein anderes Modell, und keines kann fremdes HTML verlustfrei tragen. Der Verfasser ist deshalb **eine** Scala.js-Anwendung für alle drei Plattformen **[D]** (Q-M5, entschieden am 2026-12-08 mit der Begründung „Wiederverwendbarkeit"): `scalajs-ember`, der Editor des Eigentümers, auf `scala-ee-ui-browser`, geladen im Profil `app`.
+Native Textfelder haben je Plattform ein anderes Modell, und keines kann fremdes HTML verlustfrei tragen. Der Verfasser ist deshalb auf allen Plattformen **ein** Editor, `scalajs-ember`, der Editor des Eigentümers **[D]** (Q-M5, entschieden am 2026-12-08 mit der Begründung „Wiederverwendbarkeit"). Sein Wirt ist je Plattform verschieden:
 
+* **Desktop: ember in JavaFX** **[D]** (entschieden am 2026-12-15: „ember Editor wird in Java FX laufen"). ember wird dafür beim Eigentümer vorbereitet und erweitert (XR-M6); JMail ändert ember nicht. Der Verfasser ist damit ein Teil des Fensters wie jede andere Ansicht: kein Profil `app` in CEF, keine Host-Brücke, keine Pipe zwischen Editor und View-Model. Der Browser-Host trägt auf dem Desktop nur noch `mail` und `web`.
+* **Android und iOS:** ember auf `scala-ee-ui-browser`, geladen im Profil `app` der System-Engine, bis Scala EE UI dort einen anderen Weg bietet.
 * **Nativ bleibt alles um den Text herum:** Absender, Empfänger mit Vervollständigung, Betreff, Anhänge, Symbolleiste. Die Symbolleiste ruft Befehle des View-Models auf; der Editor meldet zurück, was an der Schreibmarke gilt (fett, Liste, Link).
-* **Die Host-Brücke** ist ein Kanal für JSON-Nachrichten in beide Richtungen, mit derselben Schnittstelle in Scala.js auf jeder Plattform und je einer Umsetzung: der Nachrichten-Router von CEF, der Nachrichten-Listener der WebView, der Skript-Nachrichten-Handler von WKWebView. Die Dokumente liegen in `jmail-domain`.
+* **Die Host-Brücke** gibt es nur mobil: ein Kanal für JSON-Nachrichten in beide Richtungen, mit derselben Schnittstelle in Scala.js auf beiden Plattformen und je einer Umsetzung: der Nachrichten-Listener der WebView, der Skript-Nachrichten-Handler von WKWebView. Die Dokumente liegen in `jmail-domain`. Auf dem Desktop spricht das View-Model den Editor direkt an, über dieselben Befehle und Meldungen.
 * **Das Dokument** des Entwurfs ist das von ember. HTML und Textfassung rendert der Verfasser und übergibt sie beim Speichern und Senden; die MIME-Nachricht baut der Kern (10.6).
 * **Zitate.** Beim Antworten steht das Original unverändert unter dem eigenen Text, dargestellt nach den Regeln des Profils `mail`. Wer es bearbeiten will, wandelt es in ein Textzitat. So muss ember kein fremdes HTML in sein Schema zwingen.
 * **Nur Text** geht ohne Web-Engine: Dann ist der Verfasser ein natives Textfeld. Das ist zugleich der Rückfall, falls ember auf einer mobilen Engine mit Bildschirmtastatur und Autokorrektur nicht trägt (R-M14).
@@ -954,7 +957,7 @@ View-Models sind keine Beans. Sie entstehen über eine Fabrik-Bean (`ViewModels`
 | `FolderTreeModel` | Konten und Ordner als Baum mit Rolle und Zähler; gemeinsamer Eingang | Wählen, auf- und zuklappen, anlegen, umbenennen, Nachrichten annehmen |
 | `MessageListModel` | Abfrage (Ordner, Filter, Sortierung, Gruppierung), Zeilen (12.4), Auswahl | Öffnen; Auswahl ändern; alles Weitere sind Befehle auf der Auswahl |
 | `ConversationModel` | Nachrichten der Unterhaltung, die gewählte Nachricht mit Kopf und Anhängen, ihr `WebContent`, Stand der Freigabe externer Inhalte | Nachricht wählen, externe Inhalte freigeben, Anhang öffnen oder speichern |
-| `ComposerModel` | Der Entwurf als Property-Objekt (12.6), Prüfergebnis, Zustand an der Schreibmarke, `WebContent` im Profil `app`, Speicherstand | Senden, speichern, verwerfen, anhängen, Format setzen |
+| `ComposerModel` | Der Entwurf als Property-Objekt (12.6), Prüfergebnis, Zustand an der Schreibmarke, der Editor (Desktop: ember in JavaFX; mobil: `WebContent` im Profil `app`), Speicherstand | Senden, speichern, verwerfen, anhängen, Format setzen |
 | `AccountSetupModel` | Schritte: Adresse, Autokonfiguration, Anmeldung, Probe; Formular mit Prüfung | Weiter, zurück, Server von Hand setzen, anmelden |
 | `SettingsModel` | Die Einstellungen aus dem Zustandsbaum, unverändert als Property-Objekte | Keine eigenen: Die Formulare schreiben in den Baum |
 | `SearchModel` | Anfrage, Treffer (erst lokal, dann vom Server), Fortschritt | Suchen, Bereich wählen, Treffer öffnen |
@@ -1085,7 +1088,7 @@ final class Draft:
 * **Ordnerbaum und Nachrichtenliste** sind virtualisierte JavaFX-Controls. Die Liste gibt es als Tabelle mit Spalten und als zweizeilige Liste; beide zeichnen nur leichte Textknoten.
 * **Der Lesebereich** hat einen nativen Kopf und darunter den Web-Bereich. Was über dem Web-Bereich steht, kommt von JMail und nie aus der Nachricht: Absender, Empfänger, Anhänge und die Leiste für externe Inhalte kann eine Mail nicht nachbauen, weil sie dort nicht zeichnen kann.
 * **Tabs** entstehen aus `documents`: Verfasser, eigens geöffnete Unterhaltungen, Browser-Tabs. Ein Verfasser lässt sich in ein eigenes Fenster lösen.
-* **Der Verfasser** hat native Felder für Absender, Empfänger mit Vervollständigung, Betreff und Anhänge, eine native Symbolleiste und den Web-Bereich im Profil `app` (11.9).
+* **Der Verfasser** hat native Felder für Absender, Empfänger mit Vervollständigung, Betreff und Anhänge, eine native Symbolleiste und darunter ember in JavaFX (11.9).
 * **System:** Symbol im Infobereich mit Zähler, Benachrichtigungen mit Aktionen, Anmeldung als Programm für `mailto:` und `.eml`, Ziehen und Ablegen (Nachrichten auf Ordner, Dateien in den Verfasser, Anhänge hinaus), Drucken über die Engine.
 * **Regeln des Web-Bereichs** aus 11.5: nichts aus der Szene darüber, Standbild während einer Bewegung, kein rollender Behälter.
 
@@ -1263,7 +1266,7 @@ Der Browser-Host ist ein eigenes kleines C++-Projekt auf der Binärdistribution 
 | `jmail-browser.dll` | Der Client: exportiert den Einstieg, den das Startprogramm aufruft (`RunWinMain`) (web), liest die Pipe und steuert CEF |
 | `libcef.dll` und Beigaben | Chromium: Ressourcenpakete, ICU-Daten, Sprachdateien, Grafikbibliotheken (k) |
 
-Der Client besteht aus den Handlern, die CEF vorsieht (k): je Profil ein Anfragekontext (für `mail` und `app` nur im Arbeitsspeicher, für `web` mit Verzeichnis); Schema-Fabriken für `jmail-msg://` und `jmail://app`; Handler für Anfragen, Navigation, neue Fenster, Anzeige, Ladezustand, Tastatur, Fokus, Kontextmenü, Downloads und Berechtigungen; für den Off-Screen-Weg der Render-Handler; im Profil `app` der Nachrichten-Router als Host-Brücke. JSON liest und schreibt er mit den Funktionen von CEF, ohne weitere Bibliothek.
+Der Client besteht aus den Handlern, die CEF vorsieht (k): je Profil ein Anfragekontext (für `mail` nur im Arbeitsspeicher, für `web` mit Verzeichnis); die Schema-Fabrik für `jmail-msg://`; Handler für Anfragen, Navigation, neue Fenster, Anzeige, Ladezustand, Tastatur, Fokus, Kontextmenü, Downloads und Berechtigungen; für den Off-Screen-Weg der Render-Handler. Ein Profil `app` mit Nachrichten-Router braucht der Desktop nicht, weil der Verfasser in JavaFX läuft (11.9). JSON liest und schreibt er mit den Funktionen von CEF, ohne weitere Bibliothek.
 
 Jeder Handler ist dünn: Er übersetzt einen Rückruf von CEF in eine Nachricht des Protokolls und eine Antwort zurück (Anhang A). Regeln stehen keine darin (11.6).
 
@@ -1718,7 +1721,7 @@ Anforderungen an Geschwisterprojekte. Geändert wird dort nichts ohne das Wort d
 | XR-M3 | Scala EE UI, Zellen-Hosts | Eine virtuelle Listenquelle: Größe, Zugriff über den Index, Bereichsmeldungen. Nur falls D0.3 zeigt, dass eine `ListProperty` mit einer Million Einträgen nicht trägt | Nachrichtenliste (12.4) |
 | XR-M4 | Property, Validation, JSON Mapper, JAX-RS-Client | Zeilen für Scala Native beziehungsweise Engines für Android und iOS: XR-UI1, XR-UI3, XR-UI4 mit JMail als Verbraucher | iOS und Android (Q-M13) |
 | XR-M5 | `scala-ee-http` | Lauschen auf Port 0 und Abfrage des gebundenen Ports, falls es das nicht schon gibt (A-M14) | Loopback-Empfänger (8.6) |
-| XR-M6 | `scalajs-ember` | Eine veröffentlichte Fassung auf Scala EE UI (heute ein Patch aus UI8) (doc). Zu klären: Ausgabe als HTML und als Text, Einlesen von fremdem HTML in das Schema, Meldung des Zustands an der Schreibmarke, Verhalten mit Bildschirmtastaturen | Verfasser (11.9) |
+| XR-M6 | `scalajs-ember` | Eine veröffentlichte Fassung auf Scala EE UI (heute ein Patch aus UI8) (doc), für den Desktop in JavaFX; das baut der Eigentümer gerade (2026-12-15). Zu klären: Ausgabe als HTML und als Text, Einlesen von fremdem HTML in das Schema, Meldung des Zustands an der Schreibmarke, Verhalten mit Bildschirmtastaturen | Verfasser (11.9) |
 | XR-M7 | `scala-ee-ui-android` | Nichts über UI6 hinaus: Den Web-Bereich schreibt JMail als eigene Komponente über `ViewComponent` | Vermerk |
 | XR-M8 | `scala-ee-orm` | SQLite als zweites Ziel (9.2): die SQL-Variante für Ladeschritte und Abfragen, eine Schreibausführung als Folge in einer Transaktion mit derselben Bedeutung (Wächter, `StaleAggregate`, `AggregateDamaged`), SQLite-Typen und -DDL, der Treiber-Port als `scala-ee-orm-sqlite` mit einer FFM-Umsetzung für JVM und Native Image, ein schmaler Weg für eine Spalte von Zahlen ohne JSON; später Scala Native und ART. Vom Eigentümer am 2026-12-08 freigegeben; gebaut wird es von der Sitzung, die am ORM arbeitet (Entscheidung des Eigentümers vom selben Tag) | Lokaler Speicher (9) |
 
@@ -1751,7 +1754,7 @@ D0.1 und D0.2 tragen die beiden größten Risiken (R-M1, R-M2) und kommen zuerst
 | --- | --- | --- |
 | **1 Skelett** | Module, CDI, Zustand, Speicher; IMAP lesend für ein Konto mit Passwort; Ordnerbaum, Liste, Lesebereich mit Browser-Host im Profil `mail`; Native Image mit Rauchtest | Ein echtes Postfach lässt sich im Native Image lesen, auch ohne Netz |
 | **2 Operationen** | Operationen mit Überlagerung, `IDLE`, schneller Abgleich, Unterhaltungen, Suche lokal und auf dem Server, mehrere Konten, gemeinsamer Eingang | Die Eigenschaftstests des Abgleichs bestehen; JMail ist ohne Netz bedienbar |
-| **3 Verfassen** | MIME schreiben, SMTP, Postausgang, Verfasser mit ember im Profil `app`, Entwürfe, Anhänge, Signaturen | Schreiben, Antworten und Weiterleiten im Alltag |
+| **3 Verfassen** | MIME schreiben, SMTP, Postausgang, Verfasser mit ember in JavaFX, Entwürfe, Anhänge, Signaturen | Schreiben, Antworten und Weiterleiten im Alltag |
 | **4 Anmeldung** | OAuth, Autokonfiguration, Anbietertabelle, die Erweiterung von Gmail, Eigenheiten | Konten bei Google und Microsoft laufen mit OAuth |
 | **5 Browser** | Profil `web`: Tabs, Downloads, Drucken, Berechtigungen; der Aktualisierer für den Host | Links öffnen im Client; ein Chromium-Update kommt ohne neuen Installer an |
 | **6 Auslieferung** | Benachrichtigungen, Infobereich, `mailto:`, Installer, Signatur, Themen, vollständige Tastaturbedienung, Bedienungshilfen | Erste Ausgabe für Windows |
@@ -1831,7 +1834,7 @@ Dazu gelten die Annahmen von Scala EE UI für Android und iOS (A-UI8 bis A-UI20)
 | --- | --- | --- | --- |
 | Q-M1 | Wie kommt Chrome in den Desktop-Client? | (a) Chromium über CEF im eigenen Prozess mit Sandbox (11.4) | Sicherheit |
 | Q-M3 | Woher kommen IMAP, SMTP und MIME? | P2: eigene Module in reinem Scala, Angus Mail als Maßstab im Test (8.2) | Unabhängigkeit |
-| Q-M5 | Wie wird HTML-Post verfasst? | (a) Eine Web-Komponente mit ember auf allen Plattformen (11.9) | Wiederverwendbarkeit |
+| Q-M5 | Wie wird HTML-Post verfasst? | (a) Eine Web-Komponente mit ember auf allen Plattformen (11.9). Am 2026-12-15 für den Desktop präzisiert: ember läuft dort in JavaFX, nicht in CEF | Wiederverwendbarkeit; „ember Editor wird in Java FX laufen" |
 | Q-M6 | Welche Web-Engine nutzen Android und iOS? | (a) Die des Systems: WKWebView unter iOS, System-WebView und Custom Tabs unter Android (11.2) | Kompatibilität |
 | Q-M8 | In welcher Reihenfolge kommen die Plattformen? | (a) Windows, Android, iOS, danach Linux und macOS (23) | Produktivität |
 | Q-M9 | Wer registriert JMail bei Google und Microsoft? | (a) Der Eigentümer, mit eigener Registrierung (8.6) | Benutzerfreundlichkeit |
@@ -2070,3 +2073,4 @@ CREATE VIRTUAL TABLE content_fts USING fts5(    -- rowid = content.id
 | 0.3 | 2026-12-08 | Entscheidung Q-M19 des Eigentümers: der lokale Speicher auf Scala EE ORM, das dafür SQLite als zweites Ziel bekommt. Geändert: Grundsatz 8, 3.1, 3.2, das Modul `jmail-store`, 9.1, 9.2, 9.6, 12.4 (Ergebnis von D0.3 zur Liste), XR-M8, D0.3, R-M17, A-M19, Anhang C |
 | 0.4 | 2026-12-08 | D0.5 gelaufen, D0.1 jetzt auch im Native Image (`docs/d01`). Geändert: Stand, 8.7 (Zeichensätze, Stand des Lesers), 14.1 (Größe aller Zeichensätze, A-M6), `jmail-mime` hängt am Port `Charsets` in `spi`; XR-M8 baut die Sitzung am ORM |
 | 0.5 | 2026-12-08 | D0.4 gelaufen. Geändert: Stand, 3.1 (Validation und JSON auf Scala Native), 5.3 (`forbiddenApiCheck` gebaut, reguläre Ausdrücke in `String`, zlib), 16.3 (die Lücke der Familie vermessen) |
+| 0.6 | 2026-12-15 | Entscheidung des Eigentümers zu Q-M5 auf dem Desktop: ember läuft in JavaFX, nicht im Profil `app` von CEF. Geändert: Stand, Grundsatz 6, 3.1, 5.2, `jmail-ui-web`, 11.1, 11.2, 11.9, 12.2 (`ComposerModel`), 12.7, 14.3, Phase 3, 24.3, XR-M6. Die Nachrichten `pageMessage` des Host-Protokolls (Anhang A) braucht der Desktop damit nicht mehr |
