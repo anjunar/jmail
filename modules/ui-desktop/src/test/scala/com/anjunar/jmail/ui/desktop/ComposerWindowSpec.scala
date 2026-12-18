@@ -1,0 +1,118 @@
+package com.anjunar.jmail.ui.desktop
+
+import javafx.event.Event
+import javafx.scene.control.ToggleButton
+import javafx.scene.input.{KeyCode, KeyEvent}
+import javafx.stage.Stage
+
+import org.scalatest.funsuite.AnyFunSuite
+
+import com.anjunar.jmail.presentation.ComposerModel
+import com.anjunar.scalaee.property.Property
+import ember.editor.core.{Point, RangeSelection, TextNode}
+import ember.editor.richtext.{RichText, StandardMarks}
+
+/** The composer's window with the editor of ember and with plain text (11.9). */
+final class ComposerWindowSpec extends AnyFunSuite:
+
+  private final class Open(val model: ComposerModel):
+    private val theme = Theme(Property("light"))
+    val window = ComposerWindow(Stage(), model, theme, _ => ())
+    window.show()
+    layout()
+    def layout(): Unit =
+      window.window.getScene.getRoot.applyCss()
+      window.window.getScene.getRoot.layout()
+    def editor: MailEditor = window.mailEditor.get
+    def mode(name: String): Unit =
+      val button = window.window.getScene.getRoot.lookupAll(".toggle-button").toArray.collect {
+        case b: ToggleButton if b.getText == name => b
+      }.head
+      button.fire()
+      layout()
+    def write(text: String): Unit =
+      editor.focusStart()
+      editor.component.session.dispatch(RichText.InsertText, text)
+    /** Makes the first run of the text bold. */
+    def bold(): Unit =
+      val session = editor.component.session
+      val first = session.document.inDocumentOrder.collectFirst { case t: TextNode => t }.get
+      session.update(_.select(RangeSelection(Point.textAfter(first.id, 0), Point.textBefore(first.id, first.text.length))): Unit)
+      session.dispatch(RichText.ToggleMark, StandardMarks.Strong)
+    def isBold: Boolean = editor.component.session.document.inDocumentOrder.exists {
+      case t: TextNode => t.marks.contains(StandardMarks.Strong.markId)
+      case _           => false
+    }
+    def press(code: KeyCode): Unit =
+      val target = window.window.getScene.getFocusOwner
+      Event.fireEvent(target, KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, true, false, false))
+    def close(): Unit =
+      window.window.close()
+      theme.close()
+
+  private def opened[A](format: String, body: String = "")(test: Open => A): A = OnFx {
+    val model = ComposerFixture.model(format)
+    if body.nonEmpty then model.draft.body.set(body)
+    val open = Open(model)
+    try test(open) finally open.close()
+  }
+
+  test("a formatted draft opens in the editor with its text; what is written reaches the draft as document and text"):
+    opened("html", "\n\n-- \nAda\n\nBob schrieb:\n> Kommst du?\n") { o =>
+      assert(o.model.draft.formatted.get && o.window.mailEditor.isDefined)
+      assert(o.model.draft.body.get == "\n\n-- \nAda\n\nBob schrieb:\n> Kommst du?\n")
+      o.write("Ja, gern.")
+      o.editor.component.flushChanges()
+      assert(o.model.draft.body.get == "Ja, gern.\n\n-- \nAda\n\nBob schrieb:\n> Kommst du?\n")
+      assert(o.model.draft.document.get.exists(_.contains("Ja, gern.")))
+    }
+
+  test("compose.format plain opens the text area, and the draft has no document"):
+    opened("plain", "Hallo") { o =>
+      assert(!o.model.draft.formatted.get && o.window.mailEditor.isEmpty && o.model.draft.document.get.isEmpty)
+    }
+
+  test("to plain text and back: the formatting returns while the text is the same, a changed text starts anew"):
+    opened("html", "Hallo Bob") { o =>
+      o.bold()
+      o.mode("Nur Text")
+      assert(!o.model.draft.formatted.get && o.window.mailEditor.isEmpty && o.model.draft.body.get == "Hallo Bob")
+      o.mode("Formatiert")
+      assert(o.model.draft.formatted.get && o.isBold)
+      o.mode("Nur Text")
+      o.model.draft.body.set("Hallo Eva")
+      o.mode("Formatiert")
+      assert(!o.isBold && o.editor.text == "Hallo Eva")
+    }
+
+  test("a message taken back opens again with its formatting"):
+    val model = OnFx {
+      val o = Open(ComposerFixture.model("html"))
+      o.write("Wichtig")
+      o.bold()
+      o.window.window.close()
+      o.model
+    }
+    OnFx {
+      val again = Open(model)
+      try assert(again.isBold && again.editor.text.startsWith("Wichtig")) finally again.close()
+    }
+
+  test("Ctrl+Enter sends from within the editor"):
+    opened("html") { o =>
+      o.write("Hallo")
+      assert(o.window.window.getScene.getFocusOwner != null)
+      o.press(KeyCode.ENTER)
+      assert(o.model.problem.get.map(_.key).contains("compose.noRecipient"))
+      assert(o.model.draft.body.get.startsWith("Hallo"))
+    }
+
+  test("a document the editor cannot read: the draft stays plain text"):
+    OnFx {
+      val model = ComposerFixture.model("html")
+      model.draft.body.set("Hallo")
+      model.draft.document.set(Some("{\"kein\": \"Dokument\"}"))
+      val o = Open(model)
+      try assert(o.window.mailEditor.isEmpty && !model.draft.formatted.get && model.draft.body.get == "Hallo")
+      finally o.close()
+    }

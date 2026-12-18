@@ -20,8 +20,8 @@ final case class Sender(account: String, identity: Int, address: Address, signat
   def label: String = MimeWriter.address(address)
 
 /** The draft as a property object (12.6). The recipients are the text the user types; they are read with the parser
-  * that reads mail (`jmail-mime`) when the message is checked. The body is the editor's text: the plain-text editor now,
-  * the document of ember in JavaFX once it is there (11.9).
+  * that reads mail (`jmail-mime`) when the message is checked. The body is the plain text: all there is in a draft
+  * without formatting ("Nur Text"), and the text version of the editor's document in a formatted one (11.9).
   */
 final class Draft:
   val sender      = Property(Option.empty[Sender])
@@ -30,6 +30,10 @@ final class Draft:
   val bcc         = Property("")
   val subject     = Property("")
   val body        = Property("")
+  /** Whether the draft has formatting: the editor's document counts, and `body` follows it. */
+  val formatted   = Property(false)
+  /** The document of a formatted draft in the editor's own form (ember's JSON); None until an editor made one. */
+  val document    = Property(Option.empty[String])
   val attachments = ListProperty[OutgoingAttachment]()
 
 /** Where the composer is. `Queued`: in the outbox, sending can be undone until `until`. */
@@ -105,6 +109,8 @@ final class ComposerModel(
         case ComposeKind.New => ()
     }
     chosen.filter(_.signature.nonEmpty).foreach(s => draft.body.set(Quoting.withSignature(draft.body.get, s.signature)))
+    draft.formatted.set(compose.format.get != "plain")
+    draft.document.set(None)
     problemOf.set(None)
     stateOf.set(ComposerState.Editing)
 

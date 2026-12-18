@@ -5,22 +5,23 @@ import java.nio.file.Files
 import javafx.geometry.{Insets, Pos}
 import javafx.scene.Scene
 import javafx.scene.control.*
-import javafx.scene.input.{KeyCode, KeyCodeCombination, KeyCombination}
+import javafx.scene.input.{DragEvent, KeyCode, KeyCodeCombination, KeyCombination, TransferMode}
 import javafx.scene.layout.{BorderPane, FlowPane, HBox, Priority, Region, StackPane, VBox}
 import javafx.stage.{FileChooser, Stage}
 
 import com.anjunar.jmail.presentation.{ComposerModel, ComposerState, Sender}
 import com.anjunar.scalaee.property.Subscription
 
-/** The composer's window (11.9, phase 3): sender, recipients, subject and files native; the text in a plain-text area,
-  * the fallback of 11.9 until ember runs in JavaFX (XR-M6), which takes its place without touching the rest. Ctrl+Enter
-  * sends, Ctrl+S saves the draft. `queued` hands the model to the main window, which offers to undo while the pause
-  * lasts; `reopen` brings an undone message back.
+/** The composer's window (11.9, phase 3): sender, recipients, subject and files native; the text in the editor of ember
+  * with its ribbon, or in a plain-text area ("Nur Text"), which is also the fallback where the editor does not open.
+  * Ctrl+Enter sends, Ctrl+S saves the draft. `queued` hands the model to the main window, which offers to undo while the
+  * pause lasts; `reopen` brings an undone message back.
   */
 final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, queued: ComposerModel => Unit):
   private val stage = Stage()
   stage.initOwner(owner)
-  private val initialBody    = model.draft.body.get
+  private var initialBody     = model.draft.body.get
+  private var initialDocument = model.draft.document.get
   private val initialSubject = model.draft.subject.get
   private val initialTo      = model.draft.to.get
   private var subscriptions = Vector.empty[Subscription]
@@ -52,8 +53,14 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   private val body = TextArea(model.draft.body.get)
   body.getStyleClass.add("composer-body")
   body.setWrapText(true)
-  body.textProperty().addListener((_, _, now) => model.draft.body.set(now))
-  VBox.setVgrow(body, Priority.ALWAYS)
+  body.textProperty().addListener((_, _, now) => if editor.isEmpty then model.draft.body.set(now))
+
+  // Where the text stands: the editor of a formatted draft or the plain-text area.
+  private var editor = Option.empty[MailEditor]
+  private val text   = StackPane(body)
+  VBox.setVgrow(text, Priority.ALWAYS)
+  // The plain text a formatted draft became: unchanged, its document comes back with "Formatiert".
+  private var left = ""
 
   private val files = FlowPane(6, 6)
   files.setAlignment(Pos.CENTER_LEFT)
@@ -77,7 +84,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   send.setGraphic(HBox(8, Glyphs("send", 16), Label("Senden"), sendKeys))
   send.setText(null)
   send.setTooltip(Tooltip("Senden (Strg+Enter)"))
-  send.setOnAction(_ => model.send())
+  send.setOnAction(_ => sendNow())
   private val discard = Button("Verwerfen")
   discard.getStyleClass.add("plain")
   discard.setOnAction(_ =>
@@ -89,7 +96,20 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   save.setOnAction(_ => saveDraft())
   private val saved = Glyphs("check", 14, "muted")
   saved.setVisible(false)
-  private val bar = HBox(6, send, discard, save, grow(), saved, note)
+  private val formatted = ToggleButton("Formatiert")
+  formatted.setTooltip(Tooltip("Mit Schriften, Listen, Tabellen und Links schreiben"))
+  formatted.setOnAction(_ =>
+    if editor.isDefined then showMode()
+    else
+      if model.draft.body.get != left then model.draft.document.set(None)
+      openEditor())
+  private val plain = ToggleButton("Nur Text")
+  plain.setTooltip(Tooltip("Ohne Formatierung schreiben und senden"))
+  plain.setOnAction(_ => if editor.isDefined then leaveEditor() else showMode())
+  private val segments = HBox(formatted, plain)
+  segments.getStyleClass.add("segments")
+  segments.setMaxHeight(Region.USE_PREF_SIZE)
+  private val bar = HBox(6, send, discard, save, grow(), saved, note, segments)
   bar.setAlignment(Pos.CENTER_LEFT)
   bar.getStyleClass.add("composer-foot")
 
@@ -114,6 +134,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     bccRow.setVisible(!bccRow.isVisible)
     if bccRow.isVisible then bcc.requestFocus())
   private val sender = HBox(from)
+  sender.setAlignment(Pos.CENTER_LEFT)
   HBox.setHgrow(sender, Priority.ALWAYS)
   private val fileRow = HBox(files)
   files.getChildren.add(addFile)
@@ -128,50 +149,22 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     filesRow)
   subject.getStyleClass.add("composer-subject")
 
-  // The format strip of 7.7: what formats comes with the editor of ember; until then only "Nur Text" is there.
-  private def formatButton(node: javafx.scene.Node, name: String): Button =
-    val b = Button(null, node)
-    b.getStyleClass.addAll("quiet", "format")
-    b.setTooltip(Tooltip(s"$name: kommt mit dem neuen Editor"))
-    b.setAccessibleText(name)
-    b.setDisable(true)
-    b
-  private def letter(text: String, style: String): Label =
-    val l = Label(text)
-    l.getStyleClass.addAll("format-letter", style)
-    l
-  private val formatted = ToggleButton("Formatiert")
-  formatted.setDisable(true)
-  private val plain = ToggleButton("Nur Text")
-  plain.setSelected(true)
-  plain.setOnAction(_ => plain.setSelected(true))
-  private val segments = HBox(formatted, plain)
-  segments.getStyleClass.add("segments")
-  private val strip = HBox(2,
-    formatButton(letter("B", "bold"), "Fett"), formatButton(letter("I", "italic"), "Kursiv"),
-    formatButton(letter("U", "underline"), "Unterstrichen"), formatButton(Glyphs("listBullet", 16), "Aufzählung"),
-    formatButton(Glyphs("listNumber", 16), "Nummerierung"), formatButton(Glyphs("quote", 16), "Zitat"),
-    formatButton(Glyphs("link", 16), "Link"), formatButton(Glyphs("image", 16), "Bild"),
-    formatButton(Glyphs("eraser", 16), "Formatierung entfernen"), grow(), segments)
-  strip.setAlignment(Pos.CENTER_LEFT)
-  strip.getStyleClass.add("format-strip")
-
-  private val content = VBox(head, strip, problem, body)
+  private val content = VBox(head, problem, text)
   problem.getStyleClass.add("composer-problem")
   private val card = BorderPane(content, null, null, bar, null)
   card.getStyleClass.addAll("card", "composer-card")
   private val root = StackPane(card)
   root.getStyleClass.add("composer")
-  root.setOnDragOver { e =>
-    if e.getDragboard.hasFiles then e.acceptTransferModes(javafx.scene.input.TransferMode.COPY)
-    e.consume()
-  }
-  root.setOnDragDropped { e =>
-    val board = e.getDragboard
-    if board.hasFiles then board.getFiles.forEach(f => attachFile(f.toPath))
-    e.setDropCompleted(board.hasFiles)
-    e.consume()
-  }
+  // Files dropped anywhere are attached, over the text too: before the editor sees them, which takes no files itself.
+  root.addEventFilter(DragEvent.DRAG_OVER, (e: DragEvent) =>
+    if e.getDragboard.hasFiles then
+      e.acceptTransferModes(TransferMode.COPY)
+      e.consume())
+  root.addEventFilter(DragEvent.DRAG_DROPPED, (e: DragEvent) =>
+    if e.getDragboard.hasFiles then
+      e.getDragboard.getFiles.forEach(f => attachFile(f.toPath))
+      e.setDropCompleted(true)
+      e.consume())
 
   private val scene = Scene(root, 860, 720)
   theme.dress(scene)
@@ -179,7 +172,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   stage.setTitle(title(model.draft.subject.get))
   stage.getIcons.setAll(owner.getIcons)
 
-  scene.getAccelerators.put(KeyCodeCombination(KeyCode.ENTER, KeyCombination.SHORTCUT_DOWN), () => model.send())
+  scene.getAccelerators.put(KeyCodeCombination(KeyCode.ENTER, KeyCombination.SHORTCUT_DOWN), () => sendNow())
   scene.getAccelerators.put(KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN), () => saveDraft())
 
   subscriptions :+= model.problem.observe(p => problem.setText(p.fold("")(Texts.of)))
@@ -195,28 +188,79 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   }
   subscriptions :+= model.draft.attachments.onChange(_ => showFiles())
   showFiles()
+  if model.draft.formatted.get then openEditor() else showMode()
+  initialBody = model.draft.body.get
+  initialDocument = model.draft.document.get
 
   stage.setOnCloseRequest { e =>
+    store()
     if !done && dirty && !confirmClose() then e.consume()
   }
   stage.setOnHidden(_ => close())
+
+  /** For the tests: the window, and the editor while the draft is formatted. */
+  private[desktop] def window: Stage                  = stage
+  private[desktop] def mailEditor: Option[MailEditor] = editor
 
   def show(): Unit =
     stage.show()
     javafx.application.Platform.runLater(() =>
       if to.getText.isEmpty then to.requestFocus()
       else
-        body.requestFocus()
-        body.positionCaret(0))
+        editor match
+          case Some(e) => e.focusStart()
+          case None =>
+            body.requestFocus()
+            body.positionCaret(0))
+
+  /** The editor over the draft's document, or over its text where there is none yet. If it does not open, the draft
+    * stays plain text and the window says why.
+    */
+  private def openEditor(): Unit =
+    MailEditor.open(model.draft.document.get, model.draft.body.get) match
+      case Right(e) =>
+        e.onChange(() => store())
+        editor = Some(e)
+        text.getChildren.setAll(e.node)
+        store()
+      case Left(reason) => problem.setText(s"Der Editor öffnet sich nicht, die Nachricht bleibt reiner Text: $reason")
+    showMode()
+
+  /** From the editor to the plain text of its document. */
+  private def leaveEditor(): Unit =
+    store()
+    val open = editor
+    editor = None
+    left = model.draft.body.get
+    body.setText(left)
+    text.getChildren.setAll(body)
+    open.foreach(_.close())
+    showMode()
+
+  private def showMode(): Unit =
+    model.draft.formatted.set(editor.isDefined)
+    formatted.setSelected(editor.isDefined)
+    plain.setSelected(editor.isEmpty)
+
+  /** What stands in the editor, into the draft: after a pause in typing, and before anything reads the draft. */
+  private def store(): Unit = editor.foreach { e =>
+    model.draft.document.set(Some(e.document))
+    model.draft.body.set(e.text)
+  }
+
+  private def sendNow(): Unit =
+    store()
+    model.send()
 
   private def close(): Unit =
     subscriptions.foreach(_.close())
     subscriptions = Vector.empty
     theme.forget(scene)
+    editor.foreach(_.close())
 
   private def dirty: Boolean =
-    model.draft.body.get != initialBody || model.draft.subject.get != initialSubject || model.draft.to.get != initialTo ||
-      model.draft.attachments.size > 0
+    model.draft.body.get != initialBody || model.draft.formatted.get && model.draft.document.get != initialDocument ||
+      model.draft.subject.get != initialSubject || model.draft.to.get != initialTo || model.draft.attachments.size > 0
 
   /** Leaving with changes: save as a draft, throw away, or stay. */
   private def confirmClose(): Boolean =
@@ -237,6 +281,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     else answer.isPresent && answer.get == discard
 
   private def saveDraft(): Unit =
+    store()
     note.setText("Speichert …")
     saved.setVisible(false)
     model.saveDraft {

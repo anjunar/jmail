@@ -256,15 +256,17 @@
 .button.attach-add:hover { -fx-background-color: -jm-hover; -fx-background-radius: 6; }
 .button.attach-add:focused { -fx-border-color: -jm-focus; -fx-border-style: solid; }
 
-.format-strip {
-  -fx-background-color: -jm-strip; -fx-padding: 5 12 5 14; -fx-min-height: 40;
-  -fx-border-color: transparent transparent -jm-line transparent;
+/* the editor of ember: its ribbon is the strip, its colours come from the tokens through Modena's names; the status line of
+   pages and words is not a mail's */
+.composer .ember-fx-document-editor { -fx-spacing: 0; }
+.composer .ember-ribbon {
+  -ember-ribbon-strip: -jm-strip; -ember-ribbon-panel: -jm-strip; -ember-ribbon-ink: -jm-text; -ember-ribbon-muted: -jm-muted;
+  -ember-ribbon-line: -jm-line; -ember-ribbon-hover: -jm-hover; -ember-ribbon-armed: -jm-pressed;
+  -ember-ribbon-accent: -jm-accent; -ember-ribbon-accent-soft: -jm-select; -ember-ribbon-accent-line: -jm-select-edge;
 }
-.button.format:disabled { -fx-opacity: 0.55; }
-.format-letter { -fx-font-size: 14px; -fx-min-width: 16; -fx-alignment: center; -fx-text-fill: -jm-subtle; }
-.format-letter.bold { -fx-font-family: "Segoe UI Semibold"; }
-.format-letter.italic { -fx-font-style: italic; }
-.format-letter.underline { -fx-underline: true; }
+.composer .ember-fx-document-status { visibility: hidden; -fx-max-height: 0; -fx-min-height: 0; -fx-pref-height: 0; }
+.composer .ember-fx-editor-status { -fx-padding: 4 20 4 20; -fx-text-fill: -jm-danger; }
+
 .segments { -fx-background-color: -jm-edge, -jm-panel; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5; -fx-padding: 2; -fx-spacing: 2; }
 .segments .toggle-button {
   -fx-background-color: transparent; -fx-background-radius: 4; -fx-padding: 3 10 3 10; -fx-text-fill: -jm-subtle;

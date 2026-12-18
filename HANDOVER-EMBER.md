@@ -32,8 +32,8 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 | Schritt | Inhalt | Stand |
 | --- | --- | --- |
 | E0 | Ember lokal veröffentlicht; Abhängigkeiten in `ui-desktop`; Testbeweis: Editor mit Mail-Menüband in einem einfachen JavaFX-Fenster, Text über die Session, HTML heraus | **fertig**: `EmberMountSpec` grün, dazu alle JVM-Suiten auf der neuen Familie |
-| E1 | Verfasser mit Ember (deutsch, nur Fließansicht, Mail-Menüband), Entwurf hält Ember-JSON, „Nur Text" als Rückfall | **in Arbeit** |
-| E2 | Beim Senden HTML und Text, `multipart/alternative`, zurückgelesen mit dem eigenen MIME-Leser | offen |
+| E1 | Verfasser mit Ember (deutsch, nur Fließansicht, Mail-Menüband), Entwurf hält Ember-JSON, „Nur Text" als Rückfall | **fertig**: `ComposerWindowSpec`, `MailTextSpec` grün, Bilder aus `ComposerPreview` angesehen |
+| E2 | Beim Senden HTML und Text, `multipart/alternative`, zurückgelesen mit dem eigenen MIME-Leser | **in Arbeit** |
 | E3 | Antworten, Weiterleiten, Signatur, Entwürfe vom Server über `DocumentHtmlImport` | später |
 | E4 | Native Image (Smoke-Test, ohne Hunspell), ARCHITECTURE.md 11.9, XR-M6 und Phase 3 nachführen | später |
 
@@ -52,16 +52,37 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
   Komponente als Wurzel ohne eigenes Fenster ein; `component.node` kommt dann als gewöhnlicher Knoten in die Szene,
   `Runtime.unmount` räumt auf. Belegt durch `EmberMountSpec`.
 
+* **Entwurf.** `Draft.formatted` sagt, ob die Formatierung gilt, `Draft.document` hält Embers JSON, `Draft.body` ist immer
+  der Text (bei einem formatierten Entwurf die Textfassung des Dokuments). Vorgabe ist die Einstellung `compose.format`
+  (`html` oder `plain`), die es schon gab.
+* **`MailEditor` und `MailText`** (`ui-desktop`): `MailEditor` kapselt die Komponente (öffnen, Dokument, Text, schließen);
+  jeder Editor hat sein eigenes `DocumentProfile`, weil dessen Nummern der Sitzung folgen. `MailText` macht aus dem
+  Dokument lesbaren Text (Absätze, `> `, Listenzeichen, Linkadressen) und aus einem Text das Dokument, mit dem eine
+  Antwort beginnt; hin und zurück ergibt denselben Text. Embers eigener Text (`ClipboardCodec.text`) lässt das alles weg.
+* **„Nur Text" und zurück.** Der Wechsel zu „Nur Text" behält das Dokument; „Formatiert" holt die Formatierung zurück,
+  solange der Text gleich blieb, sonst beginnt ein neues Dokument. Öffnet sich der Editor nicht, bleibt die Nachricht
+  reiner Text, und das Fenster sagt warum.
+* **Der Schalter steht in der Fußzeile**, nicht rechts in der Formatleiste (DESIGN.md 7.7): Das Menüband nimmt die ganze
+  Breite. Es ersetzt die Attrappe der Formatleiste.
+* **Dateien ablegen** fängt das Fenster vor dem Editor ab (Ereignisfilter), sonst verschluckt Ember sie.
+
 ## 5. Commits auf `ember`
 
 | Hash | Inhalt |
 | --- | --- |
 | `610d17d` | Handover angelegt |
-| E0 | Familie 1.1.0, Ember in `ui-desktop`, `EmberMountSpec` (Hash: `git log --oneline master..ember`) |
+| `5bb1d6f` | E0: Familie 1.1.0, Ember in `ui-desktop`, `EmberMountSpec` |
+| E1 | Ember im Verfasser, „Nur Text", Tests (Hash: `git log --oneline master..ember`) |
 
 ## 6. Offene Punkte und Fragen an den Eigentümer
 
 * Befund für XR-M6: Der Alias `publishLocalJVM` in Ember lässt `ember-fx-handles` aus. JMail braucht es heute nicht.
+* Befund für XR-M6: `FxDocumentEditorOptions` hat keine Farben (`FxDocumentViews.theme` ist fest, schwarz auf weiß). Der Text
+  bleibt im dunklen Thema ein weißes Blatt, DESIGN.md 7.7 will ihn in der Farbe des Themas.
+* Befund für XR-M6: Bilder lassen sich nur über eine https-Adresse einfügen; Bilddateien in der Nachricht (`cid:`) gehen
+  noch nicht, das braucht einen Weg für eigene Bytes in Ember und `multipart/related` in JMails `MimeWriter`.
+* Alt, nicht von Ember: Nach „Rückgängig" gilt der wieder geöffnete Verfasser als unverändert; schließt man ihn, ist die
+  Nachricht ohne Nachfrage weg.
 * `IdeaProjects\HANDOVER.md` und `RELEASE-1.0.md` (Hausregeln) gibt es weder dort noch unter `scala-ee\`; gearbeitet wird
   nach den Regeln in Abschnitt 8.
 
@@ -95,7 +116,13 @@ E0 noch einmal prüfen:
 sbt --server "uiDesktop/Test/testOnly com.anjunar.jmail.ui.desktop.EmberMountSpec"
 ```
 
-Weiter bei E1: `MailEditor` und `MailText` in `ui-desktop`, dann `ComposerWindow` und `Draft`.
+Den Verfasser ansehen (vier Bilder in `target\preview`, hell und dunkel, formatiert und nur Text):
+
+```powershell
+sbt --server "uiDesktop/Test/runMain com.anjunar.jmail.ui.desktop.ComposerPreview target/preview"
+```
+
+Weiter bei E2: `Draft.html` in `ComposerModel`, gesetzt in `ComposerWindow.store()` aus `HtmlExport`.
 
 ## 8. Hausregeln
 
