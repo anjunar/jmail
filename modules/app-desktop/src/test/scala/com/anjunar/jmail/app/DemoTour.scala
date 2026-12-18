@@ -51,6 +51,18 @@ final class DemoTour(started: Started, out: File):
       say(s"remote blocked after release: ${onFx(workspace.reader.remoteBlocked.get)}")
       capture("04-external-images-once")
 
+      // once is over with the next message; a trusted sender stays
+      open("Re: Wie geht's?")
+      open("Neuigkeiten im Dezember")
+      say(s"remote blocked when opened again: ${onFx(workspace.reader.remoteBlocked.get)}")
+      onFx(press("Absender vertrauen"))
+      pause(1500)
+      say(s"remote blocked after trust: ${onFx(workspace.reader.remoteBlocked.get)}")
+      capture("04-external-images-trusted")
+      open("Re: Wie geht's?")
+      open("Neuigkeiten im Dezember")
+      say(s"remote blocked from a trusted sender: ${onFx(workspace.reader.remoteBlocked.get)}")
+
       open("Bitte Konto bestätigen")
       capture("05-script-form-frame-inert")
 
@@ -92,10 +104,7 @@ final class DemoTour(started: Started, out: File):
       capture("11-draft")
       for look <- Seq("light", "dark") do
         theme(look)
-        onFx {
-          stage.getScene.getRoot.lookupAll(".button").toArray.collectFirst { case b: Button if b.getText == "Bearbeiten" && b.isVisible => b }
-            .foreach(_.fire())
-        }
+        onFx(press("Bearbeiten"))
         waitFor("composer", 20)(onFx(composer.isDefined))
         pause(1500)
         val shown = onFx(composer.get)
@@ -117,6 +126,10 @@ final class DemoTour(started: Started, out: File):
   private def rowText(row: FolderRow): String = row match
     case a: FolderRow.Account => s"[${a.name}: ${a.status}]"
     case f: FolderRow.Folder  => ("  " * f.depth) + f.name + (if f.selectable then "" else " (x)")
+
+  private def press(text: String): Unit =
+    stage.getScene.getRoot.lookupAll(".button").toArray.collectFirst { case b: Button if b.getText == text && b.isVisible => b }
+      .foreach(_.fire())
 
   private def folder(role: FolderRole): Unit =
     onFx(workspace.folders.rows.snapshot.collectFirst { case f: FolderRow.Folder if f.role == role => f }.foreach(workspace.folders.select))

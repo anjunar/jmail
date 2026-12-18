@@ -124,7 +124,7 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 * Ungeklärt: sbt schreibt am Ende von `appDesktop/cdiValidate` „15 errors" in seine Zusammenfassung, bei Exit-Code 0, ohne
   eine Fehlerzeile und mit `errors=0` in der Prüfung selbst.
 * `IdeaProjects\HANDOVER.md` und `RELEASE-1.0.md` (Hausregeln) gibt es weder dort noch unter `scala-ee\`; gearbeitet wird
-  nach den Regeln in Abschnitt 8.
+  nach den Regeln in Abschnitt 9.
 
 ## 7. Nächster Schritt für eine neue Sitzung
 
@@ -171,7 +171,18 @@ sbt --server "appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain --tour"
 E0 bis E4 sind fertig. Offen: das unveränderte Original unter der Antwort (11.9), das entprellte lokale Speichern (12.6),
 eigene Bilder im Text (XR-M6 (b)), ein Wechsel der Signatur mit dem Absender.
 
-## 8. Hausregeln
+## 8. Weitere Fehler
+
+* **„Absender vertrauen" wirkte nicht** (vom Eigentümer gemeldet am 2026-12-18, behoben). Der Knopf trug den Absender in
+  `trustedSenders` ein, aber `ReaderModel.allowedFor` sah dort nur unter `remoteContent = "trusted"` nach. Vorgabe ist
+  `"blocked"`, und eine Einstellung zum Umschalten gibt es im Fenster nicht. Test und Probelauf hatten `"trusted"` gesetzt
+  und den Fehler so verdeckt; beide laufen jetzt mit der Vorgabe. Seitdem gilt: gesperrt heißt „außer bei Absendern, denen
+  man vertraut". Schon eingetragene Absender gelten damit ohne neuen Klick.
+* Nicht geändert: Nach der Freigabe lädt JMail nur Bilder über `https` (11.8). Bilder über `http` bleiben leer, und die
+  Leiste verschwindet trotzdem.
+* Es gibt noch keine Stelle im Fenster, an der man das Vertrauen zurücknimmt; es steht in `config.json`.
+
+## 9. Hausregeln
 
 * Nie pushen, taggen, signieren oder hochladen; lokale Commits sind in Ordnung, auf Englisch, mit der
   `Co-Authored-By`-Zeile der bisherigen Commits.

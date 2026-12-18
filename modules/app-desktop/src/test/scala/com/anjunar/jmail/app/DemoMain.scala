@@ -90,7 +90,6 @@ object DemoMailbox:
   val config: String =
     """{
       |  "version": 1,
-      |  "settings": { "reading": { "remoteContent": "trusted" } },
       |  "accounts": [ { "id": "a1", "name": "Ada (Demo)", "protocol": "imap",
       |    "incoming": { "host": "imap.example.org", "port": 993, "security": "implicit" },
       |    "auth": { "kind": "password", "user": "ada", "secret": "jmail/a1" },

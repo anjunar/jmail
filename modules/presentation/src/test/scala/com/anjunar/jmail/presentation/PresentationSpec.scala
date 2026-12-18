@@ -149,7 +149,6 @@ final class PresentationSpec extends AnyFunSuite:
   private val config =
     """{
       |  "version": 1,
-      |  "settings": { "reading": { "remoteContent": "trusted" } },
       |  "accounts": [ { "id": "a1", "name": "Privat", "protocol": "imap",
       |    "incoming": { "host": "imap.example.org", "port": 993, "security": "implicit" },
       |    "auth": { "kind": "password", "user": "ada", "secret": "jmail/a1" } } ],
@@ -248,13 +247,21 @@ final class PresentationSpec extends AnyFunSuite:
         val text = ws.reader.content.document.get.asInstanceOf[WebDocument.Page].html
         assert(text.contains("<blockquote>Wie geht&#39;s?\n</blockquote>Gut, danke. Grüße\n"), text)
 
-        // External content: blocked, the bar offers it; trusting the sender shows it.
+        // External content under the default setting: blocked, the bar offers it; trusting the sender shows it, now and
+        // whenever their mail is opened.
+        assert(store.state.settings.get.reading.get.remoteContent.get == "blocked")
         ws.messages.open(ws.messages.rows(0))
         app.runAll()
         assert(ws.reader.remoteBlocked.get)
         assert(ws.reader.content.remoteContent.get == RemoteContentPolicy.Blocked)
         ws.reader.trustSender()
         assert(store.state.trustedSenders.snapshot == Vector("news@example.org"))
+        assert(ws.reader.content.remoteContent.get == RemoteContentPolicy.ImagesAllowed && !ws.reader.remoteBlocked.get)
+        ws.messages.open(ws.messages.rows(1))
+        app.runAll()
+        assert(ws.reader.content.remoteContent.get == RemoteContentPolicy.Blocked)
+        ws.messages.open(ws.messages.rows(0))
+        app.runAll()
         assert(ws.reader.content.remoteContent.get == RemoteContentPolicy.ImagesAllowed && !ws.reader.remoteBlocked.get)
         ws.reader.content.events.linkActivated("https://example.org/x")
         assert(ws.reader.linkRequest.get.contains("https://example.org/x"))

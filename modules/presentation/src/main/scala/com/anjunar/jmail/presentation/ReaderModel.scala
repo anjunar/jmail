@@ -259,11 +259,9 @@ final class ReaderModel(
       }
     }
 
+  /** Whoever the user trusted is let through under every setting: "blocked" is the default, and the button is there. */
   private def allowedFor(envelope: RemoteEnvelope): Boolean =
-    reading.remoteContent.get match
-      case "allowed" => true
-      case "trusted" => envelope.from.exists(a => trustedSenders.contains(a.mailbox))
-      case _         => false
+    reading.remoteContent.get == "allowed" || envelope.from.exists(a => trustedSenders.contains(a.mailbox))
 
   /** On the resolver's thread: `jmail-msg://<token>/cid/<id>` to the bytes of that part, waiting for the session. */
   private def resolvePart(url: String, cancel: Cancel): Option[WebResource] =

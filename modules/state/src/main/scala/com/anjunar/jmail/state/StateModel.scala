@@ -80,7 +80,9 @@ final class GeneralSettings:
 
 @reflect
 final class ReadingSettings:
-  /** External content in HTML mail (11.8): `blocked`, `trusted` (senders in `trustedSenders`), `allowed`. */
+  /** External content in HTML mail (11.8): `blocked`, except from the senders in `trustedSenders`, or `allowed`. Any
+    * other value, such as the `trusted` of older files, counts as `blocked`.
+    */
   val remoteContent      = Property[String]("blocked")
   val preferPlainText    = Property[Boolean](false)
   /** Seconds a message is open before it counts as read; -1: never by itself. */
