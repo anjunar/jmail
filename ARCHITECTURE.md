@@ -915,7 +915,7 @@ Was JMail vor dem Laden selbst tut, ist wenig und nicht sicherheitstragend: den 
 
 Native Textfelder haben je Plattform ein anderes Modell, und keines kann fremdes HTML verlustfrei tragen. Der Verfasser ist deshalb auf allen Plattformen **ein** Editor, `scala-ee-ui-ember` (früher `scalajs-ember`), der Editor des Eigentümers **[D]** (Q-M5, entschieden am 2026-12-08 mit der Begründung „Wiederverwendbarkeit"). Sein Wirt ist je Plattform verschieden:
 
-* **Desktop: ember in JavaFX** **[D]** (entschieden am 2026-12-15: „ember Editor wird in Java FX laufen"). ember wird dafür beim Eigentümer vorbereitet und erweitert (XR-M6); JMail ändert ember nicht. Der Verfasser ist damit ein Teil des Fensters wie jede andere Ansicht: kein Profil `app` in CEF, keine Host-Brücke, keine Pipe zwischen Editor und View-Model. Der Browser-Host trägt auf dem Desktop nur noch `mail` und `web`.
+* **Desktop: ember in JavaFX** **[D]** (entschieden am 2026-12-15: „ember Editor wird in Java FX laufen"). ember wird dafür beim Eigentümer vorbereitet und erweitert (XR-M6); JMail ändert ember nicht. **Stand 2026-12-18:** ember läuft so im Verfasser, auf der JVM und im Native Image. Dort braucht es nur einen Eintrag: das Stilblatt des Menübands (`ember/editor/**/*.css`); Symbole und Texte sind Code. `JMail.exe` ist damit 107 MiB groß (vorher 86 MiB), das MSI 186 MiB (vorher 180 MiB). Der Verfasser ist damit ein Teil des Fensters wie jede andere Ansicht: kein Profil `app` in CEF, keine Host-Brücke, keine Pipe zwischen Editor und View-Model. Der Browser-Host trägt auf dem Desktop nur noch `mail` und `web`.
 * **Android und iOS:** ember auf `scala-ee-ui-browser`, geladen im Profil `app` der System-Engine, bis Scala EE UI dort einen anderen Weg bietet.
 * **Nativ bleibt alles um den Text herum:** Absender, Empfänger mit Vervollständigung, Betreff, Anhänge, Symbolleiste. Die Symbolleiste ruft Befehle des View-Models auf; der Editor meldet zurück, was an der Schreibmarke gilt (fett, Liste, Link).
 * **Die Host-Brücke** gibt es nur mobil: ein Kanal für JSON-Nachrichten in beide Richtungen, mit derselben Schnittstelle in Scala.js auf beiden Plattformen und je einer Umsetzung: der Nachrichten-Listener der WebView, der Skript-Nachrichten-Handler von WKWebView. Die Dokumente liegen in `jmail-domain`. Auf dem Desktop spricht das View-Model den Editor direkt an, über dieselben Befehle und Meldungen.
@@ -1305,7 +1305,7 @@ Unter Linux gelten die XDG-Verzeichnisse, unter macOS `~/Library/Application Sup
 
 ### 14.6 Rauchtest
 
-`JMail --smoke-test` läuft ohne Fenster und prüft im fertigen Image, was nur dort bricht:
+`JMail --smoke-test` läuft ohne Hauptfenster und prüft im fertigen Image, was nur dort bricht:
 
 1. Der CDI-Container startet, die Backends werden gewählt.
 2. Eine temporäre Datenbank entsteht über FFM, mit Schema, einer Zeile und einer Volltextabfrage.
@@ -1314,6 +1314,7 @@ Unter Linux gelten die XDG-Verzeichnisse, unter macOS `~/Library/Application Sup
 5. `config.json` wird geschrieben und wieder gemischt.
 6. Die TLS-Umgebung entsteht, und der Vertrauensspeicher ist nicht leer.
 7. Der Browser-Host startet, nennt Protokoll und Chromium-Version, lädt im Profil `mail` ein Dokument mit Skript und externem Bild und meldet: kein Skript gelaufen, eine Anfrage abgelehnt, Laden beendet. Danach endet er geordnet.
+8. Der Verfasser öffnet sich mit dem Editor (11.9), bekommt ein fettes Wort, eine Liste und eine Tabelle, wird im hellen und im dunklen Thema gezeichnet (Blatt und Text in den Farben der Marken) und sendet; im Postausgang liegt die Nachricht als `multipart/alternative` mit dem Geschriebenen in Text und HTML. Sein Konto liegt im Ordner des Rauchtests, sein Server ist keiner.
 
 Unter Windows muss SQLite aus `jmail_native` kommen und der Browser-Host mit Sandbox laufen, sonst schlägt der Test fehl. `sbt nativeImageSmoke` baut und prüft; auf der JVM läuft dasselbe als `SmokeTestSpec`.
 

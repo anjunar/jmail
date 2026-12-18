@@ -490,7 +490,9 @@ lazy val appDesktop = project
         "com/anjunar/**/*.json",
         "com/anjunar/**/*.png",
         "com/anjunar/**/*.properties",
-        "META-INF/com/anjunar/scalaee/**"
+        "META-INF/com/anjunar/scalaee/**",
+        // the ribbon's sheet of ember; its icons and texts are code
+        "ember/editor/**/*.css"
       )
       IO.write(metadata, globs.map(glob => s"""    {"glob": "$glob"}""").mkString("{\n  \"resources\": [\n", ",\n", "\n  ]\n}\n"))
       Seq(metadata)

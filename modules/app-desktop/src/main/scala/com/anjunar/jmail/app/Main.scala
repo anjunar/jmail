@@ -1,21 +1,25 @@
 package com.anjunar.jmail.app
 
 import java.util.Locale
-import java.util.concurrent.{CountDownLatch, TimeUnit}
+import java.util.concurrent.{CompletableFuture, CountDownLatch, ExecutionException, TimeUnit}
 
 import javafx.application.Platform
 
 import com.anjunar.jmail.browser.{BrowserHost, BrowserHostProcess, HostState}
+import com.anjunar.jmail.mime.{MimeCharsets, MimeParser}
 import com.anjunar.jmail.platform.desktop.DesktopLocations
-import com.anjunar.jmail.state.StateStore
-import com.anjunar.jmail.ui.desktop.Theme
+import com.anjunar.jmail.presentation.ComposeKind
+import com.anjunar.jmail.state.{AccountState, Identity, PasswordAuth, Security, ServerSettings, StateStore}
+import com.anjunar.jmail.store.Outbox
+import com.anjunar.jmail.ui.desktop.{ComposerTrial, Theme}
 import com.anjunar.scalaee.cdi.se.SeContainerInitializer
 import com.anjunar.scalaee.orm.sql
 
 /** The start of the desktop application (14.7, step 1 and 2): the arguments, `config.json` as text, the container;
   * then JavaFX. Handing the arguments to a running instance, `mailto:` and `.eml` come with phase 3; a second instance
   * today opens read-only (the lock of the state store). `--smoke-test <folder>` checks the delivered program without a
-  * window (14.5): container, state, the local store with its schema, the theme's resources and the browser host.
+  * main window (14.5): container, state, the local store with its schema, the theme's resources, the composer with its
+  * editor up to the outbox and the browser host.
   */
 object Main:
   def main(args: Array[String]): Unit =
@@ -63,13 +67,18 @@ object SmokeTest:
           require(folders == 1, s"store answered $folders rows")
         }
         val started = CountDownLatch(1)
-        Platform.startup(() => started.countDown())
+        Platform.startup { () =>
+          // The composer's window is the only one, and JavaFX must outlive it.
+          Platform.setImplicitExit(false)
+          started.countDown()
+        }
         require(started.await(20, TimeUnit.SECONDS), "JavaFX did not start")
         step("theme") {
           for name <- Seq("jmail.css", "jmail-tokens-light.css", "jmail-tokens-dark.css", "icons.json") do
             require(classOf[Theme].getResource(name) != null, s"missing resource $name")
           val _ = Theme.rules
         }
+        step("composer")(composer(beans))
         step("browser host") {
           val host = BrowserHost(BrowserHostProcess.launcher(JMailApp.hostExecutable()), beans.tasks, beans.appThread,
             beans.log, Locale.getDefault.toLanguageTag)
@@ -85,6 +94,7 @@ object SmokeTest:
         System.out.println("smoke: passed")
         0
       finally
+        beans.accounts.close()
         beans.mail.close()
         beans.store.close()
         beans.close()
@@ -94,4 +104,37 @@ object SmokeTest:
         System.err.println(s"smoke: failed: $e")
         e.printStackTrace()
         1
+
+  /** The composer with the editor (11.9): it opens, is written in and sends; the message then waits in the outbox as
+    * text and HTML. Its account is one of the smoke test's own folder, with a server that is not there.
+    */
+  private def composer(beans: Beans): Unit =
+    val queued = CompletableFuture[Unit]()
+    val before = Thread.getDefaultUncaughtExceptionHandler
+    Platform.runLater { () =>
+      // What fails while JavaFX lays out or draws reaches no caller.
+      Thread.currentThread().setUncaughtExceptionHandler((_, e) => { val _ = queued.completeExceptionally(e) })
+      try
+        beans.store.initializeFrom(StateStore.read(beans.files))
+        beans.store.state.accounts.add(AccountState.of(TrialAccount, "Probe", ServerSettings("127.0.0.1", 9, Security.Plain),
+          ServerSettings("127.0.0.1", 9, Security.Plain), PasswordAuth("probe"), Seq(Identity("Probe", "probe@example.org", ""))))
+        beans.accounts.refresh()
+        val model = beans.viewModels.workspace().composer(ComposeKind.New, _ => 0)
+        model.draft.to.set("probe@example.org")
+        model.draft.subject.set("Probe")
+        ComposerTrial.run(model)(_ => { val _ = queued.complete(()) })
+      catch case e: Throwable => { val _ = queued.completeExceptionally(e) }
+    }
+    try queued.get(30, TimeUnit.SECONDS)
+    catch case e: ExecutionException => throw e.getCause
+    finally Platform.runLater(() => Thread.currentThread().setUncaughtExceptionHandler(before))
+    val waiting = beans.mail.read(Outbox.list(TrialAccount))
+    require(waiting.size == 1, s"${waiting.size} messages in the outbox")
+    val message = MimeParser.parse(waiting.head.message, MimeCharsets.builtin)
+    require(message.root.contentType.mimeType == "multipart/alternative", s"the message is ${message.root.contentType.mimeType}")
+    require(message.plainText.exists(t => t.contains(ComposerTrial.Greeting) && t.contains(ComposerTrial.Item)), "its text is not what was written")
+    require(message.htmlText.exists(t => t.contains(s"<strong>${ComposerTrial.Greeting}</strong>") && t.contains("<li") && t.contains("<table")),
+      "its HTML lacks what was written")
+
+  private final val TrialAccount = "probe"
 

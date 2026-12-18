@@ -39,7 +39,7 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 | E2 | Beim Senden HTML und Text, `multipart/alternative`, zurückgelesen mit dem eigenen MIME-Leser | **fertig**: `ComposeSpec` (Versand über den Speicher-SMTP-Server), `MailHtmlSpec`, `ComposerWindowSpec` (vom Editor bis zu den Bytes) grün |
 | Farben | `FxDocumentEditor.theme` in Ember; `MailEditor` nimmt die Farben der Marken (`Theme.colour`), `ComposerWindow` folgt dem Wechsel | **fertig**: 13 JavaFX-Suiten von Ember grün, TASTy-MiMa 0 Befunde gegen den Stand davor, Modulgrenzen in Ordnung; `ComposerWindowSpec`, Bilder angesehen |
 | E3 | Antworten, Weiterleiten, Signatur, Entwürfe vom Server über `DocumentHtmlImport` | später |
-| E4 | Native Image (Smoke-Test, ohne Hunspell), ARCHITECTURE.md 11.9, XR-M6 und Phase 3 nachführen | später |
+| E4 | Native Image (Smoke-Test, ohne Hunspell), ARCHITECTURE.md 11.9 und 14.6 | **fertig**: `appDesktop/installer` in 2:47 Minuten, Smoke-Test des Programms grün mit dem neuen Schritt „composer", MSI gebaut, nicht ausgeführt |
 
 ## 4. Reibungen und Entscheidungen
 
@@ -78,6 +78,10 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
   Fokus und Scrollstand bleiben. Farben, die ein Dokument selbst nennt, zeigt Ember auf einem dunklen Blatt lesbar
   (`FxTheme.ink`, `FxTheme.fill`); Dokument und gesendetes HTML bleiben unverändert. Die Versionshinweise zu 3.5 sollten
   `theme` nennen: Ember schreibt sie erst zur Veröffentlichung.
+* **Native Image.** Ember braucht nur sein Stilblatt als Ressource (`ember/editor/**/*.css` in `build.sbt`); keine Reflexion,
+  keine Schriften, die Symbole sind Code. Der Schritt „composer" des Smoke-Tests (`ComposerTrial`) öffnet das
+  Fenster kurz, schreibt, prüft die gezeichneten Farben in beiden Themen und sendet bis in den Postausgang. JavaFX darf
+  dabei nicht mit dem letzten Fenster enden (`setImplicitExit(false)`), sonst meldet sich der Browser-Host nie.
 * **Dateien ablegen** fängt das Fenster vor dem Editor ab (Ereignisfilter), sonst verschluckt Ember sie.
 
 ## 5. Commits
@@ -88,6 +92,8 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 | `5bb1d6f` | E0: Familie 1.1.0, Ember in `ui-desktop`, `EmberMountSpec` |
 | `2e34dab` | E1: Ember im Verfasser, „Nur Text", Tests |
 | `3eefbd1` | E2: HTML und Text beim Senden, Befunde in XR-M6 |
+| `779f72d` | Text des Verfassers in den Farben des Themas |
+| E4 | Ember im Native Image, Schritt „composer" im Smoke-Test (Hash: `git log`) |
 | Ember `cb6853c` | `FxDocumentEditor.theme`, dunkles Blatt, Tests, READMEs (Branch `fx-theme-colors`) |
 
 ## 6. Offene Punkte und Fragen an den Eigentümer
