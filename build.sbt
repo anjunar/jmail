@@ -7,20 +7,15 @@
 // Settings are scoped to ThisBuild or to a project: a bare setting would apply to every subproject (sbt 2).
 
 val scalaV           = "3.9.0"
-val familyV          = "1.0.0-SNAPSHOT" // the Scala EE family, from the local Ivy repository (3.4)
+val familyV          = "1.1.0" // the Scala EE family, the release Scala EE UI 1.1.0 and Ember are built on (3.4)
 val scalaTestVersion = "3.2.20"
-val ormV             = "1.1.0-SNAPSHOT" // scala-ee-orm with SQLite (XR-M8), from the local Ivy repository
+val ormV             = "1.1.0" // scala-ee-orm with SQLite (XR-M8)
+val emberV           = "3.5.0-SNAPSHOT" // the owner's editor (11.9, XR-M6), from the local Ivy repository
 
 ThisBuild / scalaVersion := scalaV
 ThisBuild / organization := "com.anjunar"
-// Reflection 1.0.1 with the family (project/plugins.sbt): api, runtime and compiler plugin from one release.
-ThisBuild / reflectionVersion := "1.0.1"
-// The family's 1.0.0 snapshots still name the snapshot of Reflection 1.0.1, scala-ee-orm 1.1.0-SNAPSHOT its release:
-// one release for all modules.
-ThisBuild / dependencyOverrides ++= Seq(
-  "com.anjunar" %% "scala-ee-reflection-api"     % "1.0.1",
-  "com.anjunar" %% "scala-ee-reflection-runtime" % "1.0.1"
-)
+// Reflection of the same release (project/plugins.sbt): api, runtime and compiler plugin from one release.
+ThisBuild / reflectionVersion := familyV
 ThisBuild / version      := "0.1.0-SNAPSHOT"
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-encoding", "UTF-8")
 // ScalaTest 3.2.20 was built against Scala Native 0.5.10; 0.5.x is binary compatible within the series.
@@ -319,7 +314,7 @@ lazy val spikeFamily = project
       "scala-ee-json", "scala-ee-json-mapper", "scala-ee-property", "scala-ee-property-path", "scala-ee-property-resolution",
       "scala-ee-validation", "scala-ee-reflection-api", "scala-ee-reflection-runtime", "scala-ee-cdi-api",
       "scala-ee-cdi-runtime", "scala-ee-jax-rs-client"
-    ).map(a => ("com.anjunar" %% a % (if (a.startsWith("scala-ee-reflection")) "1.0.1-SNAPSHOT" else familyV)).intransitive()),
+    ).map(a => ("com.anjunar" %% a % familyV).intransitive()),
     familyScan := Def.uncached {
       val log     = streams.value.log
       val out     = (ThisBuild / baseDirectory).value / "target" / "d04" / "family"
@@ -381,7 +376,8 @@ lazy val devBrowserHost: Def.Initialize[String] = Def.setting {
 }
 
 /** The desktop view (12.7): plain JavaFX controls on the view models through the bridge of scala-ee-property, the web
-  * area on the browser host.
+  * area on the browser host, the composer's text in the editor of ember (11.9). Ember and Scala EE UI name OpenJFX 25;
+  * the window's 26 wins the resolution, and EmberMountSpec holds them to it.
   */
 lazy val uiDesktop = project
   .in(file("modules/ui-desktop"))
@@ -392,6 +388,11 @@ lazy val uiDesktop = project
     moduleName := "jmail-ui-desktop",
     testSettings,
     libraryDependencies ++= openJfxDependencies :+ ("com.anjunar" %% "scala-ee-property-javafx" % familyV),
+    libraryDependencies ++= Seq("fx-document-control", "fx-ribbon", "actions", "icons", "document-formats")
+      .map(m => "com.anjunar" %% s"scala-ee-ui-ember-$m" % emberV),
+    // The suites of the composer start the JavaFX toolkit: never in the sbt server.
+    Test / fork := true,
+    Test / javaOptions += "--enable-native-access=ALL-UNNAMED",
     // The colour tokens, the glyphs and the window icon come from the design (DESIGN.md, appendix B), as generated there: one source.
     Compile / resourceGenerators += Def.task {
       val design = (ThisBuild / baseDirectory).value / "docs" / "design"

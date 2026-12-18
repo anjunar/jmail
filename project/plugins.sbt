@@ -2,8 +2,7 @@
 addSbtPlugin("org.scala-js"     % "sbt-scalajs"      % "1.23.0")
 addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.13")
 // CDI and Reflection of the family (18.1, 18.2): every module with beans enables ScalaEeCdiPlugin, only app modules set
-// cdiApplication := true. The plugin brings Reflection's plugin (1.0.0) with it.
-addSbtPlugin("com.anjunar" % "sbt-scala-ee-cdi" % "1.0.0-SNAPSHOT")
-// The family moved to Reflection 1.0.1 (2026-12-08, released; scala-ee-orm 1.1.0-SNAPSHOT needs it), the same as reflectionVersion
-// in build.sbt (the libraries of the family resolve its api and runtime).
-addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.1")
+// cdiApplication := true. The plugin brings Reflection's plugin with it.
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-cdi" % "1.1.0")
+// The same release as reflectionVersion in build.sbt (the libraries of the family resolve its api and runtime).
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.1.0")

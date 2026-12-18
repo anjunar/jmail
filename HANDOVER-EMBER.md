@@ -31,8 +31,8 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 
 | Schritt | Inhalt | Stand |
 | --- | --- | --- |
-| E0 | Ember lokal veröffentlicht; Abhängigkeiten in `ui-desktop`; Testbeweis: Editor mit Mail-Menüband in einem einfachen JavaFX-Fenster, Text über die Session, HTML heraus | **in Arbeit**: Ember liegt in Ivy, Branch angelegt, Versionen werden umgestellt |
-| E1 | Verfasser mit Ember (deutsch, nur Fließansicht, Mail-Menüband), Entwurf hält Ember-JSON, „Nur Text" als Rückfall | offen |
+| E0 | Ember lokal veröffentlicht; Abhängigkeiten in `ui-desktop`; Testbeweis: Editor mit Mail-Menüband in einem einfachen JavaFX-Fenster, Text über die Session, HTML heraus | **fertig**: `EmberMountSpec` grün, dazu alle JVM-Suiten auf der neuen Familie |
+| E1 | Verfasser mit Ember (deutsch, nur Fließansicht, Mail-Menüband), Entwurf hält Ember-JSON, „Nur Text" als Rückfall | **in Arbeit** |
 | E2 | Beim Senden HTML und Text, `multipart/alternative`, zurückgelesen mit dem eigenen MIME-Leser | offen |
 | E3 | Antworten, Weiterleiten, Signatur, Entwürfe vom Server über `DocumentHtmlImport` | später |
 | E4 | Native Image (Smoke-Test, ohne Hunspell), ARCHITECTURE.md 11.9, XR-M6 und Phase 3 nachführen | später |
@@ -41,19 +41,23 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 
 * **Familie 1.0.0-SNAPSHOT gegen Scala EE UI 1.1.0.** Ember verlangt `scala-ee-ui-javafx(-controls)` 1.1.0, das wiederum
   Property 1.1.0. Die ganze Familie gibt es als Release 1.1.0 auf Maven Central (Property, Reflection, CDI, JSON Mapper,
-  ORM samt `orm-sqlite-jdbc`). Entscheidung: JMail geht als Ganzes auf 1.1.0, statt zwei Stände zu mischen. Noch nicht
-  gebaut.
-* **OpenJFX 25.0.5.1 gegen 26.0.2.** Embers `src/main` nutzt keine `com.sun.*`-Klassen von JavaFX. Geplant: JMail behält
-  26.0.2, die höhere Version gewinnt bei der Auflösung. Noch nicht geprüft.
+  ORM samt `orm-sqlite-jdbc`). Entscheidung: JMail geht als Ganzes auf 1.1.0 (`familyV`, `ormV`,
+  `reflectionVersion`, beide sbt-Plugins), statt zwei Stände zu mischen; die `dependencyOverrides` für Reflection fallen
+  weg. Geprüft: alle JVM-Suiten grün, `appDesktop/cdiValidate` ohne Fehler, die Native-Zeile von `spi` löst auf.
+  Quellen mussten nicht geändert werden. `local-orm.sbt` (nicht committet) ist damit überflüssig, liegt aber noch da.
+* **OpenJFX 25.0.5.1 gegen 26.0.2.** Embers `src/main` nutzt keine `com.sun.*`-Klassen von JavaFX. Entscheidung: JMail
+  behält 26.0.2, die höhere Version gewinnt bei der Auflösung (`uiDesktop/evicted` meldet es als Warnung); der Test läuft
+  damit.
 * **Scala-EE-UI-Komponente in einfachem JavaFX.** `FxRuntime.mountRoot(component)` (Scala EE UI 1.1.0) hängt eine
   Komponente als Wurzel ohne eigenes Fenster ein; `component.node` kommt dann als gewöhnlicher Knoten in die Szene,
-  `Runtime.unmount` räumt auf. Noch nicht ausprobiert.
+  `Runtime.unmount` räumt auf. Belegt durch `EmberMountSpec`.
 
 ## 5. Commits auf `ember`
 
 | Hash | Inhalt |
 | --- | --- |
-| (dieser) | Handover angelegt |
+| `610d17d` | Handover angelegt |
+| E0 | Familie 1.1.0, Ember in `ui-desktop`, `EmberMountSpec` (Hash: `git log --oneline master..ember`) |
 
 ## 6. Offene Punkte und Fragen an den Eigentümer
 
@@ -85,7 +89,13 @@ Läuft schon ein sbt? Nur weitermachen, wenn kein Lauf aktiv ist:
 Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Select-Object ProcessId, CreationDate, CommandLine
 ```
 
-Weiter bei E0: in `build.sbt` und `project/plugins.sbt` die Familie auf 1.1.0, dann die Ember-Module in `uiDesktop`.
+E0 noch einmal prüfen:
+
+```powershell
+sbt --server "uiDesktop/Test/testOnly com.anjunar.jmail.ui.desktop.EmberMountSpec"
+```
+
+Weiter bei E1: `MailEditor` und `MailText` in `ui-desktop`, dann `ComposerWindow` und `Draft`.
 
 ## 8. Hausregeln
 
