@@ -95,6 +95,10 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 * **Probelauf** (`DemoTour`): Der IMAP-Server im Speicher läuft ohne IDLE, weil dessen Lesen die eine Sperre hielt, die
   sich alle Verbindungen des Probelaufs teilen; die erste Nachricht öffnete sich nie. Das betrifft nur den Probelauf.
 * **Dateien ablegen** fängt das Fenster vor dem Editor ab (Ereignisfilter), sonst verschluckt Ember sie.
+* **Signatur beim Absenderwechsel** (`ComposerModel.choose`, `Quoting.swapSignature`, `MailEditor.swapSignature`): Der Block
+  „-- “ mit der alten Signatur wird ersetzt oder fällt weg; gab es keinen, kommt die neue über das Zitat („… schrieb:“) oder
+  die weitergeleitete Nachricht, sonst ans Ende. Hat man die Signatur im Text geändert, bleibt sie stehen. Im formatierten
+  Entwurf ist es ein Schritt im Dokument (ein Rückgängig). Belegt durch `ComposeSpec` und `ComposerWindowSpec`.
 
 ## 5. Commits
 
@@ -107,6 +111,7 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 | `779f72d` | Text des Verfassers in den Farben des Themas |
 | `2722dee` | E4: Ember im Native Image, Schritt „composer" im Smoke-Test |
 | E3 | Zitate, Entwürfe vom Server (Hash: `git log`) |
+| Signatur | Signatur wechselt mit dem Absender (Hash: `git log`) |
 | Ember `cb6853c` | `FxDocumentEditor.theme`, dunkles Blatt, Tests, READMEs (Branch `fx-theme-colors`) |
 
 ## 6. Offene Punkte und Fragen an den Eigentümer
@@ -120,7 +125,6 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
   Nachricht ohne Nachfrage weg.
 * Ohne UIDPLUS sagt der Server nicht, welche Nachricht er angelegt hat: Wer einen Entwurf dort zweimal speichert, behält
   den ersten als Doppel.
-* Wechselt man im Verfasser den Absender, bleibt die Signatur des vorigen stehen.
 * Ungeklärt: sbt schreibt am Ende von `appDesktop/cdiValidate` „15 errors" in seine Zusammenfassung, bei Exit-Code 0, ohne
   eine Fehlerzeile und mit `errors=0` in der Prüfung selbst.
 * `IdeaProjects\HANDOVER.md` und `RELEASE-1.0.md` (Hausregeln) gibt es weder dort noch unter `scala-ee\`; gearbeitet wird
@@ -169,7 +173,7 @@ sbt --server "appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain --tour"
 ```
 
 E0 bis E4 sind fertig. Offen: das unveränderte Original unter der Antwort (11.9), das entprellte lokale Speichern (12.6),
-eigene Bilder im Text (XR-M6 (b)), ein Wechsel der Signatur mit dem Absender.
+eigene Bilder im Text (XR-M6 (b)).
 
 ## 8. Weitere Fehler
 

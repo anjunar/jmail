@@ -110,6 +110,45 @@ final class ComposeSpec extends AnyFunSuite:
     finally w.close()
   }
 
+  test("another sender: its signature takes the place of the one before, above the quote; one the user changed stays") {
+    val w = World()
+    try
+      val src = w.start()
+      w.state.identities.add(Identity("Ada Lovelace", "ada@work.example.org", "Ada\nBüro"))
+      w.state.identities.add(Identity("Ada", "ada@other.example.org", ""))
+      w.settings.format.set("plain")
+      val r = w.composer(ComposeKind.Reply, Some(src))
+      val Seq(home, work, none) = r.senders.snapshot
+      assert(r.draft.sender.get.contains(home))
+      r.draft.body.set("Ja." + r.draft.body.get)
+      val quote = "\n\nBob schrieb:\n> Kommst du?\n>> alt\n"
+      assert(r.choose(Some(work)).contains(SignatureChange("Ada\nAnalytical Engines", "Ada\nBüro")))
+      assert(r.draft.sender.get.contains(work))
+      assert(r.draft.body.get == "Ja.\n\n-- \nAda\nBüro" + quote, r.draft.body.get)
+      r.choose(Some(none))
+      assert(r.draft.body.get == "Ja." + quote, r.draft.body.get)
+      r.choose(Some(home))
+      assert(r.draft.body.get == "Ja.\n\n-- \nAda\nAnalytical Engines" + quote, r.draft.body.get)
+      assert(r.choose(Some(home)).isEmpty, "the same signature")
+      r.draft.body.set(r.draft.body.get.replace("Analytical Engines", "AE"))
+      val changed = r.draft.body.get
+      r.choose(Some(work))
+      assert(r.draft.body.get == changed, "a signature the user changed is the user's")
+    finally w.close()
+  }
+
+  test("the signature in a text: a new message, a forward, a forwarded message with the same signature") {
+    assert(Quoting.swapSignature("", "", "Ada").contains("\n\n-- \nAda"))
+    assert(Quoting.swapSignature("\n\n-- \nAda", "Ada", "").contains(""))
+    assert(Quoting.swapSignature("Hallo\n", "", "Ada").contains("Hallo\n\n-- \nAda"))
+    assert(Quoting.swapSignature("Hallo", "Ada", "Eva").isEmpty, "no signature to change")
+    val forwarded = s"\n\n${Quoting.ForwardHead}\nBetreff: Frage\n\nKommst du?\n\n-- \nAda\n"
+    val signed = Quoting.swapSignature(forwarded, "", "Ada").get
+    assert(signed == s"\n\n-- \nAda$forwarded", signed)
+    assert(Quoting.swapSignature(signed, "Ada", "Eva").contains(s"\n\n-- \nEva$forwarded"), "one's own, not the forwarded one")
+    assert(Quoting.swapSignature(signed, "Ada", "").contains(forwarded))
+  }
+
   test("the check: no recipient, a broken address") {
     val w = World()
     try

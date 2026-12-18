@@ -19,13 +19,17 @@ object MailText:
 
   def of(document: DocumentRead, labels: NumberingLabels): String = Writer(document, labels).blocks(document.rootId)
 
+  /** One block of the document as text, as `of` writes it. */
+  def of(document: DocumentRead, labels: NumberingLabels, block: NodeId): String =
+    document.node(block).fold("")(Writer(document, labels).block(_, labelled = true))
+
   private final class Writer(document: DocumentRead, labels: NumberingLabels):
     private def children(id: NodeId): Vector[EditorNode] = document.childrenOf(id).flatMap(document.node)
 
     def blocks(id: NodeId): String = children(id).map(block(_, labelled = true)).mkString("\n\n")
 
     /** `labelled`: whether the block shows its number; that of a list item is the item's mark. */
-    private def block(node: EditorNode, labelled: Boolean): String = node match
+    def block(node: EditorNode, labelled: Boolean): String = node match
       case list: ListNode          => items(list)
       case quote: QuoteNode        => blocks(quote.id).split("\n", -1).map(l => if l.isEmpty || l.startsWith(">") then s">$l" else s"> $l").mkString("\n")
       case table: TableNode        => rows(table)
@@ -85,14 +89,9 @@ object MailText:
     val nodes = Vector.newBuilder[EditorNode]
     def next(): NodeId = ids.next(_ => false)
     def paragraph(lines: Vector[String]): NodeId =
-      val inlines = lines.zipWithIndex.flatMap { (line, i) =>
-        val before = if i == 0 then Nil else Seq(BreakNode.hard(next()))
-        before ++ (if line.isEmpty then Nil else Seq(TextNode(next(), line, MarkSet.empty)))
-      }
-      nodes ++= inlines
-      val id = next()
-      nodes += ParagraphNode(id, inlines.map(_.id))
-      id
+      val made = MailText.paragraph(lines, () => next())
+      nodes ++= made
+      made.last.id
     def blocks(lines: Vector[String]): Vector[NodeId] =
       val quoted = lines.indexWhere(_.startsWith(">"))
       if quoted < 0 then lines.mkString("\n").split("\n\n", -1).toVector.map(b => paragraph(b.split("\n", -1).toVector))
@@ -109,6 +108,14 @@ object MailText:
         (first :+ id) ++ (if below.isEmpty then Vector.empty else blocks(below))
     val body = blocks(text.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1).toVector)
     of(nodes.result(), body, schema, next())
+
+  /** A paragraph of these lines with a line break between them: the nodes in it, and the paragraph last. */
+  private[desktop] def paragraph(lines: Vector[String], next: () => NodeId): Vector[EditorNode] =
+    val inlines = lines.zipWithIndex.flatMap { (line, i) =>
+      val before = if i == 0 then Nil else Seq(BreakNode.hard(next()))
+      before ++ (if line.isEmpty then Nil else Seq(TextNode(next(), line, MarkSet.empty)))
+    }
+    inlines :+ ParagraphNode(next(), inlines.map(_.id))
 
   /** A document of these nodes under ember's default template in German. */
   private[desktop] def of(body: Vector[EditorNode], blocks: Vector[NodeId], schema: Schema, root: NodeId): Either[String, Document] =

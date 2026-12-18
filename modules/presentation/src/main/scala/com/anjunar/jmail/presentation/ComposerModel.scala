@@ -28,6 +28,9 @@ final case class ComposeSource(
 final case class Sender(account: String, identity: Int, address: Address, signature: String):
   def label: String = MimeWriter.address(address)
 
+/** The signature of the sender before and of the one chosen now; empty where an identity has none. */
+final case class SignatureChange(before: String, after: String)
+
 /** The draft as a property object (12.6). The recipients are the text the user types; they are read with the parser
   * that reads mail (`jmail-mime`) when the message is checked. The body is the plain text: all there is in a draft
   * without formatting ("Nur Text"), and the text version of the editor's document in a formatted one (11.9).
@@ -143,6 +146,19 @@ final class ComposerModel(
     yield folder -> s.key.id
     problemOf.set(None)
     stateOf.set(ComposerState.Editing)
+
+  /** Another sender. Its signature takes the place of the one before where that still stands as it was put in; where the
+    * draft had none, the new one goes above the quote. A plain draft's text changes here; a formatted one's document is
+    * the editor's, which makes the same change with what this answers. None: both have the same signature.
+    */
+  def choose(sender: Option[Sender]): Option[SignatureChange] =
+    val before = draft.sender.get.fold("")(_.signature)
+    val after  = sender.fold("")(_.signature)
+    draft.sender.set(sender)
+    if before == after then None
+    else
+      if !draft.formatted.get then Quoting.swapSignature(draft.body.get, before, after).foreach(draft.body.set)
+      Some(SignatureChange(before, after))
 
   def attach(name: String, mimeType: String, bytes: Array[Byte]): Unit =
     draft.attachments.add(OutgoingAttachment(name, if mimeType.nonEmpty then mimeType else Quoting.mimeTypeOf(name), bytes))
@@ -285,7 +301,7 @@ object Quoting:
 
   def forwarded(text: String, e: RemoteEnvelope): String =
     val head = Seq(
-      "-------- Weitergeleitete Nachricht --------",
+      ForwardHead,
       s"Betreff: ${e.subject}",
       s"Von: ${e.from.map(MimeWriter.address).mkString(", ")}",
       s"An: ${e.to.map(MimeWriter.address).mkString(", ")}") ++
@@ -296,6 +312,56 @@ object Quoting:
   def withSignature(body: String, signature: String): String =
     val sig = s"\n\n-- \n$signature"
     if body.startsWith("\n\n") then sig + body else body + sig
+
+  /** The text with the signature `after` in place of `before` (11.9): the block "-- " with `before` below it goes or
+    * changes; without one, `after` goes above the quote or the forwarded message, or at the end. None: nothing to change,
+    * as where the user changed the signature that stood there.
+    */
+  def swapSignature(body: String, before: String, after: String): Option[String] =
+    if before == after then None
+    else if before.nonEmpty then
+      signatureAt(body, before).map { at =>
+        val end = at + Separator.length + before.length
+        if after.nonEmpty then body.substring(0, at) + Separator + after + body.substring(end)
+        else
+          val head = body.substring(0, at)
+          (if head.endsWith("\n\n") then head.dropRight(2) else head) + body.substring(end)
+      }
+    else if after.isEmpty then None
+    else
+      val sig = Separator + after
+      Some(quoteStart(body) match
+        case Some(at) =>
+          val head = body.substring(0, at)
+          val above = if head.isEmpty || head == "\n" then "\n\n" else if head.endsWith("\n\n") then head else head.stripSuffix("\n") + "\n\n"
+          above + sig + "\n\n" + body.substring(at)
+        case None => body.reverse.dropWhile(_ == '\n').reverse + "\n\n" + sig)
+
+  private val Separator = "-- \n"
+
+  /** Where the signature block starts: "-- " on a line of its own, `signature` below it to the end of a line. */
+  private def signatureAt(body: String, signature: String): Option[Int] =
+    val block = Separator + signature
+    val found = Iterator.iterate(body.indexOf(block))(i => body.indexOf(block, i + 1)).takeWhile(_ >= 0)
+      .filter(i => (i == 0 || body.charAt(i - 1) == '\n') && (i + block.length == body.length || body.charAt(i + block.length) == '\n'))
+      .toVector
+    // One's own above the quote, before one that came with a forwarded message.
+    val quote = quoteStart(body).getOrElse(Int.MaxValue)
+    found.find(_ < quote).orElse(found.headOption)
+
+  /** Where what an answer quotes begins: the line "… schrieb:" above the first quoted line, that line itself, or the head
+    * of a forwarded message.
+    */
+  private[presentation] def quoteStart(body: String): Option[Int] =
+    val ls = body.split("\n", -1).toVector
+    val starts = ls.scanLeft(0)((at, l) => at + l.length + 1)
+    val first = ls.indexWhere(l => l.startsWith(">") || l == ForwardHead)
+    Option.when(first >= 0) {
+      val line = if first > 0 && !ls(first).startsWith("-") && ls(first - 1).trim.endsWith("schrieb:") then first - 1 else first
+      starts(line)
+    }
+
+  val ForwardHead = "-------- Weitergeleitete Nachricht --------"
 
   def bare(id: String): String = id.trim.stripPrefix("<").stripSuffix(">")
 

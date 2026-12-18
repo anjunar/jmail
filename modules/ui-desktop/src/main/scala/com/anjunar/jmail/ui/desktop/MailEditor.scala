@@ -3,10 +3,11 @@ package com.anjunar.jmail.ui.desktop
 import javafx.geometry.Insets
 import javafx.scene.layout.Region
 
+import com.anjunar.jmail.presentation.Quoting
 import com.anjunar.scalaee.ui.component.Runtime
 import com.anjunar.scalaee.ui.javafx.component.FxRuntime
 import ember.editor.actions.{ActionText, DocumentRibbon, DocumentViewOption, RibbonOptions}
-import ember.editor.core.{Document, ExtensionResolver, NodeIdGenerator, Point, RangeSelection, Schema}
+import ember.editor.core.{Document, ExtensionResolver, NodeId, NodeIdGenerator, Point, RangeSelection, Schema}
 import ember.editor.document.DocumentProfile
 import ember.editor.fx.FxTheme
 import ember.editor.fxdocument.FxDocumentViews
@@ -14,6 +15,7 @@ import ember.editor.fxdocumentcontrol.{FxDocumentEditor, FxDocumentEditorOptions
 import ember.editor.fxribbon.FxEditorRibbon
 import ember.editor.icons.EmberIcons
 import ember.editor.json.DocumentJson
+import ember.editor.richtext.QuoteNode
 
 /** The editor of ember in the composer (11.9): one continuous text under the mail ribbon, in German. It is a component
   * of Scala EE UI without a window of its own (`FxRuntime.mountRoot`); its node goes into the composer's scene like any
@@ -46,6 +48,40 @@ final class MailEditor private (private[desktop] val component: FxDocumentEditor
       session.update(_.select(RangeSelection.caret(Point.childrenBefore(first, 0))): Unit)
     }
     component.focus()
+
+  /** The signature `after` in place of `before`, in the document as `Quoting.swapSignature` does it in a text: the
+    * paragraph "-- " with `before` goes or changes; without one, `after` goes above the quote or the forwarded message,
+    * or at the end. One step to undo. False: nothing changed, as where the user changed the signature that stood there.
+    */
+  def swapSignature(before: String, after: String): Boolean =
+    val session = component.session
+    val doc     = session.document
+    val root    = doc.rootId
+    val blocks  = doc.childrenOf(root)
+    val texts   = blocks.map(MailText.of(doc, component.options.profile.labels, _))
+    val quote =
+      val first = blocks.indices.find(i => doc.node(blocks(i)).exists(_.isInstanceOf[QuoteNode]) || texts(i) == Quoting.ForwardHead)
+      first.fold(blocks.size)(i => if i > 0 && texts(i) != Quoting.ForwardHead && texts(i - 1).trim.endsWith("schrieb:") then i - 1 else i)
+    val place: Option[(Int, Boolean)] =
+      if before == after then None
+      else if before.nonEmpty then
+        val found = texts.indices.filter(texts(_) == s"-- \n$before")
+        found.find(_ < quote).orElse(found.headOption).map(_ -> true)
+      else Option.when(after.nonEmpty)(quote -> false)
+    place.exists { (at, replace) =>
+      val ids  = NodeIdGenerator.random("s")
+      val made = scala.collection.mutable.Set.empty[NodeId]
+      def next(): NodeId =
+        val id = ids.next(id => doc.contains(id) || made(id))
+        made += id
+        id
+      session.update { tx =>
+        if replace then tx.remove(blocks(at)): Unit
+        if after.nonEmpty then
+          val nodes = MailText.paragraph(s"-- \n$after".split("\n", -1).toVector, () => next())
+          tx.insert(root, at, nodes.last, nodes.init): Unit
+      }.isRight
+    }
 
   def close(): Unit = if !component.isDisposed then Runtime.unmount(component)
 

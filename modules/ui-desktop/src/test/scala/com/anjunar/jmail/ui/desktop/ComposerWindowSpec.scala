@@ -1,14 +1,14 @@
 package com.anjunar.jmail.ui.desktop
 
 import javafx.event.Event
-import javafx.scene.control.ToggleButton
+import javafx.scene.control.{ComboBox, TextArea, ToggleButton}
 import javafx.scene.input.{KeyCode, KeyEvent}
 import javafx.stage.Stage
 
 import org.scalatest.funsuite.AnyFunSuite
 
 import com.anjunar.jmail.mime.{MimeCharsets, MimeParser, MimeWriter}
-import com.anjunar.jmail.presentation.ComposerModel
+import com.anjunar.jmail.presentation.{ComposerModel, Sender}
 import com.anjunar.scalaee.property.Property
 import ember.editor.core.{Point, RangeSelection, TextNode}
 import ember.editor.richtext.{RichText, StandardMarks}
@@ -45,6 +45,9 @@ final class ComposerWindowSpec extends AnyFunSuite:
       case t: TextNode => t.marks.contains(StandardMarks.Strong.markId)
       case _           => false
     }
+    /** Chooses the sender with this place in the list of senders. */
+    def from(index: Int): Unit =
+      window.window.getScene.getRoot.lookup(".sender-box").asInstanceOf[ComboBox[Sender]].setValue(model.senders.snapshot(index))
     def press(code: KeyCode): Unit =
       val target = window.window.getScene.getFocusOwner
       Event.fireEvent(target, KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, true, false, false))
@@ -85,6 +88,26 @@ final class ComposerWindowSpec extends AnyFunSuite:
       o.model.draft.body.set("Hallo Eva")
       o.mode("Formatiert")
       assert(!o.isBold && o.editor.text == "Hallo Eva")
+    }
+
+  test("another sender: the signature changes in the editor's document and in the plain text"):
+    opened("html") { o =>
+      o.write("Hallo")
+      o.editor.component.flushChanges()
+      assert(o.model.draft.body.get == "Hallo\n\n-- \nAda")
+      o.from(1)
+      assert(o.model.draft.body.get == "Hallo" && o.editor.text == "Hallo", o.model.draft.body.get)
+      o.from(0)
+      assert(o.model.draft.body.get == "Hallo\n\n-- \nAda" && o.model.draft.document.get.exists(_.contains("Ada")))
+      assert(o.model.draft.html.get.exists(_.contains("Ada")))
+    }
+    opened("plain") { o =>
+      def area = o.window.window.getScene.getRoot.lookup(".composer-body").asInstanceOf[TextArea]
+      assert(area.getText == "\n\n-- \nAda")
+      o.from(1)
+      assert(area.getText.isEmpty && o.model.draft.body.get.isEmpty)
+      o.from(0)
+      assert(area.getText == "\n\n-- \nAda" && o.model.draft.body.get == "\n\n-- \nAda")
     }
 
   test("the text stands in the colours of the theme, and follows it while one writes"):

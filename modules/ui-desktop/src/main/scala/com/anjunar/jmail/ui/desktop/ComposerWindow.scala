@@ -11,7 +11,7 @@ import javafx.scene.layout.{BorderPane, FlowPane, HBox, Priority, Region, StackP
 import javafx.stage.{FileChooser, Stage}
 
 import com.anjunar.jmail.domain.Message
-import com.anjunar.jmail.presentation.{ComposerModel, ComposerState, Sender}
+import com.anjunar.jmail.presentation.{ComposerModel, ComposerState, Sender, SignatureChange}
 import com.anjunar.scalaee.property.Subscription
 
 /** The composer's window (11.9, phase 3): sender, recipients, subject and files native; the text in the editor of ember
@@ -34,7 +34,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   from.setButtonCell(senderCell())
   from.setCellFactory(_ => senderCell())
   model.draft.sender.get.foreach(from.getSelectionModel.select)
-  from.valueProperty().addListener((_, _, s) => model.draft.sender.set(Option(s)))
+  from.valueProperty().addListener((_, _, s) => model.choose(Option(s)).foreach(signed))
 
   private def field(value: com.anjunar.scalaee.property.Property[String], prompt: String): TextField =
     val f = TextField(value.get)
@@ -260,6 +260,11 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     model.draft.html.set(e.html)
     model.draft.body.set(e.text)
   }
+
+  /** The signature of another sender, where the old one stood: the model changed a plain text, the editor its document. */
+  private def signed(change: SignatureChange): Unit = editor match
+    case Some(e) => if e.swapSignature(change.before, change.after) then store()
+    case None    => if body.getText != model.draft.body.get then body.setText(model.draft.body.get)
 
   private def sendNow(): Unit =
     store()
