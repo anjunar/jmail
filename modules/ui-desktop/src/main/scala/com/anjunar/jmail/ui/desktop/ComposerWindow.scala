@@ -2,6 +2,7 @@ package com.anjunar.jmail.ui.desktop
 
 import java.nio.file.Files
 
+import javafx.beans.value.ChangeListener
 import javafx.geometry.{Insets, Pos}
 import javafx.scene.Scene
 import javafx.scene.control.*
@@ -192,15 +193,22 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   initialBody = model.draft.body.get
   initialDocument = model.draft.document.get
 
+  private val look: ChangeListener[java.lang.Boolean] = (_, _, dark) => editor.foreach(_.follow(dark))
+  theme.dark.addListener(look)
+
   stage.setOnCloseRequest { e =>
     store()
     if !done && dirty && !confirmClose() then e.consume()
   }
   stage.setOnHidden(_ => close())
 
-  /** For the tests: the window, and the editor while the draft is formatted. */
+  /** For the tests and the trial of the delivered program: the window, the editor while the draft is formatted, what the
+    * window says is wrong, and "Senden".
+    */
   private[desktop] def window: Stage                  = stage
   private[desktop] def mailEditor: Option[MailEditor] = editor
+  private[desktop] def problemText: String            = problem.getText
+  private[desktop] def trySend(): Unit                = sendNow()
 
   def show(): Unit =
     stage.show()
@@ -217,7 +225,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     * stays plain text and the window says why.
     */
   private def openEditor(): Unit =
-    MailEditor.open(model.draft.document.get, model.draft.body.get) match
+    MailEditor.open(model.draft.document.get, model.draft.body.get, theme.dark.get) match
       case Right(e) =>
         e.onChange(() => store())
         editor = Some(e)
@@ -254,6 +262,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     model.send()
 
   private def close(): Unit =
+    theme.dark.removeListener(look)
     subscriptions.foreach(_.close())
     subscriptions = Vector.empty
     theme.forget(scene)

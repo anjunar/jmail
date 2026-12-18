@@ -61,6 +61,18 @@ object Theme:
   /** `-jm-canvas` of the two token sheets: the scene behind everything, and the frame of the window. */
   def canvas(dark: Boolean): Color = Color.web(if dark then "#101114" else "#eef0f4")
 
+  /** A colour of the token sheet by its name without `-jm-`, for what is drawn without CSS. */
+  def colour(name: String, dark: Boolean): Color =
+    (if dark then darkColours else lightColours).getOrElse(name, throw IllegalArgumentException(s"no colour token $name"))
+
+  private lazy val lightColours = colours(dark = false)
+  private lazy val darkColours  = colours(dark = true)
+
+  private def colours(dark: Boolean): Map[String, Color] =
+    val in    = resource(if dark then "jmail-tokens-dark.css" else "jmail-tokens-light.css").openStream()
+    val sheet = try String(in.readAllBytes(), UTF_8) finally in.close()
+    """-jm-([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;""".r.findAllMatchIn(sheet).map(m => m.group(1) -> Color.web(m.group(2))).toMap
+
   /** Code fonts in order of preference (DESIGN.md, section 4); JavaFX CSS takes one family. */
   val CodeFonts: Seq[String] = Seq("Cascadia Mono", "JetBrains Mono", "Consolas")
 

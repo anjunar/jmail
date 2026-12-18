@@ -17,7 +17,8 @@ import ember.editor.richtext.{RichText, StandardMarks}
 final class ComposerWindowSpec extends AnyFunSuite:
 
   private final class Open(val model: ComposerModel):
-    private val theme = Theme(Property("light"))
+    val look          = Property("light")
+    private val theme = Theme(look)
     val window = ComposerWindow(Stage(), model, theme, _ => ())
     window.show()
     layout()
@@ -86,6 +87,21 @@ final class ComposerWindowSpec extends AnyFunSuite:
       assert(!o.isBold && o.editor.text == "Hallo Eva")
     }
 
+  test("the text stands in the colours of the theme, and follows it while one writes"):
+    opened("html") { o =>
+      o.write("Hallo")
+      def page = o.editor.component.editor.view.theme
+      assert(page.background == Theme.colour("panel", dark = false) && page.textColor == Theme.colour("text", dark = false))
+      val before = o.editor.document
+      o.look.set("dark")
+      o.layout()
+      assert(page.isDark && page.background == Theme.colour("panel", dark = true) && page.textColor == Theme.colour("text", dark = true))
+      o.write("Und: ")
+      assert(o.editor.text.startsWith("Und: Hallo") && before != o.editor.document)
+      o.look.set("light")
+      assert(!page.isDark)
+    }
+
   test("a message taken back opens again with its formatting"):
     val model = OnFx {
       val o = Open(ComposerFixture.model("html"))
@@ -123,6 +139,26 @@ final class ComposerWindowSpec extends AnyFunSuite:
       o.press(KeyCode.ENTER)
       assert(o.model.problem.get.map(_.key).contains("compose.noRecipient"))
       assert(o.model.draft.body.get.startsWith("Hallo"))
+    }
+
+  test("the main window closes with a composer open: the composer goes with it, and nothing is thrown"):
+    OnFx {
+      val thrown = collection.mutable.Buffer[Throwable]()
+      val thread = Thread.currentThread()
+      val before = thread.getUncaughtExceptionHandler
+      thread.setUncaughtExceptionHandler((_, e) => thrown += e)
+      try
+        val owner = Stage()
+        owner.show()
+        val theme  = Theme(Property("light"))
+        val window = ComposerWindow(owner, ComposerFixture.model("html"), theme, _ => ())
+        window.show()
+        window.mailEditor.get.focusStart()
+        owner.close()
+        theme.close()
+        assert(!window.window.isShowing && window.mailEditor.forall(_.component.isDisposed))
+        assert(thrown.isEmpty, thrown.map(_.getMessage))
+      finally thread.setUncaughtExceptionHandler(before)
     }
 
   test("a document the editor cannot read: the draft stays plain text"):

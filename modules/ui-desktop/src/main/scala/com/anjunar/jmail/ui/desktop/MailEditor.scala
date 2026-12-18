@@ -1,5 +1,6 @@
 package com.anjunar.jmail.ui.desktop
 
+import javafx.geometry.Insets
 import javafx.scene.layout.Region
 
 import com.anjunar.scalaee.ui.component.Runtime
@@ -7,6 +8,8 @@ import com.anjunar.scalaee.ui.javafx.component.FxRuntime
 import ember.editor.actions.{ActionText, DocumentRibbon, DocumentViewOption, RibbonOptions}
 import ember.editor.core.{ExtensionResolver, NodeIdGenerator, Point, RangeSelection}
 import ember.editor.document.DocumentProfile
+import ember.editor.fx.FxTheme
+import ember.editor.fxdocument.FxDocumentViews
 import ember.editor.fxdocumentcontrol.{FxDocumentEditor, FxDocumentEditorOptions}
 import ember.editor.fxribbon.FxEditorRibbon
 import ember.editor.icons.EmberIcons
@@ -29,6 +32,9 @@ final class MailEditor private (private[desktop] val component: FxDocumentEditor
   /** The document as the HTML of a mail; None where something in it has no form in HTML. */
   def html: Option[String] = MailHtml.of(component.session.document, component.options.profile.html)
 
+  /** Shows the text in the colours of the light or the dark theme (DESIGN.md 7.7); the document stays as it is. */
+  def follow(dark: Boolean): Unit = component.theme = MailEditor.look(dark)
+
   /** Calls `listener` after changes, once typing pauses. */
   def onChange(listener: () => Unit): Unit = component.onChange(_ => listener())
 
@@ -44,11 +50,29 @@ final class MailEditor private (private[desktop] val component: FxDocumentEditor
 
 object MailEditor:
   /** The editor for a document it gave before, or for a plain text; or why there is none. */
-  def open(document: Option[String], text: String): Either[String, MailEditor] =
+  def open(document: Option[String], text: String, dark: Boolean): Either[String, MailEditor] =
     for
       source <- document.fold(documentOf(text))(Right(_))
       editor <- FxDocumentEditor.create(Some(source), options())
-    yield MailEditor(FxRuntime.mountRoot(editor))
+    yield
+      editor.theme = look(dark)
+      MailEditor(FxRuntime.mountRoot(editor))
+
+  /** The page of the editor in the colours of the tokens. What the document colours itself ember keeps readable on it. */
+  private[desktop] def look(dark: Boolean): FxTheme =
+    def token(name: String) = Theme.colour(name, dark)
+    FxDocumentViews.theme.copy(
+      textColor = token("text"),
+      linkColor = token("accent-text"),
+      codeColor = token("danger"),
+      mutedColor = token("muted"),
+      background = token("panel"),
+      codeBackground = token("well"),
+      ruleColor = token("edge"),
+      selectionColor = token("accent").deriveColor(0, 1, 1, 0.3),
+      nodeSelectionColor = token("accent").deriveColor(0, 1, 1, 0.2),
+      caretColor = token("text"),
+      padding = Insets(18, 24, 18, 24))
 
   // A profile follows the session of its editor, so every editor has its own.
   private def options(): FxDocumentEditorOptions = FxDocumentEditorOptions(

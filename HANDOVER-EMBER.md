@@ -7,15 +7,18 @@ Stand: 2026-12-18, wird nach jedem Schritt, Commit und Befund nachgeführt.
 Embers Rich-Text-Editor ersetzt das `TextArea` im Verfasser des Desktops (ARCHITECTURE.md 11.9: „Desktop: ember in
 JavaFX", entschieden am 2026-12-15). Freigabe des Eigentümers vom 2026-12-18: „genau nun Ember in JMail rein", dazu die
 lokale Veröffentlichung von Ember (nur `target/` und das lokale Ivy, kein Quellcode).
-Diese Runde geht bis einschließlich E2; E3 und E4 kommen später.
+Die erste Runde ging bis einschließlich E2. Auf ihre drei Fragen (nach `master` übernehmen, einstellbare Farben in Ember,
+E4 als Nächstes) hat der Eigentümer am 2026-12-18 geantwortet: „zu allem ein ja =)". Reihenfolge der zweiten Runde:
+Übernahme, Farben, E4, dann E3.
 
 ## 2. Wo was liegt
 
 | Was | Wo |
 | --- | --- |
-| JMail | `C:\Users\Patrick\IdeaProjects\jmail`, Branch `ember`, abgezweigt von `master` `0bd4876` |
+| JMail | `C:\Users\Patrick\IdeaProjects\jmail`, `master`; der Branch `ember` (E0 bis E2) ist seit dem 2026-12-18 lokal übernommen |
 | Ember | `C:\Users\Patrick\IdeaProjects\scala-ee\scala-ee-ui-ember`, `master` `69cc754`, Version `3.5.0-SNAPSHOT`, Quellen unverändert |
-| Ember in Ivy | `~/.ivy2/local/com.anjunar/scala-ee-ui-ember-*_3/3.5.0-SNAPSHOT`: 52 JVM-Module, veröffentlicht am 2026-12-18 um 07:28 bis 07:30 |
+| Embers Farben | Worktree `C:\Users\Patrick\IdeaProjects\scala-ee\scala-ee-ui-ember-fx-theme`, Branch `fx-theme-colors` `cb6853c` (von `69cc754`): nicht in Embers `master`, nicht gepusht |
+| Ember in Ivy | `~/.ivy2/local/com.anjunar/scala-ee-ui-ember-*_3/3.5.0-SNAPSHOT`: 51 JVM-Module, am 2026-12-18 gegen 08:01 aus dem Branch `fx-theme-colors` veröffentlicht (`publishLocalJVM`); `ember-fx-handles` noch vom ersten Mal |
 | Vorlage | `ember-fx-demo/src/main/scala-3/ember/editor/fxdemo/MailView.scala` in Ember (Verfasser mit Mail-Menüband) |
 | Editor-Komponente | `ember-fx-document-control/.../FxDocumentEditor.scala` (`create`, `json`, `onChange`, `flushChanges`, `session`) |
 | HTML | `HtmlExport.render(document, profile.html)` (`ember-html`), Einlesen: `DocumentHtmlImport` (`ember-document-formats`) |
@@ -34,6 +37,7 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 | E0 | Ember lokal veröffentlicht; Abhängigkeiten in `ui-desktop`; Testbeweis: Editor mit Mail-Menüband in einem einfachen JavaFX-Fenster, Text über die Session, HTML heraus | **fertig**: `EmberMountSpec` grün, dazu alle JVM-Suiten auf der neuen Familie |
 | E1 | Verfasser mit Ember (deutsch, nur Fließansicht, Mail-Menüband), Entwurf hält Ember-JSON, „Nur Text" als Rückfall | **fertig**: `ComposerWindowSpec`, `MailTextSpec` grün, Bilder aus `ComposerPreview` angesehen |
 | E2 | Beim Senden HTML und Text, `multipart/alternative`, zurückgelesen mit dem eigenen MIME-Leser | **fertig**: `ComposeSpec` (Versand über den Speicher-SMTP-Server), `MailHtmlSpec`, `ComposerWindowSpec` (vom Editor bis zu den Bytes) grün |
+| Farben | `FxDocumentEditor.theme` in Ember; `MailEditor` nimmt die Farben der Marken (`Theme.colour`), `ComposerWindow` folgt dem Wechsel | **fertig**: 13 JavaFX-Suiten von Ember grün, TASTy-MiMa 0 Befunde gegen den Stand davor, Modulgrenzen in Ordnung; `ComposerWindowSpec`, Bilder angesehen |
 | E3 | Antworten, Weiterleiten, Signatur, Entwürfe vom Server über `DocumentHtmlImport` | später |
 | E4 | Native Image (Smoke-Test, ohne Hunspell), ARCHITECTURE.md 11.9, XR-M6 und Phase 3 nachführen | später |
 
@@ -69,22 +73,28 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
   stehen. `ComposerWindow.store()` setzt `Draft.document`, `Draft.html` und `Draft.body` immer zusammen.
 * **Formatierung geht nie still verloren.** Hat ein formatiertes Dokument keine HTML-Form, sendet JMail nicht, sondern sagt
   es (`compose.noHtml`); „Nur Text" ist der Ausweg. Ein gespeicherter Entwurf trägt dann den Text.
+* **Farben.** `FxDocumentEditorOptions` ist eine Case Class mit festen Parametern, ein neuer bräche Embers 3.x. Deshalb ist das
+  Thema eine Eigenschaft des Editors (`theme`), die man vor dem Einhängen oder später setzt; Sitzung, Auswahl, Verlauf,
+  Fokus und Scrollstand bleiben. Farben, die ein Dokument selbst nennt, zeigt Ember auf einem dunklen Blatt lesbar
+  (`FxTheme.ink`, `FxTheme.fill`); Dokument und gesendetes HTML bleiben unverändert. Die Versionshinweise zu 3.5 sollten
+  `theme` nennen: Ember schreibt sie erst zur Veröffentlichung.
 * **Dateien ablegen** fängt das Fenster vor dem Editor ab (Ereignisfilter), sonst verschluckt Ember sie.
 
-## 5. Commits auf `ember`
+## 5. Commits
 
 | Hash | Inhalt |
 | --- | --- |
 | `610d17d` | Handover angelegt |
 | `5bb1d6f` | E0: Familie 1.1.0, Ember in `ui-desktop`, `EmberMountSpec` |
 | `2e34dab` | E1: Ember im Verfasser, „Nur Text", Tests |
-| E2 | HTML und Text beim Senden, Befunde in XR-M6 (Hash: `git log --oneline master..ember`) |
+| `3eefbd1` | E2: HTML und Text beim Senden, Befunde in XR-M6 |
+| Ember `cb6853c` | `FxDocumentEditor.theme`, dunkles Blatt, Tests, READMEs (Branch `fx-theme-colors`) |
 
 ## 6. Offene Punkte und Fragen an den Eigentümer
 
 * Befund für XR-M6: Der Alias `publishLocalJVM` in Ember lässt `ember-fx-handles` aus. JMail braucht es heute nicht.
-* Befund für XR-M6: `FxDocumentEditorOptions` hat keine Farben (`FxDocumentViews.theme` ist fest, schwarz auf weiß). Der Text
-  bleibt im dunklen Thema ein weißes Blatt, DESIGN.md 7.7 will ihn in der Farbe des Themas.
+* Embers Branch `fx-theme-colors` gehört noch in Embers `master`. Bis dahin: Wer Ember aus `master` neu lokal veröffentlicht,
+  überschreibt die Farben, und JMail übersetzt nicht mehr (`theme` fehlt).
 * Befund für XR-M6: Bilder lassen sich nur über eine https-Adresse einfügen; Bilddateien in der Nachricht (`cid:`) gehen
   noch nicht. Es fehlt ein Weg für eigene Bytes in Ember; `multipart/related` schreibt JMails `MimeWriter` schon.
 * Alt, nicht von Ember: Nach „Rückgängig" gilt der wieder geöffnete Verfasser als unverändert; schließt man ihn, ist die
@@ -103,7 +113,7 @@ git -C C:\Users\Patrick\IdeaProjects\jmail status -sb
 ```
 
 ```powershell
-git -C C:\Users\Patrick\IdeaProjects\jmail log --oneline master..ember
+git -C C:\Users\Patrick\IdeaProjects\jmail log --oneline 0bd4876..master
 ```
 
 Liegt Ember im lokalen Ivy? Die Ausgabe muss `True` sein:
