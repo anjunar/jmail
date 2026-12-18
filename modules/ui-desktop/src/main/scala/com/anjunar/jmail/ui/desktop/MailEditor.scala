@@ -6,7 +6,7 @@ import javafx.scene.layout.Region
 import com.anjunar.scalaee.ui.component.Runtime
 import com.anjunar.scalaee.ui.javafx.component.FxRuntime
 import ember.editor.actions.{ActionText, DocumentRibbon, DocumentViewOption, RibbonOptions}
-import ember.editor.core.{ExtensionResolver, NodeIdGenerator, Point, RangeSelection}
+import ember.editor.core.{Document, ExtensionResolver, NodeIdGenerator, Point, RangeSelection, Schema}
 import ember.editor.document.DocumentProfile
 import ember.editor.fx.FxTheme
 import ember.editor.fxdocument.FxDocumentViews
@@ -17,9 +17,10 @@ import ember.editor.json.DocumentJson
 
 /** The editor of ember in the composer (11.9): one continuous text under the mail ribbon, in German. It is a component
   * of Scala EE UI without a window of its own (`FxRuntime.mountRoot`); its node goes into the composer's scene like any
-  * other. On the FX thread; `close` takes it down.
+  * other. On the FX thread; `close` takes it down. `lost`: the HTML it was opened with has something the editor cannot
+  * hold.
   */
-final class MailEditor private (private[desktop] val component: FxDocumentEditor):
+final class MailEditor private (private[desktop] val component: FxDocumentEditor, val lost: Boolean):
   /** What stands in the window: the ribbon and the text below it. */
   def node: Region = component.node
 
@@ -49,14 +50,20 @@ final class MailEditor private (private[desktop] val component: FxDocumentEditor
   def close(): Unit = if !component.isDisposed then Runtime.unmount(component)
 
 object MailEditor:
-  /** The editor for a document it gave before, or for a plain text; or why there is none. */
-  def open(document: Option[String], text: String, dark: Boolean): Either[String, MailEditor] =
+  /** The editor for a document it gave before, else for the HTML of a draft, else for a plain text; or why there is
+    * none.
+    */
+  def open(document: Option[String], html: Option[String], text: String, dark: Boolean): Either[String, MailEditor] =
     for
-      source <- document.fold(documentOf(text))(Right(_))
-      editor <- FxDocumentEditor.create(Some(source), options())
+      source <- document match
+        case Some(d) => Right(d -> false)
+        case None    => html.fold(documentOf((schema, ids, _) => MailText.document(text, schema, ids).map(_ -> false)))(h =>
+            documentOf((schema, ids, profile) => MailHtml.document(h, schema, profile, ids)))
+      (json, lost) = source
+      editor <- FxDocumentEditor.create(Some(json), options())
     yield
       editor.theme = look(dark)
-      MailEditor(FxRuntime.mountRoot(editor))
+      MailEditor(FxRuntime.mountRoot(editor), lost)
 
   /** The page of the editor in the colours of the tokens. What the document colours itself ember keeps readable on it. */
   private[desktop] def look(dark: Boolean): FxTheme =
@@ -81,11 +88,11 @@ object MailEditor:
     profile = DocumentProfile(),
     additions = Vector(FxEditorRibbon.addition(RibbonOptions().withBase(DocumentRibbon.mail).withIcons(EmberIcons))))
 
-  private def documentOf(text: String): Either[String, String] =
+  private def documentOf(make: (Schema, NodeIdGenerator, DocumentProfile) => Either[String, (Document, Boolean)]): Either[String, (String, Boolean)] =
     val profile = DocumentProfile()
     val ids     = NodeIdGenerator.random("d")
     for
       resolved <- ExtensionResolver.resolve(profile.extensions(ids)).left.map(_.map(_.render).mkString("; "))
-      document <- MailText.document(text, resolved.schema, ids)
-      json     <- DocumentJson.encodeToString(document, profile.json).left.map(_.map(_.message).mkString("; "))
-    yield json
+      made     <- make(resolved.schema, ids, profile)
+      json     <- DocumentJson.encodeToString(made._1, profile.json).left.map(_.map(_.message).mkString("; "))
+    yield json -> made._2

@@ -370,21 +370,37 @@ final class AccountSession(
       )
 
   /** Saves a draft in the Drafts folder (12.6) as a message flagged `\Draft`, and drops the draft it replaces. Needs
-    * the server; `done` tells whether it went.
+    * the server; `done` tells whether it went, and the folder and store entry of the new draft, which the next one
+    * replaces: None where the server does not say which message it made (IMAP without UIDPLUS).
     */
-  def saveDraft(message: OutgoingMessage, replaces: Seq[(RemoteFolder, String)])(done: Either[MailError, Unit] => Unit): Unit =
+  def saveDraft(message: OutgoingMessage, replaces: Seq[(RemoteFolder, String)])(
+      done: Either[MailError, Option[(RemoteFolder, String)]] => Unit): Unit =
     folders.iterator.find(_.role == FolderRole.Drafts) match
       case None => done(Left(MailError.FolderNotFound("Drafts")))
       case Some(drafts) =>
         call { b =>
           val bytes = MimeWriter.write(message)
-          b.perform(Seq(RemoteOperation.Append(drafts, bytes, Flags(SystemFlag.Draft.bit | SystemFlag.Seen.bit, Set.empty))), cancel) match
-            case Seq(OperationOutcome.Failed(e)) => MailException.raise(e)
-            case _ =>
+          val made =
+            b.perform(Seq(RemoteOperation.Append(drafts, bytes, Flags(SystemFlag.Draft.bit | SystemFlag.Seen.bit, Set.empty))), cancel) match
+              case Seq(OperationOutcome.Failed(e))   => MailException.raise(e)
+              case Seq(OperationOutcome.Done(ids)) => ids.filter(_.value.nonEmpty).headOption
+              case _                                 => None
           if replaces.nonEmpty then
             val _ = mail.write {
               replaces.groupBy(_._1).map((f, xs) => Operations.destroy(MailIndex.folder(id, f), xs.map(_._2))).sum
             }
+          // The draft is saved; not knowing its entry is no failure.
+          try
+            made.flatMap { remote =>
+              val local = mail.write(MailIndex.folder(id, drafts))
+              if !mail.read(MailIndex.entryIds(local, Seq(remote))).contains(remote) then
+                mail.write(MailIndex.found(local, b.envelopes(drafts, Seq(remote), cancel)))
+              mail.read(MailIndex.entryIds(local, Seq(remote))).get(remote).map(drafts -> _)
+            }
+          catch
+            case NonFatal(e) =>
+              log.log(LogLevel.Warn, "account", s"$id: saved draft not found again: ${e.getClass.getSimpleName}")
+              None
         } { result =>
           if result.isRight then flushOperations()
           done(result)

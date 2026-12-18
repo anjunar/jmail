@@ -76,9 +76,13 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   messageItems.addListener((_: ListChangeListener.Change[? <: MessageRow]) => syncMessage())
   messageList.setOnKeyPressed { e =>
     e.getCode match
-      case KeyCode.DELETE => deleteSelected()
-      case _              => ()
+      case KeyCode.DELETE           => deleteSelected()
+      case KeyCode.ENTER if isDraft => resumeDraft()
+      case _                        => ()
   }
+  messageList.setOnMouseClicked(e => if e.getButton == MouseButton.PRIMARY && e.getClickCount == 2 && isDraft then resumeDraft())
+  // A draft is opened to be written on.
+  private def isDraft: Boolean = workspace.reader.header.get.exists(_.draft)
 
   private val listTitle = Label()
   listTitle.getStyleClass.add("card-title")
@@ -137,8 +141,12 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   thread.getStyleClass.add("thread")
   thread.managedProperty().bind(thread.visibleProperty())
   thread.setVisible(false)
-  // Answer and pass on, beside the subject (7.6).
-  private val answers = HBox(2,
+  // Answer and pass on, beside the subject (7.6); a draft is written on.
+  private val resume = button("Bearbeiten")(resumeDraft())
+  resume.setTooltip(Tooltip("Entwurf weiterschreiben"))
+  resume.managedProperty().bind(resume.visibleProperty())
+  resume.setVisible(false)
+  private val answers = HBox(2, resume,
     quiet("reply", "Antworten (Strg+R)")(compose(ComposeKind.Reply)),
     quiet("replyAll", "Allen antworten (Strg+Umschalt+R)")(compose(ComposeKind.ReplyAll)),
     quiet("forward", "Weiterleiten (Strg+L)")(compose(ComposeKind.Forward)))
@@ -328,6 +336,13 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       val model = workspace.composer(kind, MailWindow.offset)
       ComposerWindow(stage, model, theme, waitToUndo).show()
 
+  /** The open draft in a composer, once its text and files are there (11.9). */
+  private def resumeDraft(): Unit =
+    workspace.resumeDraft(MailWindow.offset) {
+      case Right(model) => ComposerWindow(stage, model, theme, waitToUndo).show()
+      case Left(e)      => readerError.setText(s"Der Entwurf lässt sich nicht öffnen: ${Texts.errorText(e)}")
+    }
+
   /** The pause of a sent message: the bar counts down; "Rückgängig" brings the composer back. */
   private def waitToUndo(model: ComposerModel): Unit =
     model.state.get match
@@ -385,6 +400,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
         reading.setVisible(true)
         empty.setVisible(false)
         subject.setText(if h.subject.nonEmpty then h.subject else "(kein Betreff)")
+        resume.setVisible(h.draft)
         avatarText.setText(Texts.initials(h.from))
         fromName.setText(Texts.sender(h.from))
         fromAddress.setText(h.from.headOption.filter(_.name.exists(_.trim.nonEmpty)).fold("")(a => s"<${a.mailbox}>"))

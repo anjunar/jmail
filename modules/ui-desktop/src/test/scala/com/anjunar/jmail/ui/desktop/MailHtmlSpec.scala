@@ -32,6 +32,14 @@ final class MailHtmlSpec extends AnyFunSuite:
     assert(html.contains("<p>a</p>\n<p><br></p>\n<p>b"), html)
     assert(html.contains("b\u00a0\u00a0 c\u00a0\u00a0\u00a0 d") && html.contains("&lt;b>&amp;amp;"), html)
 
+  test("a draft of JMail comes back from its HTML as it was"):
+    val ids = NodeIdGenerator.sequential("b")
+    for plain <- Seq("Hallo\nBob\n\n\n\nzwei  Leerzeichen", "Ja.\n\n-- \nAda\n\nBob schrieb:\n\n> Kommst du?\n>\n>> alt\n\nGruß") do
+      val html = ofText(plain)
+      val (document, lost) = MailHtml.document(html, schema, profile, ids).fold(fail(_), identity)
+      assert(MailText.of(document, profile.labels) == plain && !lost)
+      assert(MailHtml.of(document, profile.html).contains(html))
+
   test("lists, links, tables and code come out as such"):
     val html = bare(ofHtml("<ul><li>Brot</li></ul><p><a href=\"https://example.org/a\">hier</a></p>" +
       "<table><tr><td>Kuchen</td></tr></table><pre><code>x  = 1</code></pre><p><b>fett</b></p>"))

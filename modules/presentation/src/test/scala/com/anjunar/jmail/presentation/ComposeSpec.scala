@@ -12,7 +12,7 @@ import com.anjunar.jmail.sasl.PlainMechanism
 import com.anjunar.jmail.smtp.SmtpSubmission
 import com.anjunar.jmail.spi.*
 import com.anjunar.jmail.spi.testkit.*
-import com.anjunar.jmail.state.{AccountState, ComposeSettings, Identity, PasswordAuth, ServerSettings}
+import com.anjunar.jmail.state.{AccountState, ComposeSettings, Identity, PasswordAuth, ReadingSettings, ServerSettings}
 import com.anjunar.jmail.store.{MailIndex, MailStore, SqliteMailStore}
 import com.anjunar.scalaee.property.ListProperty
 
@@ -221,5 +221,91 @@ final class ComposeSpec extends AnyFunSuite:
       assert(drafts.size == 1 && drafts.head.flags == Set("\\Draft", "\\Seen"))
       assert(new String(drafts.head.bytes, UTF_8).contains("Subject: Entwurf"))
       assert(MimeParser.parse(drafts.head.bytes, MimeCharsets.builtin).htmlText.exists(_.contains("<p>Hallo</p>")))
+    finally w.close()
+  }
+
+  test("a draft saved again replaces the one before, and sending takes it away") {
+    val w = World()
+    try
+      w.start()
+      val c = w.composer(ComposeKind.New, None)
+      c.draft.to.set("bob@example.org")
+      c.draft.bcc.set("Eve <eve@example.org>")
+      c.draft.subject.set("Entwurf")
+      def save(text: String): Unit =
+        c.draft.body.set(text)
+        var saved = Option.empty[Either[MailError, Unit]]
+        c.saveDraft(r => saved = Some(r))
+        w.app.runAll()
+        assert(saved.contains(Right(())), saved)
+      save("eins")
+      save("zwei")
+      save("drei")
+      val drafts = w.imap.mailbox("Drafts").messages
+      assert(drafts.size == 1, drafts.map(d => new String(d.bytes, UTF_8)))
+      val m = MimeParser.parse(drafts.head.bytes, MimeCharsets.builtin)
+      assert(m.plainText.exists(_.trim == "drei") && m.headers.raw("Bcc").contains("Eve <eve@example.org>"))
+      c.send()
+      w.app.runAll()
+      w.later(w.settings.undoSendSeconds.get * 1000L + 100)
+      assert(w.smtp.received.size == 1 && w.imap.mailbox("Drafts").messages.isEmpty)
+      val sent = w.smtp.received.head
+      assert(sent.recipients == Vector("bob@example.org", "eve@example.org") && !new String(sent.bytes, UTF_8).contains("Bcc"))
+    finally w.close()
+  }
+
+  /** A draft as another program leaves it: text and HTML with an image in it, and a file. */
+  private val foreign = Vector("From: Ada <ada@example.org>", "To: Bob <bob@example.org>", "Cc: Dora <dora@example.org>",
+    "Bcc: Eve <eve@example.org>", "Subject: Angebot", "Message-ID: <d1@example.org>", "In-Reply-To: <q1@example.org>",
+    "References: <q0@example.org> <q1@example.org>", "Date: Tue, 08 Dec 2026 11:00:00 +0100", "MIME-Version: 1.0",
+    "Content-Type: multipart/mixed; boundary=m", "", "--m", "Content-Type: multipart/related; boundary=r", "", "--r",
+    "Content-Type: multipart/alternative; boundary=a", "", "--a", "Content-Type: text/plain; charset=utf-8", "", "Hallo Bob", "",
+    "--a", "Content-Type: text/html; charset=utf-8", "", "<p>Hallo <b>Bob</b><img src=\"cid:i1\"></p>", "", "--a--",
+    "--r", "Content-Type: image/png", "Content-ID: <i1>", "Content-Disposition: inline", "Content-Transfer-Encoding: base64", "", "iVBORw==", "--r--",
+    "--m", "Content-Type: application/pdf; name=plan.pdf", "Content-Disposition: attachment; filename=plan.pdf",
+    "Content-Transfer-Encoding: base64", "", "JVBERg==", "--m--", "").mkString("\r\n").getBytes(UTF_8)
+
+  test("a draft of another program: all of it comes into the composer, and what is saved or sent takes its place") {
+    val w = World()
+    try
+      w.start()
+      w.imap.deliver("Drafts", foreign)
+      val drafts = w.session.folders.iterator.find(_.role == FolderRole.Drafts).get
+      w.session.sync(drafts, 10)(_ => ())
+      w.app.runAll()
+      w.app.onAppThread = false
+      val entry = try w.store.read(MailIndex.folderId("a1", drafts).fold(Vector.empty)(id => MailIndex.top(id, 10))).head finally w.app.onAppThread = true
+      val navigation = Navigation()
+      val list   = MessageListModel(w.accounts, navigation, w.store, w.tasks, w.app, w.log)
+      val reader = ReaderModel(w.accounts, navigation, list, ReadingSettings(), ListProperty[String](), MimeCharsets.builtin, w.tasks, w.app)
+      navigation.message.set(Some(MessageKey(FolderKey("a1", drafts.id), entry.id)))
+      w.app.runAll()
+      assert(reader.header.get.exists(_.draft))
+      var found = Option.empty[Either[MailError, ComposeSource]]
+      reader.draftSource(r => found = Some(r))
+      w.app.runAll()
+      val source = found.get.fold(e => fail(e.toString), identity)
+      val c = w.composer(ComposeKind.Draft, Some(source))
+      assert(c.draft.to.get == "Bob <bob@example.org>" && c.draft.cc.get == "Dora <dora@example.org>" && c.draft.bcc.get == "Eve <eve@example.org>")
+      assert(c.draft.subject.get == "Angebot" && c.draft.formatted.get)
+      assert(c.draft.body.get.trim == "Hallo Bob", "no signature added")
+      assert(c.draft.html.get.exists(_.contains("<b>Bob</b>")))
+      assert(c.draft.attachments.snapshot.map(a => (a.name, a.mimeType, new String(a.bytes.drop(1), UTF_8))) ==
+        Vector(("plan.pdf", "application/pdf", "PDF"), ("Bild.png", "image/png", "PNG")), "the embedded image as a file")
+
+      write(c, "Hallo Bob und Dora", Some("<p>Hallo Bob und Dora</p>"))
+      var saved = Option.empty[Either[MailError, Unit]]
+      c.saveDraft(r => saved = Some(r))
+      w.app.runAll()
+      assert(saved.contains(Right(())))
+      assert(w.imap.mailbox("Drafts").messages.size == 1)
+      c.send()
+      w.app.runAll()
+      w.later(w.settings.undoSendSeconds.get * 1000L + 100)
+      assert(w.imap.mailbox("Drafts").messages.isEmpty && w.smtp.received.size == 1)
+      val m = MimeParser.parse(w.smtp.received.head.bytes, MimeCharsets.builtin)
+      assert(m.headers.raw("In-Reply-To").contains("<q1@example.org>") && m.headers.raw("References").contains("<q0@example.org> <q1@example.org>"))
+      assert(m.attachments.flatMap(_.filename) == Vector("plan.pdf", "Bild.png") && m.htmlText.exists(_.contains("und Dora")))
+      reader.close()
     finally w.close()
   }

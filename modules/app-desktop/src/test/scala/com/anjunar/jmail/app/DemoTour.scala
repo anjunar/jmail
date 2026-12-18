@@ -8,8 +8,11 @@ import java.util.concurrent.{LinkedBlockingQueue, TimeUnit}
 import javax.imageio.ImageIO
 
 import javafx.application.Platform
+import javafx.scene.control.Button
+import javafx.stage.{Stage, Window}
 
 import com.anjunar.jmail.browser.HostState
+import com.anjunar.jmail.domain.FolderRole
 import com.anjunar.jmail.presentation.FolderRow
 import com.anjunar.jmail.ui.desktop.NativeWindow
 
@@ -76,15 +79,28 @@ final class DemoTour(started: Started, out: File):
       // the dark theme (DESIGN.md): the same window in graphite, text mail dark, HTML mail dimmed paper
       theme("dark")
       capture("08-dark-archive")
-      onFx {
-        workspace.folders.rows.snapshot.collectFirst { case f: FolderRow.Folder if f.name == "INBOX" || f.role == com.anjunar.jmail.domain.FolderRole.Inbox => f }
-          .foreach(workspace.folders.select)
-      }
-      waitFor("inbox listed again", 20)(onFx(workspace.messages.rows.size > 0 && !workspace.messages.loading.get))
+      folder(FolderRole.Inbox)
       open("Re: Wie geht's?")
       capture("09-dark-plain")
       open("Quartalsbericht mit Grafik")
       capture("10-dark-html-dimmed")
+      theme("light")
+
+      // a draft of another program, written on in the composer (11.9)
+      folder(FolderRole.Drafts)
+      open("Re: Angebot")
+      capture("11-draft")
+      for look <- Seq("light", "dark") do
+        theme(look)
+        onFx {
+          stage.getScene.getRoot.lookupAll(".button").toArray.collectFirst { case b: Button if b.getText == "Bearbeiten" && b.isVisible => b }
+            .foreach(_.fire())
+        }
+        waitFor("composer", 20)(onFx(composer.isDefined))
+        pause(1500)
+        val shown = onFx(composer.get)
+        capture(s"12-draft-in-composer-$look", onFx(NativeWindow.handle(shown)))
+        onFx(shown.close())
       theme("light")
       say("tour done")
     catch case e: Throwable => say(s"tour failed: $e")
@@ -102,6 +118,13 @@ final class DemoTour(started: Started, out: File):
     case a: FolderRow.Account => s"[${a.name}: ${a.status}]"
     case f: FolderRow.Folder  => ("  " * f.depth) + f.name + (if f.selectable then "" else " (x)")
 
+  private def folder(role: FolderRole): Unit =
+    onFx(workspace.folders.rows.snapshot.collectFirst { case f: FolderRow.Folder if f.role == role => f }.foreach(workspace.folders.select))
+    waitFor(s"$role listed", 20)(onFx(workspace.messages.rows.size > 0 && !workspace.messages.loading.get))
+
+  private def composer: Option[Stage] =
+    Window.getWindows.toArray.collectFirst { case s: Stage if (s ne stage) && s.isShowing && s.getOwner == stage => s }
+
   private def open(subject: String): Unit =
     val row = onFx(workspace.messages.rows.snapshot.find(_.subject == subject))
     row match
@@ -112,10 +135,10 @@ final class DemoTour(started: Started, out: File):
         pause(1800)
         say(s"opened: $subject (error ${onFx(workspace.reader.error.get)})")
 
-  private def capture(name: String): Unit =
-    if window == 0 then say(s"skipped $name: no window handle")
+  private def capture(name: String, of: Long = window): Unit =
+    if of == 0 then say(s"skipped $name: no window handle")
     else
-      DemoTour.printWindow(window) match
+      DemoTour.printWindow(of) match
         case None    => say(s"skipped $name: PrintWindow failed")
         case Some(i) =>
           ImageIO.write(i, "png", File(out, s"$name.png"))

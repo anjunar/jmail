@@ -3,7 +3,7 @@ package com.anjunar.jmail.presentation
 import java.util.Locale
 
 import com.anjunar.jmail.core.Accounts
-import com.anjunar.jmail.domain.{FolderRole, Message}
+import com.anjunar.jmail.domain.{FolderRole, MailError, Message}
 import com.anjunar.jmail.mime.MimeCharsets
 import com.anjunar.jmail.spi.{AppThread, Charsets, Clock, Crypto, Log, Tasks}
 import com.anjunar.jmail.store.MailStore
@@ -71,6 +71,16 @@ final class WorkspaceModel(
       .orElse(accounts.sessions.iterator.nextOption().map(_.id))
     c.start(if from.isEmpty then ComposeKind.New else kind, from, account)
     c
+
+  /** A composer that goes on with the open draft, once its text and files are loaded; or why it cannot. */
+  def resumeDraft(offset: Long => Int)(done: Either[MailError, ComposerModel] => Unit): Unit =
+    reader.draftSource { loaded =>
+      done(loaded.map { source =>
+        val c = ComposerModel(accounts, () => state.accounts.snapshot, settings.compose.get, crypto, clock, charsets, offset)
+        c.start(ComposeKind.Draft, Some(source), Some(source.key.folder.account))
+        c
+      })
+    }
 
   /** The account the window works in: the one of the chosen folder, else the first. */
   def currentAccount: Option[String] =

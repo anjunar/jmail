@@ -62,10 +62,10 @@ final class ComposerWindowSpec extends AnyFunSuite:
   test("a formatted draft opens in the editor with its text; what is written reaches the draft as document and text"):
     opened("html", "\n\n-- \nAda\n\nBob schrieb:\n> Kommst du?\n") { o =>
       assert(o.model.draft.formatted.get && o.window.mailEditor.isDefined)
-      assert(o.model.draft.body.get == "\n\n-- \nAda\n\nBob schrieb:\n> Kommst du?\n")
+      assert(o.model.draft.body.get == "\n\n-- \nAda\n\nBob schrieb:\n\n> Kommst du?")
       o.write("Ja, gern.")
       o.editor.component.flushChanges()
-      assert(o.model.draft.body.get == "Ja, gern.\n\n-- \nAda\n\nBob schrieb:\n> Kommst du?\n")
+      assert(o.model.draft.body.get == "Ja, gern.\n\n-- \nAda\n\nBob schrieb:\n\n> Kommst du?")
       assert(o.model.draft.document.get.exists(_.contains("Ja, gern.")))
     }
 
@@ -124,12 +124,35 @@ final class ComposerWindowSpec extends AnyFunSuite:
       val message = o.model.check().fold(m => fail(m.key), _._2)
       val read = MimeParser.parse(MimeWriter.write(message), MimeCharsets.builtin)
       assert(read.root.contentType.mimeType == "multipart/alternative")
-      assert(read.plainText.map(_.replace("\r\n", "\n").trim).contains("Schöne Grüße\n\nBob schrieb:\n> Kommst du?"))
+      assert(read.plainText.map(_.replace("\r\n", "\n").trim).contains("Schöne Grüße\n\nBob schrieb:\n\n> Kommst du?"))
       val html = read.htmlText.get
-      assert(html.contains("<strong>Schöne Grüße</strong></p>") && html.contains(">Bob schrieb:<br>> Kommst du?</p>"))
+      assert(html.contains("<strong>Schöne Grüße</strong></p>") && html.contains(">Bob schrieb:</p>"))
+      assert(html.contains("<blockquote type=\"cite\" style=\"margin:0 0 0 4px;") && html.contains(">Kommst du?</p></blockquote>"), html)
       assert(html.startsWith("<!DOCTYPE html>"))
       o.mode("Nur Text")
       assert(o.model.check().map(_._2.html) == Right(None))
+    }
+
+  test("a draft from the server opens from its HTML; what has no place in the editor is said"):
+    def draft(html: String)(test: Open => Unit): Unit = OnFx {
+      val model = ComposerFixture.model("html")
+      model.draft.body.set("Hallo Bob")
+      model.draft.html.set(Some(html))
+      val o = Open(model)
+      try test(o) finally o.close()
+    }
+    draft("<html><head><style>p { color: red }</style></head><body><p class=\"x\">Hallo <b>Bob</b></p><blockquote><p>Kommst du?</p></blockquote></body></html>") { o =>
+      assert(o.isBold && o.editor.text == "Hallo Bob\n\n> Kommst du?" && o.window.problemText.isEmpty)
+    }
+    draft("<p>Hallo <b>Bob</b></p>") { o =>
+      assert(o.isBold && o.window.problemText.isEmpty)
+      o.mode("Nur Text")
+      o.model.draft.body.set("Neu")
+      o.mode("Formatiert")
+      assert(o.editor.text == "Neu" && !o.isBold, "the HTML of before does not come back")
+    }
+    draft("<p>Hallo <img src=\"cid:i1\" alt=\"Dach\"></p>") { o =>
+      assert(o.window.problemText.nonEmpty && o.editor.text.startsWith("Hallo"))
     }
 
   test("Ctrl+Enter sends from within the editor"):

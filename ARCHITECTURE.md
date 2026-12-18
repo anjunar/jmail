@@ -920,7 +920,7 @@ Native Textfelder haben je Plattform ein anderes Modell, und keines kann fremdes
 * **Nativ bleibt alles um den Text herum:** Absender, Empfänger mit Vervollständigung, Betreff, Anhänge, Symbolleiste. Die Symbolleiste ruft Befehle des View-Models auf; der Editor meldet zurück, was an der Schreibmarke gilt (fett, Liste, Link).
 * **Die Host-Brücke** gibt es nur mobil: ein Kanal für JSON-Nachrichten in beide Richtungen, mit derselben Schnittstelle in Scala.js auf beiden Plattformen und je einer Umsetzung: der Nachrichten-Listener der WebView, der Skript-Nachrichten-Handler von WKWebView. Die Dokumente liegen in `jmail-domain`. Auf dem Desktop spricht das View-Model den Editor direkt an, über dieselben Befehle und Meldungen.
 * **Das Dokument** des Entwurfs ist das von ember. HTML und Textfassung rendert der Verfasser und übergibt sie beim Speichern und Senden; die MIME-Nachricht baut der Kern (10.6).
-* **Zitate.** Beim Antworten steht das Original unverändert unter dem eigenen Text, dargestellt nach den Regeln des Profils `mail`. Wer es bearbeiten will, wandelt es in ein Textzitat. So muss ember kein fremdes HTML in sein Schema zwingen.
+* **Zitate.** Beim Antworten steht das Original unverändert unter dem eigenen Text, dargestellt nach den Regeln des Profils `mail`. Wer es bearbeiten will, wandelt es in ein Textzitat. So muss ember kein fremdes HTML in sein Schema zwingen. *Stand 2026-12-18:* gebaut ist das Textzitat: Antwort und Weiterleitung tragen den Text des Originals, ein formatierter Entwurf zeigt ihn als Zitat (ember: `QuoteNode`, im HTML `blockquote type="cite"`, in der Textfassung `> `). Das unveränderte Original darunter fehlt noch.
 * **Nur Text** geht ohne Web-Engine: Dann ist der Verfasser ein natives Textfeld. Das ist zugleich der Rückfall, falls ember auf einer mobilen Engine mit Bildschirmtastatur und Autokorrektur nicht trägt (R-M14).
 
 ### 11.10 Browser-Tabs
@@ -1065,7 +1065,7 @@ final class Draft:
 
 * **Regeln** sind die der Validation; die Syntax einer Adresse prüft derselbe Parser, der sie später liest (`jmail-mime`). Meldungen sind Katalogschlüssel.
 * **Ungespeicherte Änderungen** beantwortet die Änderungsverfolgung des JSON Mappers (`track`) (doc), nicht eine eigene Buchführung.
-* **Automatisches Speichern.** Ein Entwurf wird entprellt lokal gespeichert und danach als gewöhnliche Operation im Entwurfsordner des Servers abgelegt. Das Dokument des Verfassers liegt nur lokal; ein Entwurf von einem anderen Gerät oder aus einem anderen Client wird aus seinem HTML eingelesen, soweit das Schema von ember es trägt (XR-M6).
+* **Automatisches Speichern.** Ein Entwurf wird entprellt lokal gespeichert und danach als gewöhnliche Operation im Entwurfsordner des Servers abgelegt. Das Dokument des Verfassers liegt nur lokal; ein Entwurf von einem anderen Gerät oder aus einem anderen Client wird aus seinem HTML eingelesen, soweit das Schema von ember es trägt (XR-M6). *Stand 2026-12-18:* Entwürfe vom Server lassen sich weiterschreiben (`ReaderModel.draftSource`, `MailHtml.document`): Text, Formatierung, Anhänge, Blindkopie und der Bezug auf die beantwortete Nachricht kommen mit. Bilder im Text werden zu Anhängen, weil ember nur `https`-Bilder kennt; fehlt sonst etwas, sagt es das Fenster. Gespeichert wird auf Knopfdruck, und der neue Entwurf ersetzt den alten; das entprellte lokale Speichern fehlt noch.
 
 ### 12.7 Die Desktop-Ansicht
 

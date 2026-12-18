@@ -38,7 +38,7 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 | E1 | Verfasser mit Ember (deutsch, nur Fließansicht, Mail-Menüband), Entwurf hält Ember-JSON, „Nur Text" als Rückfall | **fertig**: `ComposerWindowSpec`, `MailTextSpec` grün, Bilder aus `ComposerPreview` angesehen |
 | E2 | Beim Senden HTML und Text, `multipart/alternative`, zurückgelesen mit dem eigenen MIME-Leser | **fertig**: `ComposeSpec` (Versand über den Speicher-SMTP-Server), `MailHtmlSpec`, `ComposerWindowSpec` (vom Editor bis zu den Bytes) grün |
 | Farben | `FxDocumentEditor.theme` in Ember; `MailEditor` nimmt die Farben der Marken (`Theme.colour`), `ComposerWindow` folgt dem Wechsel | **fertig**: 13 JavaFX-Suiten von Ember grün, TASTy-MiMa 0 Befunde gegen den Stand davor, Modulgrenzen in Ordnung; `ComposerWindowSpec`, Bilder angesehen |
-| E3 | Antworten, Weiterleiten, Signatur, Entwürfe vom Server über `DocumentHtmlImport` | später |
+| E3 | Antworten, Weiterleiten, Signatur, Entwürfe vom Server über `DocumentHtmlImport` | **fertig**: `ComposeSpec` (Entwurf eines anderen Programms, mehrfach speichern, senden), `MailTextSpec`, `MailHtmlSpec`, `ComposerWindowSpec`; Bilder aus `ComposerPreview` und `DemoTour` angesehen; danach alle 16 JVM-Projekte (160 Tests) und der Smoke-Test auf der JVM grün |
 | E4 | Native Image (Smoke-Test, ohne Hunspell), ARCHITECTURE.md 11.9 und 14.6 | **fertig**: `appDesktop/installer` in 2:47 Minuten, Smoke-Test des Programms grün mit dem neuen Schritt „composer", MSI gebaut, nicht ausgeführt |
 
 ## 4. Reibungen und Entscheidungen
@@ -82,6 +82,18 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
   keine Schriften, die Symbole sind Code. Der Schritt „composer" des Smoke-Tests (`ComposerTrial`) öffnet das
   Fenster kurz, schreibt, prüft die gezeichneten Farben in beiden Themen und sendet bis in den Postausgang. JavaFX darf
   dabei nicht mit dem letzten Fenster enden (`setImplicitExit(false)`), sonst meldet sich der Browser-Host nie.
+* **Zitate.** `MailText.document` macht aus Zeilen mit `>` ein Zitat (`QuoteNode`), geschachtelt bei mehreren; zurück wird
+  daraus wieder `> `, mit einer Leerzeile davor und danach. `Quoting` im View-Model bleibt reiner Text und gilt damit für
+  „Nur Text" und formatierte Entwürfe gleich. Die Signatur steht wie bisher nach `-- ` über dem Zitat.
+* **HTML zurücklesen** (`MailHtml.document`): JMails eigenes HTML kommt unverändert wieder heraus (Test). Als Verlust zählt
+  nur, was man sähe: verworfene Elemente, abgelehnte Adressen, Grenzen; nicht `meta`, `style` oder Klassen. Dann steht
+  `compose.partly` im Fenster, und der alte Entwurf bleibt auf dem Server, bis man speichert oder sendet.
+* **Entwürfe vom Server.** `ReaderModel.draftSource` lädt Text, HTML und alle Dateien, bevor sich der Verfasser öffnet:
+  Was danach gespeichert wird, ersetzt den alten Entwurf. `AccountSession.saveDraft` nennt den Eintrag des neuen Entwurfs.
+  Damit ist auch ein alter Fehler weg: Jedes Speichern legte einen weiteren Entwurf an, und nach dem Senden blieb der
+  gespeicherte liegen. Ohne UIDPLUS am Server besteht er weiter.
+* **Probelauf** (`DemoTour`): Der IMAP-Server im Speicher läuft ohne IDLE, weil dessen Lesen die eine Sperre hielt, die
+  sich alle Verbindungen des Probelaufs teilen; die erste Nachricht öffnete sich nie. Das betrifft nur den Probelauf.
 * **Dateien ablegen** fängt das Fenster vor dem Editor ab (Ereignisfilter), sonst verschluckt Ember sie.
 
 ## 5. Commits
@@ -93,7 +105,8 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 | `2e34dab` | E1: Ember im Verfasser, „Nur Text", Tests |
 | `3eefbd1` | E2: HTML und Text beim Senden, Befunde in XR-M6 |
 | `779f72d` | Text des Verfassers in den Farben des Themas |
-| E4 | Ember im Native Image, Schritt „composer" im Smoke-Test (Hash: `git log`) |
+| `2722dee` | E4: Ember im Native Image, Schritt „composer" im Smoke-Test |
+| E3 | Zitate, Entwürfe vom Server (Hash: `git log`) |
 | Ember `cb6853c` | `FxDocumentEditor.theme`, dunkles Blatt, Tests, READMEs (Branch `fx-theme-colors`) |
 
 ## 6. Offene Punkte und Fragen an den Eigentümer
@@ -105,6 +118,9 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
   noch nicht. Es fehlt ein Weg für eigene Bytes in Ember; `multipart/related` schreibt JMails `MimeWriter` schon.
 * Alt, nicht von Ember: Nach „Rückgängig" gilt der wieder geöffnete Verfasser als unverändert; schließt man ihn, ist die
   Nachricht ohne Nachfrage weg.
+* Ohne UIDPLUS sagt der Server nicht, welche Nachricht er angelegt hat: Wer einen Entwurf dort zweimal speichert, behält
+  den ersten als Doppel.
+* Wechselt man im Verfasser den Absender, bleibt die Signatur des vorigen stehen.
 * Ungeklärt: sbt schreibt am Ende von `appDesktop/cdiValidate` „15 errors" in seine Zusammenfassung, bei Exit-Code 0, ohne
   eine Fehlerzeile und mit `errors=0` in der Prüfung selbst.
 * `IdeaProjects\HANDOVER.md` und `RELEASE-1.0.md` (Hausregeln) gibt es weder dort noch unter `scala-ee\`; gearbeitet wird
@@ -146,9 +162,14 @@ Den Verfasser ansehen (vier Bilder in `target\preview`, hell und dunkel, formati
 sbt --server "uiDesktop/Test/runMain com.anjunar.jmail.ui.desktop.ComposerPreview target/preview"
 ```
 
-E0 bis E2 sind fertig; hier endet diese Runde. Offen sind E3 (Zitate als Zitat statt als Zeilen mit `> `, Signatur,
-Entwürfe vom Server über `DocumentHtmlImport`) und E4: Das Native Image, und damit das MSI, ist mit Ember noch nicht
-gebaut.
+Den Lesebereich und einen Entwurf im Verfasser ansehen (Bilder in `target\demo`):
+
+```powershell
+sbt --server "appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain --tour"
+```
+
+E0 bis E4 sind fertig. Offen: das unveränderte Original unter der Antwort (11.9), das entprellte lokale Speichern (12.6),
+eigene Bilder im Text (XR-M6 (b)), ein Wechsel der Signatur mit dem Absender.
 
 ## 8. Hausregeln
 

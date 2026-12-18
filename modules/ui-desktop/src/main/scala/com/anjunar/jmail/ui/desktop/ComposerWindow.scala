@@ -10,6 +10,7 @@ import javafx.scene.input.{DragEvent, KeyCode, KeyCodeCombination, KeyCombinatio
 import javafx.scene.layout.{BorderPane, FlowPane, HBox, Priority, Region, StackPane, VBox}
 import javafx.stage.{FileChooser, Stage}
 
+import com.anjunar.jmail.domain.Message
 import com.anjunar.jmail.presentation.{ComposerModel, ComposerState, Sender}
 import com.anjunar.scalaee.property.Subscription
 
@@ -102,7 +103,9 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   formatted.setOnAction(_ =>
     if editor.isDefined then showMode()
     else
-      if model.draft.body.get != left then model.draft.document.set(None)
+      if model.draft.body.get != left then
+        model.draft.document.set(None)
+        model.draft.html.set(None)
       openEditor())
   private val plain = ToggleButton("Nur Text")
   plain.setTooltip(Tooltip("Ohne Formatierung schreiben und senden"))
@@ -221,16 +224,17 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
             body.requestFocus()
             body.positionCaret(0))
 
-  /** The editor over the draft's document, or over its text where there is none yet. If it does not open, the draft
+  /** The editor over the draft's document, or over its HTML or text where there is none yet. If it does not open, the draft
     * stays plain text and the window says why.
     */
   private def openEditor(): Unit =
-    MailEditor.open(model.draft.document.get, model.draft.body.get, theme.dark.get) match
+    MailEditor.open(model.draft.document.get, model.draft.html.get, model.draft.body.get, theme.dark.get) match
       case Right(e) =>
         e.onChange(() => store())
         editor = Some(e)
         text.getChildren.setAll(e.node)
         store()
+        if e.lost then problem.setText(Texts.of(Message("compose.partly")))
       case Left(reason) => problem.setText(s"Der Editor öffnet sich nicht, die Nachricht bleibt reiner Text: $reason")
     showMode()
 

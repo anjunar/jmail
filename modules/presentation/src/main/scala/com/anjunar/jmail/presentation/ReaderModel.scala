@@ -6,7 +6,7 @@ import scala.collection.mutable
 
 import com.anjunar.jmail.core.{AccountSession, Accounts}
 import com.anjunar.jmail.domain.{Address, Cancel, Flags, FolderRole, MailError, Message, SystemFlag, Timestamp}
-import com.anjunar.jmail.mime.{Flowed, MimeCharsets, TransferEncoding}
+import com.anjunar.jmail.mime.{Flowed, MimeCharsets, OutgoingAttachment, TransferEncoding}
 import com.anjunar.jmail.spi.{AppThread, ByteSink, PartPath, RemoteEnvelope, RemoteFolder, RemoteId, RemotePart, Scheduled, Tasks}
 import com.anjunar.jmail.state.ReadingSettings
 import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyListProperty, ReadOnlyProperty, Subscription}
@@ -24,7 +24,9 @@ final case class ReaderHeader(
     to: Seq[Address],
     cc: Seq[Address],
     date: Timestamp,
-    attachments: Seq[AttachmentRow])
+    attachments: Seq[AttachmentRow],
+    /** A draft, which can be written on. */
+    draft: Boolean = false)
 
 /** The reading pane for one message (12.2, the part of `ConversationModel` that needs no store): the head, the page in
   * the profile `mail` and the state of external content. External images load when the setting allows them, when the
@@ -74,6 +76,35 @@ final class ReaderModel(
     yield ComposeSource(key, c.envelope, body match
       case MailDocument.Body.Plain(t) => t
       case MailDocument.Body.Html(h)  => Quoting.htmlText(h))
+
+  /** The open message as a draft to go on writing (11.9): its text with and without formatting and its files, loaded in
+    * full, since what is saved or sent next replaces it. Images its text embeds come as files: the editor shows none of
+    * them, and none is to be lost. `done` on the app thread.
+    */
+  def draftSource(done: Either[MailError, ComposeSource] => Unit): Unit =
+    (navigation.message.get, current, parts) match
+      case (Some(key), Some(c), Some(p)) =>
+        val root  = p.structure.toSeq
+        val html  = root.flatMap(MessageParts.body(_, preferPlain = false)).find(MessageParts.isHtml)
+        val plain = root.flatMap(MessageParts.body(_, preferPlain = true)).find(MessageParts.isPlain)
+        val shown = html.orElse(plain)
+        val files = root.flatMap(MessageParts.attachments(_, shown))
+        val embedded = root.flatMap(MessageParts.embedded).filterNot(e => files.exists(_.path == e.path))
+        def load(open: List[RemotePart], loaded: Map[PartPath, Array[Byte]]): Unit = open match
+          case Nil =>
+            def text(part: Option[RemotePart]) = part.map(x => decodeText(x, loaded(x.path), charsets))
+            val rich  = text(html).collect { case MailDocument.Body.Html(h) => h }
+            val words = text(plain).collect { case MailDocument.Body.Plain(t) => t }
+            done(Right(ComposeSource(key, c.envelope, words.orElse(rich.map(Quoting.htmlText)).getOrElse(""), rich,
+              (files ++ embedded).map(f => OutgoingAttachment(fileName(f), f.mimeType.toLowerCase(Locale.ROOT), decodeBytes(f, loaded(f.path)))))))
+          case part :: rest =>
+            val sink = Collect()
+            p.session.content(p.folder, p.id, part.path, sink) {
+              case Right(()) => load(rest, loaded + (part.path -> sink.bytes))
+              case Left(e)   => done(Left(e))
+            }
+        load((html ++ plain ++ files ++ embedded).toList.distinctBy(_.path), Map.empty)
+      case _ => done(Left(MailError.Unsupported("no open message")))
 
   /** Another message of the conversation into the reading pane. */
   def openInConversation(row: ConversationRow): Unit = if !row.current then navigation.message.set(Some(row.key))
@@ -166,7 +197,8 @@ final class ReaderModel(
     {
         val shownPart = envelope.structure.flatMap(MessageParts.body(_, reading.preferPlainText.get))
         val files     = envelope.structure.toSeq.flatMap(MessageParts.attachments(_, shownPart))
-        headerOf.set(Some(ReaderHeader(envelope.subject, envelope.from, envelope.to, envelope.cc, envelope.date, files.map(attachmentRow))))
+        headerOf.set(Some(ReaderHeader(envelope.subject, envelope.from, envelope.to, envelope.cc, envelope.date, files.map(attachmentRow),
+          draft = folder.role == FolderRole.Drafts || envelope.flags.has(SystemFlag.Draft))))
         val token = s"m$generation"
         parts = Some(Parts(token, session, folder, envelope.id, envelope.structure))
         current = Some(Current(token, envelope, None))
@@ -273,6 +305,15 @@ object ReaderModel:
 
   private def attachmentRow(p: RemotePart): AttachmentRow =
     AttachmentRow(p.path.value, p.filename.orElse(p.params.get("name")).getOrElse(""), p.mimeType.toLowerCase(Locale.ROOT), p.size)
+
+  /** A name for a file that has none: what it is, and the ending of its kind. */
+  private def fileName(p: RemotePart): String =
+    p.filename.orElse(p.params.get("name")).filter(_.nonEmpty).getOrElse {
+      val kind = p.mimeType.toLowerCase(Locale.ROOT)
+      if kind == "message/rfc822" then "Nachricht.eml"
+      else if kind.startsWith("image/") then s"Bild.${kind.stripPrefix("image/").takeWhile(_.isLetterOrDigit)}"
+      else "Datei"
+    }
 
   /** The transfer encoding undone. */
   private[presentation] def decodeBytes(part: RemotePart, raw: Array[Byte]): Array[Byte] =

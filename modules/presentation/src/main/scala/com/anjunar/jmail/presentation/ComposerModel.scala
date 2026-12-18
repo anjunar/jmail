@@ -11,9 +11,18 @@ import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyProperty}
 
 enum ComposeKind:
   case New, Reply, ReplyAll, Forward
+  /** A draft from the Drafts folder, to go on writing. */
+  case Draft
 
-/** The message a new one refers to: its key, its envelope and its text, as the reading pane has them. */
-final case class ComposeSource(key: MessageKey, envelope: RemoteEnvelope, text: String)
+/** The message a new one refers to: its key, its envelope and its text, as the reading pane has them. For a draft also
+  * its HTML, where it has one, and its files.
+  */
+final case class ComposeSource(
+    key: MessageKey,
+    envelope: RemoteEnvelope,
+    text: String,
+    html: Option[String] = None,
+    attachments: Seq[OutgoingAttachment] = Nil)
 
 /** A sender: an account and one of its identities. */
 final case class Sender(account: String, identity: Int, address: Address, signature: String):
@@ -34,7 +43,9 @@ final class Draft:
   val formatted   = Property(false)
   /** The document of a formatted draft in the editor's own form (ember's JSON); None until an editor made one. */
   val document    = Property(Option.empty[String])
-  /** The HTML version of that document, rendered by the editor; None where it has none. */
+  /** The HTML version of that document, rendered by the editor; None where it has none. Without a document it is the
+    * text of a draft from the server, which the editor reads.
+    */
   val html        = Property(Option.empty[String])
   val attachments = ListProperty[OutgoingAttachment]()
 
@@ -83,7 +94,8 @@ final class ComposerModel(
     source = from
     sendersOf.setAll(allSenders())
     val accountOf = from.map(_.key.folder.account).orElse(account).filter(_.nonEmpty)
-    val mine = from.toSeq.flatMap(s => s.envelope.to ++ s.envelope.cc).map(a => lower(a.mailbox)).toSet
+    val mine = from.toSeq.flatMap(s => if kind == ComposeKind.Draft then s.envelope.from else s.envelope.to ++ s.envelope.cc)
+      .map(a => lower(a.mailbox)).toSet
     val chosen =
       sendersOf.iterator.find(s => accountOf.contains(s.account) && mine.contains(lower(s.address.mailbox)))
         .orElse(sendersOf.iterator.find(s => accountOf.contains(s.account)))
@@ -108,12 +120,27 @@ final class ComposerModel(
         case ComposeKind.Forward =>
           draft.subject.set(Quoting.forward(e.subject))
           draft.body.set(Quoting.forwarded(s.text, e))
+        case ComposeKind.Draft =>
+          draft.to.set(list(e.to))
+          draft.cc.set(list(e.cc))
+          draft.bcc.set(list(e.bcc))
+          draft.subject.set(e.subject)
+          draft.body.set(s.text)
+          draft.attachments.setAll(s.attachments)
         case ComposeKind.New => ()
     }
-    chosen.filter(_.signature.nonEmpty).foreach(s => draft.body.set(Quoting.withSignature(draft.body.get, s.signature)))
-    draft.formatted.set(compose.format.get != "plain")
+    // A draft is as it was left: it has its signature, and formatting if it was written with it.
+    val resumed = from.filter(_ => kind == ComposeKind.Draft)
+    if resumed.isEmpty then
+      chosen.filter(_.signature.nonEmpty).foreach(s => draft.body.set(Quoting.withSignature(draft.body.get, s.signature)))
+    draft.formatted.set(resumed.fold(compose.format.get != "plain")(_.html.isDefined))
     draft.document.set(None)
-    draft.html.set(None)
+    draft.html.set(resumed.flatMap(_.html))
+    savedDraft = for
+      s       <- resumed
+      session <- accounts.session(s.key.folder.account)
+      folder  <- session.folders.iterator.find(_.id == s.key.folder.folder)
+    yield folder -> s.key.id
     problemOf.set(None)
     stateOf.set(ComposerState.Editing)
 
@@ -173,18 +200,19 @@ final class ComposerModel(
     case _: ComposerState.Queued => stateOf.set(ComposerState.Sent)
     case _ => ()
 
-  /** Into the Drafts folder of the sender's account, replacing the draft saved before. */
+  /** Into the Drafts folder of the sender's account, replacing the draft saved before or the one it came from. */
   def saveDraft(done: Either[MailError, Unit] => Unit): Unit =
     draft.sender.get.flatMap(s => accounts.session(s.account).map(s -> _)) match
       case None => done(Left(MailError.Unsupported("an account to save in")))
       case Some((sender, session)) =>
         val to  = parse(draft.to.get, "compose.to").getOrElse(Nil)
         val cc  = parse(draft.cc.get, "compose.cc").getOrElse(Nil)
+        // Only a draft says who gets a blind copy.
+        val bcc = parse(draft.bcc.get, "compose.bcc").getOrElse(Nil)
         val msg = message(sender, to, cc)
-        session.saveDraft(msg, savedDraft.toSeq) { r =>
-          // The new draft's entry comes with the next sync of the folder; the old one is gone.
-          if r.isRight then savedDraft = None
-          done(r)
+        session.saveDraft(if bcc.isEmpty then msg else msg.copy(extra = msg.extra :+ ("Bcc" -> list(bcc))), savedDraft.toSeq) { r =>
+          r.foreach(saved => savedDraft = saved)
+          done(r.map(_ => ()))
         }
 
   private def answered(session: AccountSession): Seq[(RemoteFolder, String)] =
@@ -207,8 +235,15 @@ final class ComposerModel(
       text = draft.body.get,
       html = if draft.formatted.get then draft.html.get else None,
       attachments = draft.attachments.snapshot,
-      inReplyTo = if reply then e.flatMap(_.messageId).map(Quoting.bare) else None,
-      references = if reply then e.toSeq.flatMap(x => (x.references ++ x.messageId).map(Quoting.bare)).distinct else Nil)
+      // A draft that was an answer stays one.
+      inReplyTo =
+        if reply then e.flatMap(_.messageId).map(Quoting.bare)
+        else if kind == ComposeKind.Draft then e.flatMap(_.inReplyTo).map(Quoting.bare)
+        else None,
+      references =
+        if reply then e.toSeq.flatMap(x => (x.references ++ x.messageId).map(Quoting.bare)).distinct
+        else if kind == ComposeKind.Draft then e.toSeq.flatMap(_.references.map(Quoting.bare))
+        else Nil)
 
   private def parse(text: String, field: String): Either[Message, Seq[Address]] =
     if text.trim.isEmpty then Right(Nil)

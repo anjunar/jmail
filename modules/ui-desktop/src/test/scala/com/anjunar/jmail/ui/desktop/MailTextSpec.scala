@@ -5,6 +5,7 @@ import org.scalatest.funsuite.AnyFunSuite
 import ember.editor.core.{Document, ExtensionResolver, NodeId, NodeIdGenerator}
 import ember.editor.document.DocumentProfile
 import ember.editor.html.HtmlImport
+import ember.editor.richtext.QuoteNode
 
 /** The text version of a formatted mail, and plain text as a document (11.9). */
 final class MailTextSpec extends AnyFunSuite:
@@ -19,10 +20,19 @@ final class MailTextSpec extends AnyFunSuite:
       .fold(e => fail(e.render), r => text(r.document))
 
   test("plain text becomes a document and comes back the same"):
-    for plain <- Seq("", "Hallo", "a\nb", "a\n\nb\nc", "\n\n-- \nAda\n\nBob schrieb:\n> Kommst du?\n>> alt\n", "x\n\n\n\ny\n\n\nz",
-        "Tab\tund  zwei Leerzeichen, 𝄞 und äöü") do
+    for plain <- Seq("", "Hallo", "a\nb", "a\n\nb\nc", "\n\n-- \nAda\n\nBob schrieb:\n\n> Kommst du?\n>\n>> alt\n\nGruß", "> nur\n> Zitat",
+        "x\n\n\n\ny\n\n\nz", "Tab\tund  zwei Leerzeichen, 𝄞 und äöü") do
       assert(MailText.document(plain, schema, ids).map(text) == Right(plain))
     assert(MailText.document("a\r\nb\rc", schema, ids).map(text) == Right("a\nb\nc"))
+
+  test("lines behind > become a quote, one in another for more of them"):
+    def document(plain: String) = MailText.document(plain, schema, ids).fold(fail(_), identity)
+    val reply = document("\n\nBob schrieb:\n> Kommst du?\n> Bis *dann*\n>> alt\n>> älter\n>\n> neu\n")
+    assert(text(reply) == "\n\nBob schrieb:\n\n> Kommst du?\n> Bis *dann*\n>\n>> alt\n>> älter\n>\n> neu")
+    val quotes = reply.inDocumentOrder.collect { case q: QuoteNode => q }.toVector
+    assert(quotes.size == 2 && quotes.head.children.contains(quotes(1).id))
+    assert(reply.childrenOf(reply.rootId).size == 3, "an empty paragraph, the line above the quote, the quote")
+    assert(text(document("5 > 3 und\na > b")) == "5 > 3 und\na > b", "only at the start of a line")
 
   test("paragraphs, headings and breaks"):
     assert(imported("<h1>Plan</h1><p>Eins<br>zwei <b>fett</b></p><p>Drei</p>") == "Plan\n\nEins\nzwei fett\n\nDrei")

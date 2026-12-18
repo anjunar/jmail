@@ -225,14 +225,21 @@ object MessageParts:
     else if isText(p) then p.filename.isDefined                    // unnamed text is the other alternative
     else true
 
+  /** The images and the like that the text shows itself (multipart/related): no files of the message. */
+  def embedded(root: RemotePart): Seq[RemotePart] =
+    if root.mimeType.equalsIgnoreCase("message/rfc822") then Nil
+    else if root.children.nonEmpty then root.children.flatMap(embedded)
+    else if !isText(root) && !root.mimeType.toLowerCase(Locale.ROOT).startsWith("multipart/") && !isFile(root) then Seq(root)
+    else Nil
+
   /** The part a `cid:` reference names. */
   def byContentId(root: RemotePart, contentId: String): Option[RemotePart] =
     val wanted = strip(contentId)
     root.walk.find(_.id.exists(id => strip(id).equalsIgnoreCase(wanted)))
 
   private def strip(id: String): String = id.trim.stripPrefix("<").stripSuffix(">")
-  private def isHtml(p: RemotePart)       = p.mimeType.equalsIgnoreCase("text/html")
-  private def isPlain(p: RemotePart)      = p.mimeType.equalsIgnoreCase("text/plain")
+  def isHtml(p: RemotePart): Boolean      = p.mimeType.equalsIgnoreCase("text/html")
+  def isPlain(p: RemotePart): Boolean     = p.mimeType.equalsIgnoreCase("text/plain")
   private def isText(p: RemotePart)       = isHtml(p) || isPlain(p)
   private def isAttachment(p: RemotePart) = p.disposition.exists(_.equalsIgnoreCase("attachment"))
   private def isInline(p: RemotePart)     = p.disposition.forall(_.equalsIgnoreCase("inline"))

@@ -93,7 +93,8 @@ object DemoMailbox:
       |  "settings": { "reading": { "remoteContent": "trusted" } },
       |  "accounts": [ { "id": "a1", "name": "Ada (Demo)", "protocol": "imap",
       |    "incoming": { "host": "imap.example.org", "port": 993, "security": "implicit" },
-      |    "auth": { "kind": "password", "user": "ada", "secret": "jmail/a1" } } ]
+      |    "auth": { "kind": "password", "user": "ada", "secret": "jmail/a1" },
+      |    "identities": [ { "name": "Ada", "address": "ada@example.org", "signature": "Ada" } ] } ]
       |}""".stripMargin
 
   private val zone      = ZoneId.of("Europe/Berlin")
@@ -102,7 +103,8 @@ object DemoMailbox:
 
   def server(): MemoryImapServer =
     val now    = ZonedDateTime.now(zone).withSecond(0).withNano(0)
-    val server = MemoryImapServer()
+    // Without IDLE: its read waits for the server, and the connections of this demo take turns on one lock.
+    val server = MemoryImapServer(MemoryImapServer.Full - "IDLE")
     server.create("INBOX")
     server.create("Drafts", Some("\\Drafts"))
     server.create("Gesendet", Some("\\Sent"))
@@ -125,6 +127,8 @@ object DemoMailbox:
         plain(at, "Bob <bob@example.org>", s"Projekt Phase $i", s"Abgeschlossen: Phase $i.\n"))
     put("Gesendet", 60L * 3, seen = true, at =>
       plain(at, "Ada <ada@example.org>", "Re: Termin am Freitag", "Freitag 10 Uhr passt mir gut.\n\nAda\n"))
+
+    put("Drafts", 30, seen = true, draft)
 
     put("INBOX", 60L * 26, seen = true, reportWithImage)
     put("INBOX", 60L * 5, seen = false, flowedReply)
@@ -165,6 +169,23 @@ object DemoMailbox:
       "Content-Transfer-Encoding: base64", "") ++ base64Lines(chart()) ++ Seq(
       "--rel--",
       "--mix", "Content-Type: application/pdf; name=\"Bericht.pdf\"", "Content-Disposition: attachment; filename=\"Bericht.pdf\"",
+      "Content-Transfer-Encoding: base64", "") ++ base64Lines("%PDF-1.4\n%%EOF\n".getBytes(StandardCharsets.US_ASCII)) ++ Seq(
+      "--mix--", ""))*)
+
+  /** A draft of another mail program: formatted, with a quote, an embedded image and a file. */
+  private def draft(at: ZonedDateTime): Array[Byte] =
+    mail((heads(at, "Ada <ada@example.org>", "Re: Angebot").map(l => if l.startsWith("To:") then "To: Bob <bob@example.org>" else l) ++ Seq(
+      "Content-Type: multipart/mixed; boundary=\"mix\"", "",
+      "--mix", "Content-Type: multipart/related; boundary=\"rel\"", "",
+      "--rel", "Content-Type: text/html; charset=utf-8", "",
+      "<p>Hallo <b>Bob</b>,</p><p>das <span style=\"color:#1f3864\">Angebot</span> passt, bis auf zwei Punkte:</p>",
+      "<ul><li>der Liefertermin</li><li>die <i>Wartung</i></li></ul>",
+      "<p><img src=\"cid:grafik@example.org\" alt=\"Grafik\"></p>",
+      "<p>Bob schrieb:</p><blockquote type=\"cite\"><p>Was hältst du vom Angebot?</p></blockquote>",
+      "--rel", "Content-Type: image/png", "Content-ID: <grafik@example.org>", "Content-Disposition: inline",
+      "Content-Transfer-Encoding: base64", "") ++ base64Lines(chart()) ++ Seq(
+      "--rel--",
+      "--mix", "Content-Type: application/pdf; name=\"Angebot.pdf\"", "Content-Disposition: attachment; filename=\"Angebot.pdf\"",
       "Content-Transfer-Encoding: base64", "") ++ base64Lines("%PDF-1.4\n%%EOF\n".getBytes(StandardCharsets.US_ASCII)) ++ Seq(
       "--mix--", ""))*)
 
