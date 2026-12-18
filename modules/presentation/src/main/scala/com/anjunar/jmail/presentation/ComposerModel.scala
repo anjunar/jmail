@@ -34,6 +34,8 @@ final class Draft:
   val formatted   = Property(false)
   /** The document of a formatted draft in the editor's own form (ember's JSON); None until an editor made one. */
   val document    = Property(Option.empty[String])
+  /** The HTML version of that document, rendered by the editor; None where it has none. */
+  val html        = Property(Option.empty[String])
   val attachments = ListProperty[OutgoingAttachment]()
 
 /** Where the composer is. `Queued`: in the outbox, sending can be undone until `until`. */
@@ -111,6 +113,7 @@ final class ComposerModel(
     chosen.filter(_.signature.nonEmpty).foreach(s => draft.body.set(Quoting.withSignature(draft.body.get, s.signature)))
     draft.formatted.set(compose.format.get != "plain")
     draft.document.set(None)
+    draft.html.set(None)
     problemOf.set(None)
     stateOf.set(ComposerState.Editing)
 
@@ -129,6 +132,8 @@ final class ComposerModel(
       cc     <- parse(draft.cc.get, "compose.cc")
       bcc    <- parse(draft.bcc.get, "compose.bcc")
       _      <- Either.cond((to ++ cc ++ bcc).nonEmpty, (), Message("compose.noRecipient"))
+      // Formatting that would be lost is no message to send unasked.
+      _      <- Either.cond(!draft.formatted.get || draft.document.get.isEmpty || draft.html.get.isDefined, (), Message("compose.noHtml"))
     yield (sender, message(sender, to, cc), bcc)
 
   /** Into the outbox; it goes after the pause of the settings, which `undo` can stop. */
@@ -200,6 +205,7 @@ final class ComposerModel(
       offset = offset(now),
       messageId = MimeWriter.messageId(crypto.random(16), sender.address.domain),
       text = draft.body.get,
+      html = if draft.formatted.get then draft.html.get else None,
       attachments = draft.attachments.snapshot,
       inReplyTo = if reply then e.flatMap(_.messageId).map(Quoting.bare) else None,
       references = if reply then e.toSeq.flatMap(x => (x.references ++ x.messageId).map(Quoting.bare)).distinct else Nil)

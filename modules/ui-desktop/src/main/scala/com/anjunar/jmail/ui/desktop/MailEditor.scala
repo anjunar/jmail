@@ -26,6 +26,9 @@ final class MailEditor private (private[desktop] val component: FxDocumentEditor
   /** The document as plain text. */
   def text: String = MailText.of(component.session.document, component.options.profile.labels)
 
+  /** The document as the HTML of a mail; None where something in it has no form in HTML. */
+  def html: Option[String] = MailHtml.of(component.session.document, component.options.profile.html)
+
   /** Calls `listener` after changes, once typing pauses. */
   def onChange(listener: () => Unit): Unit = component.onChange(_ => listener())
 

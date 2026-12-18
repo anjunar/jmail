@@ -23,6 +23,7 @@ object Texts:
     "compose.noSender"     -> "Es gibt keinen Absender: Lege zuerst ein Konto an.",
     "compose.noRecipient"  -> "Die Nachricht hat keinen Empfänger.",
     "compose.badAddress"   -> "„{1}“ ist keine gültige Adresse.",
+    "compose.noHtml"       -> "Die Formatierung lässt sich nicht als E-Mail schreiben. Mit „Nur Text“ geht die Nachricht ohne sie.",
     "compose.noAccount"    -> "Das Konto des Absenders ist nicht offen.",
     "compose.failed"       -> "Das ging nicht ({0}).",
     "send.refused"         -> "„{0}“ wurde nicht gesendet ({1}). Die Nachricht liegt im Postausgang.",

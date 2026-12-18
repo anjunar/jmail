@@ -33,7 +33,7 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 | --- | --- | --- |
 | E0 | Ember lokal veröffentlicht; Abhängigkeiten in `ui-desktop`; Testbeweis: Editor mit Mail-Menüband in einem einfachen JavaFX-Fenster, Text über die Session, HTML heraus | **fertig**: `EmberMountSpec` grün, dazu alle JVM-Suiten auf der neuen Familie |
 | E1 | Verfasser mit Ember (deutsch, nur Fließansicht, Mail-Menüband), Entwurf hält Ember-JSON, „Nur Text" als Rückfall | **fertig**: `ComposerWindowSpec`, `MailTextSpec` grün, Bilder aus `ComposerPreview` angesehen |
-| E2 | Beim Senden HTML und Text, `multipart/alternative`, zurückgelesen mit dem eigenen MIME-Leser | **in Arbeit** |
+| E2 | Beim Senden HTML und Text, `multipart/alternative`, zurückgelesen mit dem eigenen MIME-Leser | **fertig**: `ComposeSpec` (Versand über den Speicher-SMTP-Server), `MailHtmlSpec`, `ComposerWindowSpec` (vom Editor bis zu den Bytes) grün |
 | E3 | Antworten, Weiterleiten, Signatur, Entwürfe vom Server über `DocumentHtmlImport` | später |
 | E4 | Native Image (Smoke-Test, ohne Hunspell), ARCHITECTURE.md 11.9, XR-M6 und Phase 3 nachführen | später |
 
@@ -64,6 +64,11 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
   reiner Text, und das Fenster sagt warum.
 * **Der Schalter steht in der Fußzeile**, nicht rechts in der Formatleiste (DESIGN.md 7.7): Das Menüband nimmt die ganze
   Breite. Es ersetzt die Attrappe der Formatleiste.
+* **HTML der Mail** (`MailHtml`): Embers Ausgabe (`HtmlExport`, Stile an jedem Element) als eigene Seite. JMail ergänzt, was
+  der Editor sonst über seine Stile zeigt: ein leerer Absatz bekommt ein `<br>`, Leerzeichen in Folge und Tabs bleiben
+  stehen. `ComposerWindow.store()` setzt `Draft.document`, `Draft.html` und `Draft.body` immer zusammen.
+* **Formatierung geht nie still verloren.** Hat ein formatiertes Dokument keine HTML-Form, sendet JMail nicht, sondern sagt
+  es (`compose.noHtml`); „Nur Text" ist der Ausweg. Ein gespeicherter Entwurf trägt dann den Text.
 * **Dateien ablegen** fängt das Fenster vor dem Editor ab (Ereignisfilter), sonst verschluckt Ember sie.
 
 ## 5. Commits auf `ember`
@@ -72,7 +77,8 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 | --- | --- |
 | `610d17d` | Handover angelegt |
 | `5bb1d6f` | E0: Familie 1.1.0, Ember in `ui-desktop`, `EmberMountSpec` |
-| E1 | Ember im Verfasser, „Nur Text", Tests (Hash: `git log --oneline master..ember`) |
+| `2e34dab` | E1: Ember im Verfasser, „Nur Text", Tests |
+| E2 | HTML und Text beim Senden, Befunde in XR-M6 (Hash: `git log --oneline master..ember`) |
 
 ## 6. Offene Punkte und Fragen an den Eigentümer
 
@@ -80,9 +86,11 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 * Befund für XR-M6: `FxDocumentEditorOptions` hat keine Farben (`FxDocumentViews.theme` ist fest, schwarz auf weiß). Der Text
   bleibt im dunklen Thema ein weißes Blatt, DESIGN.md 7.7 will ihn in der Farbe des Themas.
 * Befund für XR-M6: Bilder lassen sich nur über eine https-Adresse einfügen; Bilddateien in der Nachricht (`cid:`) gehen
-  noch nicht, das braucht einen Weg für eigene Bytes in Ember und `multipart/related` in JMails `MimeWriter`.
+  noch nicht. Es fehlt ein Weg für eigene Bytes in Ember; `multipart/related` schreibt JMails `MimeWriter` schon.
 * Alt, nicht von Ember: Nach „Rückgängig" gilt der wieder geöffnete Verfasser als unverändert; schließt man ihn, ist die
   Nachricht ohne Nachfrage weg.
+* Ungeklärt: sbt schreibt am Ende von `appDesktop/cdiValidate` „15 errors" in seine Zusammenfassung, bei Exit-Code 0, ohne
+  eine Fehlerzeile und mit `errors=0` in der Prüfung selbst.
 * `IdeaProjects\HANDOVER.md` und `RELEASE-1.0.md` (Hausregeln) gibt es weder dort noch unter `scala-ee\`; gearbeitet wird
   nach den Regeln in Abschnitt 8.
 
@@ -122,7 +130,9 @@ Den Verfasser ansehen (vier Bilder in `target\preview`, hell und dunkel, formati
 sbt --server "uiDesktop/Test/runMain com.anjunar.jmail.ui.desktop.ComposerPreview target/preview"
 ```
 
-Weiter bei E2: `Draft.html` in `ComposerModel`, gesetzt in `ComposerWindow.store()` aus `HtmlExport`.
+E0 bis E2 sind fertig; hier endet diese Runde. Offen sind E3 (Zitate als Zitat statt als Zeilen mit `> `, Signatur,
+Entwürfe vom Server über `DocumentHtmlImport`) und E4: Das Native Image, und damit das MSI, ist mit Ember noch nicht
+gebaut.
 
 ## 8. Hausregeln
 

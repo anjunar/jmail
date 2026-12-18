@@ -159,6 +159,52 @@ final class ComposeSpec extends AnyFunSuite:
     finally w.close()
   }
 
+  /** The draft as an editor leaves it: its document, the HTML and the text of it. */
+  private def write(c: ComposerModel, text: String, html: Option[String]): Unit =
+    c.draft.formatted.set(true)
+    c.draft.document.set(Some("{}"))
+    c.draft.body.set(text)
+    c.draft.html.set(html)
+
+  test("a formatted draft goes as text and HTML, with a file around them; plain text goes as text alone") {
+    val w = World()
+    try
+      w.start()
+      def sent(change: ComposerModel => Unit) =
+        val c = w.composer(ComposeKind.New, None)
+        c.draft.to.set("bob@example.org")
+        write(c, "Grüße\n\n- eins", Some("<p>Grüße</p><ul><li>eins</li></ul>"))
+        change(c)
+        c.send()
+        w.app.runAll()
+        w.later(w.settings.undoSendSeconds.get * 1000L + 100)
+        MimeParser.parse(w.smtp.received.last.bytes, MimeCharsets.builtin)
+      val m = sent(_ => ())
+      assert(m.root.contentType.mimeType == "multipart/alternative")
+      assert(m.root.children.map(_.contentType.mimeType) == Vector("text/plain", "text/html"), "the richest last (RFC 2046, 5.1.4)")
+      assert(m.plainText.map(_.replace("\r\n", "\n").trim).contains("Grüße\n\n- eins") && m.htmlText.map(_.trim).contains("<p>Grüße</p><ul><li>eins</li></ul>"))
+      val withFile = sent(_.attach("plan.pdf", "", "%PDF".getBytes(UTF_8)))
+      assert(withFile.root.children.map(_.contentType.mimeType) == Vector("multipart/alternative", "application/pdf"))
+      val plain = sent(_.draft.formatted.set(false))
+      assert(plain.root.contentType.mimeType == "text/plain" && plain.htmlText.isEmpty)
+      assert(w.smtp.received.size == 3)
+    finally w.close()
+  }
+
+  test("formatting without a form in HTML is not sent as if it were none") {
+    val w = World()
+    try
+      w.start()
+      val c = w.composer(ComposeKind.New, None)
+      c.draft.to.set("bob@example.org")
+      write(c, "Hallo", None)
+      c.send()
+      assert(c.problem.get.map(_.key).contains("compose.noHtml") && c.state.get == ComposerState.Editing)
+      c.draft.formatted.set(false)
+      assert(c.check().map(_._2.html) == Right(None))
+    finally w.close()
+  }
+
   test("a draft goes into the Drafts folder flagged as a draft") {
     val w = World()
     try
@@ -166,6 +212,7 @@ final class ComposeSpec extends AnyFunSuite:
       val c = w.composer(ComposeKind.New, None)
       c.draft.to.set("bob@example.org")
       c.draft.subject.set("Entwurf")
+      write(c, "Hallo", Some("<p>Hallo</p>"))
       var saved = Option.empty[Either[MailError, Unit]]
       c.saveDraft(r => saved = Some(r))
       w.app.runAll()
@@ -173,5 +220,6 @@ final class ComposeSpec extends AnyFunSuite:
       val drafts = w.imap.mailbox("Drafts").messages
       assert(drafts.size == 1 && drafts.head.flags == Set("\\Draft", "\\Seen"))
       assert(new String(drafts.head.bytes, UTF_8).contains("Subject: Entwurf"))
+      assert(MimeParser.parse(drafts.head.bytes, MimeCharsets.builtin).htmlText.exists(_.contains("<p>Hallo</p>")))
     finally w.close()
   }

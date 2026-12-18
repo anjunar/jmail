@@ -365,8 +365,8 @@ Der Verfasser ist ein Tab (oder ein eigenes Fenster) mit nativen Feldern und dem
 
 * **Felder** ohne Rahmen, je eine Zeile von 38 mit Haarlinie: Von (Absenderidentität mit Kontomarke), An, Kopie, Betreff, Anhänge. „Blindkopie“ blendet eine weitere Zeile ein. Empfänger sind Marken mit Initialen und Kreuz; eine ungültige Adresse ist rot gerahmt und sagt beim Überfahren, warum.
 * **Anhänge** stehen als Marken in ihrer Zeile; „Datei anhängen“ ist eine gestrichelte Marke daneben und zugleich das Ziel für abgelegte Dateien.
-* **Die Formatleiste** in `strip`: Fett, Kursiv, Unterstrichen, Aufzählung, Nummerierung, Zitat, Link, Bild, Formatierung entfernen; rechts der Wechsel „Formatiert / Nur Text“ und das Lösen in ein eigenes Fenster. Was an der Schreibmarke gilt, ist getönt wie ein gewähltes Segment.
-* **Der Text** steht in der Farbe des Themas: Der Verfasser ist JMails eigene Anwendung und folgt hell und dunkel. Das Zitat darunter steht als Papier mit einem Strich links, unverändert; „In Textzitat umwandeln“ macht es bearbeitbar (11.9).
+* **Die Formatleiste** in `strip`: Fett, Kursiv, Unterstrichen, Aufzählung, Nummerierung, Zitat, Link, Bild, Formatierung entfernen; rechts der Wechsel „Formatiert / Nur Text“ und das Lösen in ein eigenes Fenster. Was an der Schreibmarke gilt, ist getönt wie ein gewähltes Segment. *Stand 2026-12-18:* Die Formatleiste ist das Mail-Menüband von ember; es nimmt die ganze Breite, deshalb steht „Formatiert / Nur Text“ vorerst rechts in der Fußzeile.
+* **Der Text** steht in der Farbe des Themas: Der Verfasser ist JMails eigene Anwendung und folgt hell und dunkel (*Stand 2026-12-18:* noch nicht, der Editor zeigt immer ein weißes Blatt, XR-M6). Das Zitat darunter steht als Papier mit einem Strich links, unverändert; „In Textzitat umwandeln“ macht es bearbeitbar (11.9).
 * **Die Fußzeile**: „Senden“ als Hauptaktion mit `Strg+Enter`, „Verwerfen“ still, rechts der Speicherstand („Entwurf gespeichert, 14:31“).
 * **Senden rückgängig** (10.6): Nach dem Senden schließt der Tab; in der Statuszeile steht „… wird in 8 s gesendet“ mit der Schaltfläche „Rückgängig“.
 

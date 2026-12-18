@@ -7,6 +7,7 @@ import javafx.stage.Stage
 
 import org.scalatest.funsuite.AnyFunSuite
 
+import com.anjunar.jmail.mime.{MimeCharsets, MimeParser, MimeWriter}
 import com.anjunar.jmail.presentation.ComposerModel
 import com.anjunar.scalaee.property.Property
 import ember.editor.core.{Point, RangeSelection, TextNode}
@@ -96,6 +97,23 @@ final class ComposerWindowSpec extends AnyFunSuite:
     OnFx {
       val again = Open(model)
       try assert(again.isBold && again.editor.text.startsWith("Wichtig")) finally again.close()
+    }
+
+  test("from the editor to the bytes of the mail and back through JMail's own reader: text and HTML"):
+    opened("html", "\n\nBob schrieb:\n> Kommst du?") { o =>
+      o.write("Schöne Grüße")
+      o.bold()
+      o.editor.component.flushChanges()
+      o.model.draft.to.set("bob@example.org")
+      val message = o.model.check().fold(m => fail(m.key), _._2)
+      val read = MimeParser.parse(MimeWriter.write(message), MimeCharsets.builtin)
+      assert(read.root.contentType.mimeType == "multipart/alternative")
+      assert(read.plainText.map(_.replace("\r\n", "\n").trim).contains("Schöne Grüße\n\nBob schrieb:\n> Kommst du?"))
+      val html = read.htmlText.get
+      assert(html.contains("<strong>Schöne Grüße</strong></p>") && html.contains(">Bob schrieb:<br>> Kommst du?</p>"))
+      assert(html.startsWith("<!DOCTYPE html>"))
+      o.mode("Nur Text")
+      assert(o.model.check().map(_._2.html) == Right(None))
     }
 
   test("Ctrl+Enter sends from within the editor"):

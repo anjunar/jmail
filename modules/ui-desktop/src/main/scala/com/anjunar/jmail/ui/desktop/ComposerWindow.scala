@@ -245,6 +245,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   /** What stands in the editor, into the draft: after a pause in typing, and before anything reads the draft. */
   private def store(): Unit = editor.foreach { e =>
     model.draft.document.set(Some(e.document))
+    model.draft.html.set(e.html)
     model.draft.body.set(e.text)
   }
 
