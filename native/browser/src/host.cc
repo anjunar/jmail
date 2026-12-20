@@ -39,6 +39,8 @@ constexpr size_t kMaxResource = 32u << 20;
 constexpr int kAnswerMillis = 30000;
 // Quitting waits this long for the browsers to close (JMail waits longer before it kills the host).
 constexpr int kQuitMillis = 3000;
+// So many hosts at once get a directory that is used again; any more get one by process id.
+constexpr int kMaxRoots = 16;
 
 std::unique_ptr<jmail::FrameWriter> g_out;
 bool g_sandboxed = false;
@@ -580,6 +582,10 @@ class App : public CefApp, public CefBrowserProcessHandler {
     registrar->AddCustomScheme("jmail-msg", CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE);
   }
 
+  // Another host came up with our root_cache_path. CEF's default answer is a browser window of its own ("New Tab") on
+  // the user's desktop; the host never shows one. AcquireRoot keeps this from happening in the first place.
+  bool OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine>, const CefString&) override { return true; }
+
   void OnContextInitialized() override {
     Msg("hello").Int("protocol", kProtocolVersion).Int("oldest", kProtocolVersion)
         .Str("chromium", std::to_string(CHROME_VERSION_MAJOR) + "." + std::to_string(CHROME_VERSION_MINOR) + "." +
@@ -591,6 +597,19 @@ class App : public CefApp, public CefBrowserProcessHandler {
 
   IMPLEMENT_REFCOUNTING(App);
 };
+
+// Chromium allows one process per root_cache_path: a second one ends at once. Several hosts run side by side (a second
+// JMail, the smoke test, a host still ending), so each takes the first free directory and holds its lock file until the
+// process is gone, however it ends. Directories are used again, so there are only as many as ran at once.
+std::wstring AcquireRoot(const std::wstring& temp) {
+  for (int slot = 1; slot <= kMaxRoots; ++slot) {
+    const std::wstring root = temp + L"jmail-browser-" + std::to_wstring(slot);
+    const HANDLE lock = CreateFileW((root + L".lock").c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (lock != INVALID_HANDLE_VALUE) return root;  // never closed: Windows does it when the process ends
+  }
+  return temp + L"jmail-browser-p" + std::to_wstring(GetCurrentProcessId());
+}
 
 }  // namespace
 
@@ -612,8 +631,9 @@ extern "C" __declspec(dllexport) int RunWinMain(HINSTANCE instance, LPWSTR, int,
   settings.log_severity = LOGSEVERITY_WARNING;
   wchar_t temp[MAX_PATH];
   GetTempPathW(MAX_PATH, temp);
-  CefString(&settings.root_cache_path) = std::wstring(temp) + L"jmail-browser";
-  CefString(&settings.log_file) = std::wstring(temp) + L"jmail-browser\\host.log";
+  const std::wstring root = AcquireRoot(temp);
+  CefString(&settings.root_cache_path) = root;
+  CefString(&settings.log_file) = root + L"\\host.log";
 
   if (!CefInitialize(args, settings, app, sandbox_info)) return CefGetExitCode();
   CefRunMessageLoop();
