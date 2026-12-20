@@ -166,11 +166,14 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   remoteBar.visibleProperty().bind(workspace.reader.remoteBlocked.asObservableBoolean)
   remoteBar.managedProperty().bind(remoteBar.visibleProperty())
 
+  // Before every other bar: a sender in doubt (17.4).
+  private val senderBar = SenderBar(() => showSource())
+
   private val web = MailWebPane(workspace.reader.content, host, appThread)
   private val table = StackPane(web)
   table.getStyleClass.add("table")
   VBox.setVgrow(table, Priority.ALWAYS)
-  private val reading = VBox(head, remoteBar, table)
+  private val reading = VBox(head, senderBar, remoteBar, table)
 
   private val empty = VBox(Glyphs("mail", 32, "muted"), label("Keine Nachricht gewählt", "empty-title"),
     label("Wähle links eine Nachricht, um sie hier zu lesen.", "empty-text"))
@@ -240,6 +243,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   subscriptions :+= workspace.reader.header.observe(showHeader)
   subscriptions :+= workspace.reader.conversation.onChange(_ => showThread())
   subscriptions :+= workspace.reader.error.observe(e => readerError.setText(e.fold("")(Texts.of)))
+  subscriptions :+= workspace.inspect.doubts.observe(senderBar.show)
   subscriptions :+= workspace.reader.linkRequest.observe(_.foreach(askLink))
   subscriptions :+= workspace.notices.onChange(_ => showNotices())
   subscriptions :+= workspace.messages.loading.observe(_ => listChanged())
@@ -350,10 +354,14 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       item.setAccelerator(KeyCombination.keyCombination(keys))
       item.setOnAction(_ => compose(kind))
       item
+    val source = MenuItem("Quelltext anzeigen")
+    source.setAccelerator(KeyCombination.keyCombination("Shortcut+Shift+U"))
+    source.setOnAction(_ => showSource())
     val message = Menu("Nachricht", null,
       writing("Neue Nachricht", "Shortcut+N", ComposeKind.New), writing("Antworten", "Shortcut+R", ComposeKind.Reply),
       writing("Allen antworten", "Shortcut+Shift+R", ComposeKind.ReplyAll), writing("Weiterleiten", "Shortcut+L", ComposeKind.Forward),
-      SeparatorMenuItem(), refresh, find, SeparatorMenuItem(), read, flag, archive, delete)
+      SeparatorMenuItem(), refresh, find, SeparatorMenuItem(), read, flag, archive, delete,
+      SeparatorMenuItem(), source)
 
     val bar = MenuBar(file, view, message)
     bar.setUseSystemMenuBar(false)
@@ -373,6 +381,22 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       case Right(model) => ComposerWindow(stage, model, theme, waitToUndo).show()
       case Left(e)      => readerError.setText(s"Der Entwurf lässt sich nicht öffnen: ${Texts.errorText(e)}")
     }
+
+  private var sourceComing = false
+
+  /** The open message as it came, in a window of its own. */
+  private def showSource(): Unit =
+    if !sourceComing && workspace.reader.header.get.isDefined then
+      sourceComing = true
+      val of = workspace.navigation.message.get
+      workspace.inspect.source { result =>
+        sourceComing = false
+        result match
+          case Right(source) => SourceWindow(stage, source, theme).show()
+          case Left(e) if workspace.navigation.message.get == of =>
+            readerError.setText(s"Der Quelltext lässt sich nicht laden: ${Texts.errorText(e)}")
+          case Left(_) => ()
+      }
 
   /** The pause of a sent message: the bar counts down; "Rückgängig" brings the composer back. */
   private def waitToUndo(model: ComposerModel): Unit =

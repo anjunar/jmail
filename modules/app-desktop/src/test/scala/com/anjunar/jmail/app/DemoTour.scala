@@ -112,6 +112,20 @@ final class DemoTour(started: Started, out: File):
         onFx(shown.close())
       theme("light")
 
+      // a forged sender, and the source of the message
+      open("Ihr Konto wurde eingeschränkt")
+      say(s"doubts: ${onFx(workspace.inspect.doubts.get)}")
+      for look <- Seq("light", "dark") do
+        theme(look)
+        capture(s"21-forged-sender-$look")
+        onFx(press("Quelltext anzeigen"))
+        waitFor("source", 20)(onFx(composer.isDefined))
+        pause(800)
+        val shown = onFx(composer.get)
+        capture(s"22-source-$look", onFx(NativeWindow.handle(shown)))
+        onFx(shown.close())
+      theme("light")
+
       // the accounts: the list, the form, the question before one goes
       onFx(workspace.addAccount(com.anjunar.jmail.presentation.AccountForm("Arbeit", "ada@work.example", "imap.work.example", 993,
         com.anjunar.jmail.state.Security.Implicit, "ada", "falsch".toCharArray)))

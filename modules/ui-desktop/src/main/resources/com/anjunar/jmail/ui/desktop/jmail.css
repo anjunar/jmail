@@ -341,6 +341,19 @@
 .remote-bar > .label { -fx-text-fill: -jm-warn; }
 .remote-bar .button { -fx-padding: 3 10 3 10; }
 
+.sender-bar { -fx-background-insets: 0, 1 0 1 0; -fx-padding: 8 12 8 18; -fx-spacing: 10; }
+.sender-bar.danger { -fx-background-color: -jm-danger-edge, -jm-danger-soft; }
+.sender-bar.warn { -fx-background-color: -jm-warn-edge, -jm-warn-soft; }
+.sender-bar.danger .label { -fx-text-fill: -jm-danger; }
+.sender-bar.warn .label { -fx-text-fill: -jm-warn; }
+.sender-bar .label.sender-bar-title { -fx-font-family: "Segoe UI Semibold"; }
+.sender-bar .button { -fx-padding: 3 10 3 10; }
+
+/* the source of a message, in a window of its own */
+.source { -fx-background-color: -jm-canvas; -fx-padding: 8; }
+.text-area.source-text { -fx-font-family: "Monospaced"; -fx-font-size: 12px; }
+.text-area.source-text .content { -fx-padding: 10 12 10 12; }
+
 /* table and paper: the web area 12 away from every edge, on the well, with a frame (7.6, 7.12) */
 .table { -fx-background-color: -jm-well; -fx-background-radius: 0 0 7 7; -fx-padding: 12; }
 .web-pane { -fx-background-color: -jm-line, -jm-paper; -fx-background-insets: 0, 1; }

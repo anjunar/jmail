@@ -350,8 +350,10 @@ Von oben nach unten:
 3. **Die Unterhaltung** als native Liste (11.8): Frühere Nachrichten sind Zeilen von 38 mit Avatar, Absender, Anriss und Datum; ein Klick macht sie zur gezeigten Nachricht.
 4. **Der Kopf der gezeigten Nachricht**: Avatar mit Initialen (36), Name halbfett, Adresse leise, rechts das Datum; darunter „An: …, Kopie: …“ und „Details“ für alle Kopfzeilen. Avatare sind Initialen auf `raised`; Bilder aus dem Netz lädt JMail dafür nicht.
 5. **Anhänge** als Marken von 34 Höhe: Endung, Name, Größe, Speichern. Ein gefährlicher Typ hat einen gelben Rahmen und fragt vor dem Öffnen nach (7.11).
-6. **Leisten** über der Nachricht, eine je Anlass, in der Reihenfolge Gefahr, Hinweis, Auskunft: „Externe Inhalte wurden blockiert.“ mit „Einmal anzeigen“ und „Absender vertrauen“; „Ohne Netz …“; ein Sendefehler mit „Bearbeiten“. Die Wörter sind die des heutigen Fensters.
+6. **Leisten** über der Nachricht, eine je Anlass, in der Reihenfolge Gefahr, Hinweis, Auskunft: rot „Der Absender ist vermutlich gefälscht.“ oder gelb „Vorsicht bei diesem Absender.“, darunter je Grund ein Satz und rechts „Quelltext anzeigen“; „Externe Inhalte wurden blockiert.“ mit „Einmal anzeigen“ und „Absender vertrauen“; „Ohne Netz …“; ein Sendefehler mit „Bearbeiten“. Die Wörter sind die des heutigen Fensters.
 7. **Tisch und Papier.** Der Web-Bereich liegt mit 12 Abstand auf einer Fläche in `well` und hat einen Rahmen von 1 px. Er rollt seinen Inhalt selbst.
+
+Der **Quelltext** einer Nachricht (Menü „Nachricht“, `Strg+Umschalt+U`) steht in einem eigenen Fenster: nur Text in der Codeschrift, „Alles“ oder „Nur Kopfzeilen“, „Kopieren“ und „Speichern …“ als `.eml`. `Esc` schließt es.
 
 Ist keine Nachricht gewählt, zeigt der Bereich in der Mitte ein Symbol, „Keine Nachricht gewählt“ und einen Satz zur Bedienung.
 

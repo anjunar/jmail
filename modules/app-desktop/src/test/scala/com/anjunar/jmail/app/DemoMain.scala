@@ -140,6 +140,7 @@ object DemoMailbox:
     put("INBOX", 60L * 26, seen = true, reportWithImage)
     put("INBOX", 60L * 5, seen = false, flowedReply)
     put("INBOX", 60L * 2, seen = false, newsletter)
+    put("INBOX", 55, seen = false, forged)
     put("INBOX", 47, seen = false, scripted)
     put("INBOX", 12, seen = false, at =>
       plain(at, "Carla <carla@example.org>", "Termin am Freitag",
@@ -232,6 +233,14 @@ object DemoMailbox:
       "<iframe src=\"https://evil.example/frame\" width=\"200\" height=\"40\"></iframe>",
       "<meta http-equiv=\"refresh\" content=\"0; url=https://evil.example/\">",
       "<p><a href=\"https://evil.example/login\">Hier bestätigen</a></p>", ""))*)
+
+  /** A forged sender, with what the receiving server found out. */
+  private def forged(at: ZonedDateTime): Array[Byte] =
+    mail((Seq("Received: from unknown (198.51.100.7) by mx.example.org; " + at.format(header),
+      "Authentication-Results: mx.example.org; spf=fail smtp.mailfrom=paypal.com; dkim=none; dmarc=fail (p=reject) header.from=paypal.com") ++
+      heads(at, "\"PayPal Service\" <service@paypal.com>", "Ihr Konto wurde eingeschränkt") ++ Seq(
+      "Reply-To: hilfe@konto-pruefung.example", "Content-Type: text/plain; charset=utf-8", "",
+      "Guten Tag,", "", "bitte antworten Sie mit Ihren Zugangsdaten.", ""))*)
 
   /** A chart as PNG, drawn here so the fixture carries no binary. */
   private def chart(): Array[Byte] =

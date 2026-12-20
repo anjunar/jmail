@@ -139,6 +139,11 @@ final class AccountsSpec extends AnyFunSuite:
       val old     = accounts.session("a1").get
       val current = ws.accountsModel.get("a1").get
       val typed   = "secret".toCharArray
+      // The watch over the inbox logs in on a thread of its own; only what comes after that counts.
+      def seen    = profile.servers("imap.example.org").commands.count(_.contains("AUTHENTICATE"))
+      val late    = System.nanoTime() + 10000000000L
+      while seen < 2 && System.nanoTime() < late do Thread.sleep(5)
+      assert(seen == 2)
       val logins  = profile.servers("imap.example.org").commands.size
       ws.accountsModel.update(current.copy(incoming = ServerSettings("imap.new.example", 143, Security.StartTls)), Some(typed))
       assert(typed.forall(_ == '\u0000'))

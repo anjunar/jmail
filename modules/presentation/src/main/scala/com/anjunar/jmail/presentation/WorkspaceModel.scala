@@ -35,6 +35,10 @@ final class WorkspaceModel(
   val reader: ReaderModel         =
     ReaderModel(accounts, navigation, messages, state.settings.get.reading.get, state.trustedSenders, charsets, tasks, appThread)
 
+  /** Whether the open message's sender seems forged, and its source. */
+  val inspect: InspectModel = InspectModel(accounts, navigation, messages, charsets,
+    () => state.accounts.snapshot.flatMap(_.identities.snapshot.map(_.address)), () => state.trustedSenders.snapshot)
+
   /** "Abrufen": mail of every account, now. */
   val fetching: FetchModel = FetchModel(accounts, navigation, clock, () => messages.refresh())
 
@@ -154,6 +158,7 @@ final class WorkspaceModel(
     subscriptions = Vector.empty
     newMail.close()
     fetching.close()
+    inspect.close()
     reader.close()
     trustedSenders.close()
     messages.close()

@@ -1466,7 +1466,7 @@ Ein Begleitdienst für Push würde diese Tabelle ändern: Er bräuchte Zugang zu
 
 Der MIME-Leser erkennt `multipart/signed` und `multipart/encrypted` von Anfang an und zeigt solche Nachrichten als das, was sie sind (8.7). Prüfen, Entschlüsseln, Signieren und Verschlüsseln kommen später, hinter einem eigenen Port mit Backends der Plattformen für S/MIME; für OpenPGP ist eine geprüfte Bibliothek je Laufzeit zu wählen. Grundsatz 4 gilt auch hier: Nichts davon wird selbst geschrieben.
 
-Die Prüfergebnisse des eigenen Mailservers (`Authentication-Results`, RFC 8601) zeigt JMail später am Absender, und nur die Kopfzeile, die der eigene Server gesetzt hat.
+Die Prüfergebnisse des eigenen Mailservers (`Authentication-Results`, RFC 8601) liest JMail beim Öffnen einer Nachricht und warnt, wenn der Absender vermutlich gefälscht ist (`SenderCheck`). Es zählt nur der oberste Block dieser Kopfzeilen, weil ein Server seine obenan setzt; was darunter steht, kam mit der Nachricht. Dazu kommen Zeichen, für die es keinen Server braucht: eine fremde Adresse im Namen, eine Domäne, die einer bekannten ähnelt, mehrere `From`. JMail bestätigt nie einen Absender: Ohne Warnung heißt, dass nichts gefunden wurde. Eigene Prüfungen von SPF, DKIM und DMARC macht es nicht.
 
 ---
 
