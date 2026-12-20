@@ -401,6 +401,7 @@ Ein Dialog ist ein eigenes Fenster mit eigener Kopfleiste: Titel in 15 halbfett 
 | **Befehlspalette** | Popover wie in JCommander: Suchfeld, Treffer mit Symbol und Taste, unten die Bedienung und worauf der Befehl wirkt. |
 | **Konten** | Popover an der Kopfleiste (7.2). |
 | **Konten verwalten** | Liste der Konten mit Marke, Name, Adresse und Zustand; darunter „Hinzufügen“, „Bearbeiten“, „Entfernen“. Bearbeiten ist ein Formular für Name, Absender, Signatur, Anmeldung und beide Server. Vor dem Entfernen fragt JMail und nennt, was noch im Postausgang wartet; vorgewählt ist „Abbrechen“. Bis es das Popover gibt, öffnen es das Symbol rechts in der Kopfleiste und das Menü „Datei“. |
+| **Vertraute Adressen** | Ein Satz, was Vertrauen bewirkt; ein Feld mit „Hinzufügen“ (Enter), das auch mehrere Adressen und Adressen mit Namen nimmt; die Liste nach dem Alphabet, darunter „Entfernen“ (Entf) für eine oder mehrere. Ohne Rückfrage, denn es lässt sich zurücknehmen. Menü „Datei“. |
 
 ![Dialoge und Popover, hell](docs/design/preview/Dialoge-hell.png)
 

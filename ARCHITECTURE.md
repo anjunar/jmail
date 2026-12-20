@@ -909,7 +909,7 @@ Der Grundsatz **[P]**: Die Sicherheit einer Nachricht hängt nicht davon ab, das
 
 Was JMail vor dem Laden selbst tut, ist wenig und nicht sicherheitstragend: den Text in UTF-8 wandeln, ihn in eine Hülle mit Grundstil und Darstellungsmodus setzen, `cid:`-Verweise auf `jmail-msg://` abbilden und feststellen, ob die Nachricht externe Inhalte hätte, damit die Oberfläche die Freigabe anbieten kann.
 
-**Freigabe.** „Einmal anzeigen" gilt für die offene Nachricht, „Absender vertrauen" für alle Nachrichten dieser Adresse (`trustedSenders` in `config.json`). Das Vertrauen gilt auch unter der Vorgabe `remoteContent = "blocked"`; gesperrt heißt „außer bei Absendern, denen man vertraut". `"allowed"` gibt alle frei.
+**Freigabe.** „Einmal anzeigen" gilt für die offene Nachricht, „Absender vertrauen" für alle Nachrichten dieser Adresse (`trustedSenders` in `config.json`). Das Vertrauen gilt auch unter der Vorgabe `remoteContent = "blocked"`; gesperrt heißt „außer bei Absendern, denen man vertraut". `"allowed"` gibt alle frei. „Vertraute Adressen" zeigt die Liste, nimmt Adressen auf und nimmt sie zurück; die offene Nachricht folgt sofort. Groß- und Kleinschreibung zählt nicht. Vertrauen heißt nur das: Eine Warnung vor gefälschten Absendern fragt diese Liste nicht.
 
 **Links.** Ein Klick öffnet nichts von selbst. JMail zeigt das wirkliche Ziel, warnt bei Verwechslungsgefahr in internationalen Domänennamen und öffnet dann nach Wahl in einem Tab des Clients oder im Standardbrowser.
 

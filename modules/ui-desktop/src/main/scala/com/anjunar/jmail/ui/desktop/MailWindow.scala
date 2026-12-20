@@ -292,12 +292,14 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     add.setOnAction(_ => addAccount())
     val manage = MenuItem("Konten verwalten …")
     manage.setOnAction(_ => manageAccounts())
+    val trusted = MenuItem("Vertraute Adressen …")
+    trusted.setOnAction(_ => modal(TrustedSendersDialog(stage, theme, workspace.trustedSenders).showAndWait()))
     val quit = MenuItem("Beenden")
     quit.setAccelerator(KeyCombination.keyCombination("Shortcut+Q"))
     quit.setOnAction(_ => stage.close())
     val outgoing = MenuItem("Postausgang des Kontos …")
     outgoing.setOnAction(_ => workspace.currentAccount.foreach(editOutgoing))
-    val file = Menu("Datei", null, add, manage, outgoing, SeparatorMenuItem(), quit)
+    val file = Menu("Datei", null, add, manage, outgoing, trusted, SeparatorMenuItem(), quit)
 
     val group = ToggleGroup()
     def look(text: String, value: String): RadioMenuItem =

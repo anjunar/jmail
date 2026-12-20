@@ -45,6 +45,9 @@ final class WorkspaceModel(
   /** The accounts to manage: look, change, remove. */
   val accountsModel: AccountsModel = AccountsModel(accounts, store, mail, tasks, appThread, log, change => renewing(change()))
 
+  /** The senders whose external content shows without asking. */
+  val trustedSenders: TrustedSendersModel = TrustedSendersModel(store, charsets)
+
   private var reopening = false
   private val noticesOf = ListProperty[Message]()
   private val keeper    = DraftKeeper(mail, tasks, appThread, log, noticesOf.add(_))
@@ -152,6 +155,7 @@ final class WorkspaceModel(
     newMail.close()
     fetching.close()
     reader.close()
+    trustedSenders.close()
     messages.close()
     folders.close()
     keeper.close()

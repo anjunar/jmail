@@ -134,6 +134,18 @@ final class DemoTour(started: Started, out: File):
         waitFor("accounts closed", 20)(onFx(dialogs.isEmpty))
       theme("light")
       onFx(workspace.accountsModel.remove("a2"))
+
+      // the trusted senders: the list, and one more
+      onFx(workspace.trustedSenders.add("shop@example.org, verein@example.org"))
+      for look <- Seq("light", "dark") do
+        theme(look)
+        Platform.runLater(() => menu("Vertraute Adressen …"))
+        waitFor("trusted senders", 20)(onFx(dialogs.size == 1))
+        pause(800)
+        capture(s"19-trusted-senders-$look", onFx(NativeWindow.handle(dialogs.last)))
+        onFx(dialogs.last.close())
+        waitFor("trusted senders closed", 20)(onFx(dialogs.isEmpty))
+      theme("light")
       pause(1500)
       say(s"after removing: ${onFx(workspace.folders.rows.snapshot.map(rowText).mkString(" | "))}")
       capture("16-account-removed")

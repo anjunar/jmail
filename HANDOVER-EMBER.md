@@ -199,7 +199,11 @@ Ablegen der Entwürfe auf dem Server von selbst (12.6), eigene Bilder im Text (X
   man vertraut". Schon eingetragene Absender gelten damit ohne neuen Klick.
 * Nicht geändert: Nach der Freigabe lädt JMail nur Bilder über `https` (11.8). Bilder über `http` bleiben leer, und die
   Leiste verschwindet trotzdem.
-* Es gibt noch keine Stelle im Fenster, an der man das Vertrauen zurücknimmt; es steht in `config.json`.
+* **Vertraute Adressen verwalten** (2026-12-20, vom Eigentümer gewünscht). Menü „Datei“, „Vertraute Adressen …“:
+  `TrustedSendersModel` und `TrustedSendersDialog`. Jede Änderung an `trustedSenders` wird jetzt gleich gesichert; vorher stand ein
+  Klick auf „Absender vertrauen“ erst nach der nächsten anderen Änderung oder beim Beenden in `config.json`. Groß- und
+  Kleinschreibung zählt nicht mehr. Vertrauen betrifft nur externe Inhalte, keine Warnung vor gefälschten Absendern. Tests:
+  `TrustedSendersSpec`, `TrustedSendersDialogSpec`, `PresentationSpec`; Bild 19 aus `DemoTour`.
 * **Abrufen von Hand** (vom Eigentümer vermisst am 2026-12-20). F5 und der Knopf oben glichen nur den offenen Ordner ab. Und
   solange ein Ordner noch ältere Post nachlud, fragte kein Abgleich nach neuer, auch der nach einem `IDLE`-Hinweis nicht: Das
   IMAP-Backend arbeitete mit dem Stand vom Öffnen des Ordners weiter. Jetzt beginnt `MailBackend.newRound` eine neue Runde,

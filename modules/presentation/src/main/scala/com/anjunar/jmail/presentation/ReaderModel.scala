@@ -130,6 +130,9 @@ final class ReaderModel(
 
   private val follow: Subscription = navigation.message.observe(show)
   private val darkMail: Subscription = reading.darkMail.onChange((_, _) => if darkOf.get then render())
+  // Trust given or taken while the message is open shows at once.
+  private val trust: Subscription = trustedSenders.onChange(_ =>
+    if current.exists(c => policyFor(c.envelope) != policyOf.get) then render())
 
   /** The view says which theme is in force. */
   def setDark(dark: Boolean): Unit =
@@ -145,9 +148,8 @@ final class ReaderModel(
   /** Trusts the sender: from now on their external content shows (11.8). */
   def trustSender(): Unit =
     current.flatMap(_.envelope.from.headOption).foreach { a =>
-      if !trustedSenders.contains(a.mailbox) then trustedSenders.add(a.mailbox)
+      if !TrustedSendersModel.covers(trustedSenders.snapshot, a.mailbox) then trustedSenders.add(a.mailbox)
     }
-    render()
 
   def linkHandled(): Unit = linkOf.set(None)
 
@@ -155,6 +157,7 @@ final class ReaderModel(
     markTimer.foreach(_.cancel())
     follow.close()
     darkMail.close()
+    trust.close()
     generation += 1
     parts = None
 
@@ -250,7 +253,7 @@ final class ReaderModel(
   private def render(): Unit =
     current.foreach { c =>
       c.body.foreach { body =>
-        val policy = if allowOnce || allowedFor(c.envelope) then RemoteContentPolicy.ImagesAllowed else RemoteContentPolicy.Blocked
+        val policy = policyFor(c.envelope)
         val page   = MailDocument.page(body, c.token, policy,
           MailDocument.Look(darkOf.get, MailDocument.DarkMail.of(reading.darkMail.get)))
         policyOf.set(policy)
@@ -259,9 +262,13 @@ final class ReaderModel(
       }
     }
 
+  private def policyFor(envelope: RemoteEnvelope): RemoteContentPolicy =
+    if allowOnce || allowedFor(envelope) then RemoteContentPolicy.ImagesAllowed else RemoteContentPolicy.Blocked
+
   /** Whoever the user trusted is let through under every setting: "blocked" is the default, and the button is there. */
   private def allowedFor(envelope: RemoteEnvelope): Boolean =
-    reading.remoteContent.get == "allowed" || envelope.from.exists(a => trustedSenders.contains(a.mailbox))
+    reading.remoteContent.get == "allowed" ||
+      envelope.from.exists(a => TrustedSendersModel.covers(trustedSenders.snapshot, a.mailbox))
 
   /** On the resolver's thread: `jmail-msg://<token>/cid/<id>` to the bytes of that part, waiting for the session. */
   private def resolvePart(url: String, cancel: Cancel): Option[WebResource] =

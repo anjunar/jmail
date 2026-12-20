@@ -264,6 +264,11 @@ final class PresentationSpec extends AnyFunSuite:
         ws.messages.open(ws.messages.rows(0))
         app.runAll()
         assert(ws.reader.content.remoteContent.get == RemoteContentPolicy.ImagesAllowed && !ws.reader.remoteBlocked.get)
+        // Trust taken back while the message is open: blocked again, at once; given again in the list, shown.
+        ws.trustedSenders.remove(Seq("news@example.org"))
+        assert(ws.reader.content.remoteContent.get == RemoteContentPolicy.Blocked && ws.reader.remoteBlocked.get)
+        ws.trustedSenders.add("News@Example.org")
+        assert(ws.reader.content.remoteContent.get == RemoteContentPolicy.ImagesAllowed && !ws.reader.remoteBlocked.get)
         ws.reader.content.events.linkActivated("https://example.org/x")
         assert(ws.reader.linkRequest.get.contains("https://example.org/x"))
 
