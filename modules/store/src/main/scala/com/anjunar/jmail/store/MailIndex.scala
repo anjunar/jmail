@@ -104,6 +104,35 @@ object MailIndex:
     s.rows(sql"select f.listing from folder f join account a on a.id = f.account_id where a.key = $account and f.listing is not null")
       .map(r => text(r, "listing")).filter(_.nonEmpty).map(EnvelopeJson.readFolder).toVector
 
+  /** Removes an account with its folders, messages, queued operations and outbox. Drafts being written stay: they are
+    * the user's, and another account can send them. Returns the blobs nothing refers to any more, for `MailStore.drop`.
+    */
+  def dropAccount(key: String)(using w: Writing): Vector[String] =
+    given s: Session = w.session
+    val _ = s.rows(sql"delete from outbox where account = $key")
+    dropMailbox(key)
+
+  /** The same without the outbox, for an account that now stands for another mailbox: the server's ids of the old one
+    * mean other messages there.
+    */
+  def dropMailbox(key: String)(using w: Writing): Vector[String] =
+    given s: Session = w.session
+    val _ = s.rows(sql"delete from operation where account = $key")
+    s.rows(sql"select id from account where key = $key").headOption.map(r => text(r, "id")).fold(Vector.empty) { owner =>
+      val blobs = s.rows(sql"select distinct p.blob from part p join content c on c.id = p.content_id where c.account_id = $owner and p.blob is not null")
+        .map(r => text(r, "blob")).filter(_.nonEmpty).toVector
+      val _ = s.rows(sql"delete from content_fts where rowid in (select fts_row from content where account_id = $owner)")
+      val _ = s.rows(sql"delete from entry where folder_id in (select id from folder where account_id = $owner)")
+      val _ = s.rows(sql"delete from part where content_id in (select id from content where account_id = $owner)")
+      val _ = s.rows(sql"delete from content where account_id = $owner")
+      val _ = s.rows(sql"delete from folder where account_id = $owner")
+      val _ = s.rows(sql"delete from account where id = $owner")
+      val list   = Json.Arr(blobs.map(Json.Str(_))).render
+      val shared = s.rows(sql"select distinct blob from part where blob in (select value from json_each($list))").map(r => text(r, "blob")).toSet
+      val drafts = LocalDrafts.all.flatMap(_.files).map(_.hash).toSet
+      blobs.filterNot(h => shared(h) || drafts(h))
+    }
+
   private[store] def accountOf(key: String)(using s: Session): Account =
     s.rows(sql"select id from account where key = $key").headOption match
       case Some(r) => s.get[Account](UUID.fromString(text(r, "id")))

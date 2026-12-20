@@ -34,6 +34,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   private var subscriptions = Vector.empty[Subscription]
   private var prompted      = Set.empty[String]
   private var syncing       = false
+  private var modals        = 0
 
   private val general = workspace.settings.general.get
   val theme: Theme    = Theme(general.theme)
@@ -204,7 +205,8 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   private val topBar = HBox(brand, menus(), grow(),
     quiet("compose", "Neue Nachricht (Strg+N)")(compose(ComposeKind.New)),
     fetchButton,
-    quiet("plus", "Konto hinzufügen …")(addAccount()))
+    quiet("plus", "Konto hinzufügen …")(addAccount()),
+    quiet("user", "Konten verwalten …")(manageAccounts()))
   topBar.getStyleClass.add("top-bar")
 
   private val split = SplitPane(folderPane, listCard, reader)
@@ -278,12 +280,14 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   private def menus(): MenuBar =
     val add = MenuItem("Konto hinzufügen …")
     add.setOnAction(_ => addAccount())
+    val manage = MenuItem("Konten verwalten …")
+    manage.setOnAction(_ => manageAccounts())
     val quit = MenuItem("Beenden")
     quit.setAccelerator(KeyCombination.keyCombination("Shortcut+Q"))
     quit.setOnAction(_ => stage.close())
     val outgoing = MenuItem("Postausgang des Kontos …")
     outgoing.setOnAction(_ => workspace.currentAccount.foreach(editOutgoing))
-    val file = Menu("Datei", null, add, outgoing, SeparatorMenuItem(), quit)
+    val file = Menu("Datei", null, add, manage, outgoing, SeparatorMenuItem(), quit)
 
     val group = ToggleGroup()
     def look(text: String, value: String): RadioMenuItem =
@@ -543,6 +547,20 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   private def addAccount(): Unit =
     modal(Dialogs.account(stage, theme)).foreach(form => workspace.addAccount(form))
 
+  private def manageAccounts(): Unit = modal(AccountsDialog(stage, theme, workspace).showAndWait())
+
+  /** The commands on an account's row in the folder tree. */
+  private def accountMenu(account: String): ContextMenu =
+    def item(text: String)(action: => Unit): MenuItem =
+      val i = MenuItem(text)
+      i.setOnAction(_ => action)
+      i
+    val model  = workspace.accountsModel
+    val edit   = item("Konto bearbeiten …")(modal(AccountsDialog.editAccount(stage, theme, model, account)))
+    val remove = item("Konto entfernen …")(AccountsDialog.removeAccount(stage, theme, model, account, d => modal(d)))
+    Seq(edit, remove).foreach(_.setDisable(!model.editable))
+    ContextMenu(edit, remove, SeparatorMenuItem(), item("Konten verwalten …")(manageAccounts()))
+
   /** A click on a link in a message opens nothing by itself (11.8): JMail asks, then the system's browser opens it. */
   private def askLink(url: String): Unit =
     Platform.runLater { () =>
@@ -552,9 +570,13 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   /** The browser is a child window over the scene: while a dialog is open it steps aside (11.5). */
   private def modal[A](dialog: => A): A =
+    modals += 1
     web.setBrowserVisible(false)
     try dialog
-    finally web.setBrowserVisible(true)
+    finally
+      modals -= 1
+      // One dialog may open over another, such as the login over the accounts.
+      if modals == 0 then web.setBrowserVisible(true)
 
   private def button(text: String)(action: => Unit): Button =
     val b = Button(text)
@@ -626,12 +648,14 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       setText(null)
       pseudoClassStateChanged(MailWindow.AccountRow, false)
       pseudoClassStateChanged(MailWindow.Unselectable, false)
+      setContextMenu(null)
       if empty || row == null then setGraphic(null)
       else
         state.getChildren.clear()
         row match
           case a: FolderRow.Account =>
             pseudoClassStateChanged(MailWindow.AccountRow, true)
+            setContextMenu(accountMenu(a.account))
             chevron.getChildren.setAll(Glyphs(if a.expanded then "chevronDown" else "chevronRight", 13, "muted"))
             val mark = Circle(4)
             mark.getStyleClass.addAll("account-mark", s"account-${accountIndex(a.account) % 6 + 1}")

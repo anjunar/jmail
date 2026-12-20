@@ -57,6 +57,7 @@ final class ComposeSpec extends AnyFunSuite:
       val notices = ListProperty[Message]()
       def refresh(): Unit = ()
       def setPassword(id: String, password: Array[Char]): Unit = ()
+      def remove(id: String): Unit = ()
       def close(): Unit = ()
     val state = AccountState.of("a1", "Ada", ServerSettings("imap.example.org"), ServerSettings("smtp.example.org", 465),
       PasswordAuth("ada"), Seq(Identity("Ada Lovelace", "ada@example.org", "Ada\nAnalytical Engines")))

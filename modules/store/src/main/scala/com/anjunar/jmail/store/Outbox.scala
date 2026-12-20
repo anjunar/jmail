@@ -97,10 +97,12 @@ object Outbox:
   def filed(id: Long)(using w: Writing): Unit =
     given Session = w.session
     load(id).foreach { i =>
-      i.after.answered.groupBy(_._1).foreach { (folder, xs) =>
+      // A folder may be gone with the mailbox its account had before.
+      def there(folder: String) = Operations.accountOfOption(folder).isDefined
+      i.after.answered.groupBy(_._1).filter((folder, _) => there(folder)).foreach { (folder, xs) =>
         val _ = Operations.setFlags(folder, xs.map(_._2), Flags(SystemFlag.Answered.bit, Set.empty), Flags.empty)
       }
-      i.after.drafts.groupBy(_._1).foreach { (folder, xs) =>
+      i.after.drafts.groupBy(_._1).filter((folder, _) => there(folder)).foreach { (folder, xs) =>
         val _ = Operations.destroy(folder, xs.map(_._2))
       }
       val _ = summon[Session].rows(sql"delete from outbox where id = $id")

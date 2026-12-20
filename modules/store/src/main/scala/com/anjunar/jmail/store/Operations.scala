@@ -355,7 +355,7 @@ object Operations:
       write(Some(op), op.account, op.kind, op.folder, Json.Obj("entries" -> Json.Arr(entries)))
     }
 
-  private def accountOfOption(folder: String)(using s: Session): Option[String] =
+  private[store] def accountOfOption(folder: String)(using s: Session): Option[String] =
     s.rows(sql"select a.key from folder f join account a on a.id = f.account_id where f.id = $folder").headOption.map(text(_, "key"))
 
   private def hide(entries: Seq[String], hidden: Boolean)(using s: Session): Unit =

@@ -366,4 +366,10 @@
 .dialog-pane .label { -fx-text-fill: -jm-text; }
 .dialog-pane .form-label { -fx-text-fill: -jm-subtle; }
 .dialog-pane .server-text { -fx-text-fill: -jm-muted; }
+.account-list { -fx-background-color: -jm-edge, -jm-well; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5; -fx-padding: 4; }
+.account-list .list-cell { -fx-background-color: transparent; -fx-padding: 7 10 7 10; -fx-background-radius: 6; }
+.account-list .list-cell:filled:hover { -fx-background-color: -jm-hover; }
+.account-list .list-cell:filled:selected { -fx-background-color: -jm-nav-sel-edge, -jm-nav-sel; -fx-background-insets: 0, 1; -fx-background-radius: 6, 5; }
+.account-list:focused .list-cell:filled:selected { -fx-background-color: -jm-focus, -jm-nav-sel; }
+.dialog-pane .account-address { -fx-text-fill: -jm-muted; -fx-font-size: 12px; }
 .link-target { -fx-font-family: "Monospaced"; -fx-font-size: 12px; }

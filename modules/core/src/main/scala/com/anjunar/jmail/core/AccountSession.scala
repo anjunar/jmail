@@ -144,10 +144,18 @@ final class AccountSession(
 
   def refreshFolders(): Unit = list(_ => ())
 
+  /** Writes what this session learned from its server. Nothing once it is closed: the writer takes one job after the
+    * other, so what removes the account's mail after `close` has the last word.
+    */
+  private def learned[A](body: Writing ?=> A): A = mail.write {
+    cancel.check()
+    body
+  }
+
   private def list(done: Either[MailError, Unit] => Unit): Unit =
     call { b =>
       val listing = b.folders(cancel)
-      try mail.write(MailIndex.list(id, listing.folders))
+      try learned(MailIndex.list(id, listing.folders))
       catch case NonFatal(e) => log.log(LogLevel.Warn, "account", s"$id: listing not stored: ${e.getClass.getSimpleName}")
       listing
     } {
@@ -341,7 +349,7 @@ final class AccountSession(
 
   /** The next operation from the store; a store that fails is no failure of the account. */
   private def taken(): Option[QueuedOperation] =
-    try mail.write(Operations.next(id))
+    try learned(Operations.next(id))
     catch
       case NonFatal(e) =>
         log.log(LogLevel.Warn, "account", s"$id: no operations: ${e.getClass.getSimpleName}")
@@ -418,7 +426,7 @@ final class AccountSession(
             made.flatMap { remote =>
               val local = mail.write(MailIndex.folder(id, drafts))
               if !mail.read(MailIndex.entryIds(local, Seq(remote))).contains(remote) then
-                mail.write(MailIndex.found(local, b.envelopes(drafts, Seq(remote), cancel)))
+                learned(MailIndex.found(local, b.envelopes(drafts, Seq(remote), cancel)))
               mail.read(MailIndex.entryIds(local, Seq(remote))).get(remote).map(drafts -> _)
             }
           catch
@@ -558,11 +566,11 @@ final class AccountSession(
     */
   def sync(folder: RemoteFolder, limit: Int, fresh: Boolean = false)(done: Either[MailError, SyncStep] => Unit): Unit =
     call { b =>
-      val local      = mail.write(MailIndex.folder(id, folder))
+      val local      = learned(MailIndex.folder(id, folder))
       val (token, _) = mail.read(MailIndex.syncState(local))
       val batch      = b.changes(folder, if fresh then token.map(b.newRound) else token, limit, cancel)
       val envelopes  = if batch.created.isEmpty then Nil else b.envelopes(folder, batch.created, cancel)
-      mail.write(MailIndex.apply(local,
+      learned(MailIndex.apply(local,
         FolderChanges(envelopes, batch.updated, batch.destroyed, batch.next, batch.more, batch.reset)))
       SyncStep(local, batch.more, envelopes.size)
     }(done)
@@ -573,10 +581,10 @@ final class AccountSession(
   def search(folder: RemoteFolder, text: String, limit: Int)(done: Either[MailError, Seq[RemoteId]] => Unit): Unit =
     call { b =>
       val hits    = b.search(folder, text, limit, cancel)
-      val local   = mail.write(MailIndex.folder(id, folder))
+      val local   = learned(MailIndex.folder(id, folder))
       val known   = mail.read(MailIndex.entryIds(local, hits))
       val missing = hits.filterNot(known.contains)
-      if missing.nonEmpty then mail.write(MailIndex.found(local, b.envelopes(folder, missing, cancel)))
+      if missing.nonEmpty then learned(MailIndex.found(local, b.envelopes(folder, missing, cancel)))
       hits
     }(done)
 
@@ -623,7 +631,7 @@ final class AccountSession(
   private def keep(folder: RemoteFolder, message: RemoteId, part: PartPath, bytes: Array[Byte]): Unit =
     try
       val hash = mail.keep(bytes)
-      val _    = mail.write(MailIndex.keepPart(id, folder.id, message.value, part.value, hash))
+      val _    = learned(MailIndex.keepPart(id, folder.id, message.value, part.value, hash))
     catch
       case NonFatal(e) => log.log(LogLevel.Warn, "account", s"$id: content not kept: ${e.getClass.getSimpleName}")
 
@@ -713,8 +721,10 @@ final class AccountSession(
               log.log(LogLevel.Warn, "account", s"$id: ${kind(error)}")
               status.set(other)
             case None =>
-              // The call failed, the account did not; a call that started while offline settles it back.
-              if status.get == AccountStatus.Connecting then status.set(AccountStatus.Connected)
+              // The call failed, the account did not; a call that started while offline settles it back. Before the first
+              // contact it is the account: a server without STARTTLS, say, never becomes one that is connected.
+              if status.get == AccountStatus.Connecting then
+                status.set(if capabilities.get.isEmpty then AccountStatus.Failed(error) else AccountStatus.Connected)
 
   private def scheduleRetry(delay: Long): Unit =
     cancelRetry()

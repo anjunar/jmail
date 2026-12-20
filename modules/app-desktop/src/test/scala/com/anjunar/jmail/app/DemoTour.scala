@@ -111,6 +111,32 @@ final class DemoTour(started: Started, out: File):
         capture(s"12-draft-in-composer-$look", onFx(NativeWindow.handle(shown)))
         onFx(shown.close())
       theme("light")
+
+      // the accounts: the list, the form, the question before one goes
+      onFx(workspace.addAccount(com.anjunar.jmail.presentation.AccountForm("Arbeit", "ada@work.example", "imap.work.example", 993,
+        com.anjunar.jmail.state.Security.Implicit, "ada", "falsch".toCharArray)))
+      waitFor("the login of the second account", 20)(onFx(dialogs.nonEmpty))
+      onFx(dialogs.last.close())
+      for look <- Seq("light", "dark") do
+        theme(look)
+        Platform.runLater(() => menu("Konten verwalten …"))
+        waitFor("accounts", 20)(onFx(dialogs.size == 1))
+        pause(800)
+        capture(s"13-accounts-$look", onFx(NativeWindow.handle(dialogs.last)))
+        for (button, name) <- Seq("Bearbeiten …" -> "14-account-form", "Entfernen …" -> "15-account-remove") do
+          Platform.runLater(() => pressIn(dialogs.last, button))
+          waitFor(button, 20)(onFx(dialogs.size == 2))
+          pause(800)
+          capture(s"$name-$look", onFx(NativeWindow.handle(dialogs.last)))
+          onFx(dialogs.last.close())
+          waitFor(s"$button closed", 20)(onFx(dialogs.size == 1))
+        onFx(dialogs.last.close())
+        waitFor("accounts closed", 20)(onFx(dialogs.isEmpty))
+      theme("light")
+      onFx(workspace.accountsModel.remove("a2"))
+      pause(1500)
+      say(s"after removing: ${onFx(workspace.folders.rows.snapshot.map(rowText).mkString(" | "))}")
+      capture("16-account-removed")
       say("tour done")
     catch case e: Throwable => say(s"tour failed: $e")
     finally
@@ -137,6 +163,20 @@ final class DemoTour(started: Started, out: File):
 
   private def composer: Option[Stage] =
     Window.getWindows.toArray.collectFirst { case s: Stage if (s ne stage) && s.isShowing && s.getOwner == stage => s }
+
+  /** The open dialogs, the one opened last at the end. */
+  private def dialogs: Vector[Stage] =
+    Window.getWindows.toArray.toVector.collect { case s: Stage if (s ne stage) && s.isShowing && s.getScene.getRoot.isInstanceOf[javafx.scene.control.DialogPane] => s }
+
+  private def pressIn(of: Stage, text: String): Unit =
+    of.getScene.getRoot.lookupAll(".button").toArray.collectFirst { case b: Button if b.getText == text => b }.foreach(_.fire())
+
+  private def menu(text: String): Unit =
+    stage.getScene.getRoot.lookup(".menu-bar") match
+      case bar: javafx.scene.control.MenuBar =>
+        bar.getMenus.toArray.collect { case m: javafx.scene.control.Menu => m }.flatMap(_.getItems.toArray)
+          .collectFirst { case i: javafx.scene.control.MenuItem if i.getText == text => i }.foreach(_.fire())
+      case _ => ()
 
   private def open(subject: String): Unit =
     val row = onFx(workspace.messages.rows.snapshot.find(_.subject == subject))

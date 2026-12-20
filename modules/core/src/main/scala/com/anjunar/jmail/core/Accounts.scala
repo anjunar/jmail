@@ -1,11 +1,12 @@
 package com.anjunar.jmail.core
 
 import scala.collection.mutable
+import scala.util.control.NonFatal
 
 import com.anjunar.jmail.domain.{AccountId, Cancel, MailError, MailException, Message}
 import com.anjunar.jmail.spi.*
 import com.anjunar.jmail.state.{AccountState, AuthSettings, OAuthAuth, PasswordAuth, Security, StateStore}
-import com.anjunar.jmail.store.MailStore
+import com.anjunar.jmail.store.{MailIndex, MailStore, Writing}
 import com.anjunar.scalaee.cdi.context.ApplicationScoped
 import com.anjunar.scalaee.cdi.inject.Instance
 import com.anjunar.scalaee.property.ListProperty
@@ -25,8 +26,15 @@ trait Accounts:
     */
   def refresh(): Unit
 
-  /** Puts the password of an account into the [[SecretStore]] and tries again at once. */
+  /** Puts the password of an account into the [[SecretStore]] and tries again at once; a connected account logs in anew.
+    * Changes of the account in the state take effect first, so a new password never goes to the server of before.
+    */
   def setPassword(id: String, password: Array[Char]): Unit
+
+  /** Removes an account from this computer: from the state, its password from the [[SecretStore]], its mail from the
+    * store. What is on the server stays.
+    */
+  def remove(id: String): Unit
 
   def close(): Unit
 
@@ -92,6 +100,9 @@ class DefaultAccounts(
   private val all    = ListProperty[AccountSession]()
   private val setups = mutable.Map[String, Setup]()
   private val told   = ListProperty[Message]()
+  private var swept  = false
+  /** The account whose session starts anew though its setup is the same: it has a new password. */
+  private var relogin = Option.empty[String]
 
   def notices: ListProperty[Message] = told
 
@@ -107,27 +118,95 @@ class DefaultAccounts(
       setups.remove(s.id)
     }
     val fresh = mutable.ArrayBuffer[AccountSession]()
+    val moved = store.state.movedAccounts
     val next = accounts.map { account =>
       val id    = account.id.get
       val setup = Setup(Accounts.configOf(account), Accounts.outgoingOf(account), account.auth.get)
       session(id) match
-        case Some(s) if setups.get(id).contains(setup) => s
+        case Some(s) if setups.get(id).contains(setup) && !relogin.contains(id) => s
         case existing =>
           existing.foreach(_.close())
+          if setups.get(id).exists(old => !sameMailbox(old.config, setup.config)) && !moved.contains(id) then
+            moved.add(id)
+            store.scheduleSave()
           setups(id) = setup
           val s = newSession(id, setup)
           fresh += s
           s
     }
     all.setAll(next)
-    fresh.foreach(_.connect())
+    if !swept then
+      swept = true
+      sweep()
+    fresh.foreach { s =>
+      if !moved.contains(s.id) then s.connect()
+      else
+        // Another mailbox: the old one's messages go before the new one's come.
+        forget(s.id, MailIndex.dropMailbox(s.id), done =>
+          if done then
+            moved.setAll(moved.snapshot.filterNot(_ == s.id))
+            store.scheduleSave()
+            s.connect()
+          else told.add(Message("account.notMoved", Nil)))
+    }
+
+  /** Whether the messages of one configuration are those of the other: the same user on the same server. */
+  private def sameMailbox(a: AccountConfig, b: AccountConfig): Boolean =
+    a.protocol == b.protocol && a.user == b.user && a.incoming.host.equalsIgnoreCase(b.incoming.host)
 
   def setPassword(id: String, password: Array[Char]): Unit =
     onAppThread("setPassword")
     store.state.accounts.iterator.find(_.id.get == id).foreach { account =>
       secrets.store(Accounts.secretKey(id, account.auth.get), password)
-      session(id).foreach(_.retryNow())
+      val before = session(id)
+      if before.exists(_.status.get == AccountStatus.Connected) then relogin = Some(id)
+      try refresh()
+      finally relogin = None
+      before.filter(s => session(id).exists(_ eq s)).foreach(_.retryNow())
     }
+
+  def remove(id: String): Unit =
+    onAppThread("remove")
+    val accounts = store.state.accounts
+    accounts.iterator.find(_.id.get == id).foreach { account =>
+      accounts.setAll(accounts.snapshot.filterNot(_ eq account))
+      if !store.state.removedAccounts.contains(id) then store.state.removedAccounts.add(id)
+      store.state.movedAccounts.setAll(store.state.movedAccounts.snapshot.filterNot(_ == id))
+      store.scheduleSave()
+      refresh()
+      val key = Accounts.secretKey(id, account.auth.get)
+      if !accounts.iterator.exists(a => Accounts.secretKey(a.id.get, a.auth.get) == key) then
+        try secrets.remove(key)
+        catch
+          case NonFatal(e) =>
+            log.log(LogLevel.Error, "account", s"$id: the password stays in the secret store", Some(e))
+            told.add(Message("account.secretStays", Seq(account.name.get)))
+      // The next start looks again, should JMail end before this is done.
+      forget(id, MailIndex.dropAccount(id), _ => ())
+    }
+
+  /** Once, before anything writes for a removed account: deletes what an earlier run left of them. */
+  private def sweep(): Unit =
+    val removed = store.state.removedAccounts
+    val used    = store.state.accounts.iterator.map(_.id.get).toSet
+    removed.snapshot.filterNot(used).foreach { id =>
+      forget(id, MailIndex.dropAccount(id), done =>
+        if done then
+          removed.setAll(removed.snapshot.filterNot(_ == id))
+          store.scheduleSave())
+    }
+
+  private def forget(id: String, drop: Writing ?=> Vector[String], done: Boolean => Unit): Unit =
+    tasks.worker(s"account-$id-forget", () =>
+      val ok =
+        try
+          mail.drop(mail.write(drop))
+          true
+        catch
+          case NonFatal(e) =>
+            log.log(LogLevel.Error, "account", s"$id: its mail stays in the store", Some(e))
+            false
+      appThread.runOrEnqueue(() => done(ok)))
 
   def close(): Unit =
     all.iterator.foreach(_.close())

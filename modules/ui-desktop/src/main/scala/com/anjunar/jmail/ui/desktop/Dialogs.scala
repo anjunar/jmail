@@ -176,7 +176,7 @@ object Dialogs:
       false
 
   /** A dialog is a window of its own in the theme of JMail (7.11); it follows a change of the theme while open. */
-  private def dress(dialog: Dialog[?], theme: Theme): Unit =
+  private[desktop] def dress(dialog: Dialog[?], theme: Theme): Unit =
     val pane = dialog.getDialogPane
     def onScene(scene: javafx.scene.Scene): Unit =
       if scene != null then
@@ -185,7 +185,7 @@ object Dialogs:
     onScene(pane.getScene)
     pane.sceneProperty().addListener((_, _, scene) => onScene(scene))
 
-  private def form(rows: (String, Control)*): GridPane =
+  private[desktop] def form(rows: (String, Control)*): GridPane =
     val grid = GridPane()
     grid.setHgap(10)
     grid.setVgap(8)
@@ -202,7 +202,7 @@ object Dialogs:
     }
     grid
 
-  private def portOf(text: String): Option[Int] =
+  private[desktop] def portOf(text: String): Option[Int] =
     text.trim.toIntOption.filter(p => p > 0 && p < 65536)
 
   private def guessHost(address: String, prefix: String = "imap."): String =

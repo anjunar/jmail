@@ -708,6 +708,7 @@ final class PresentationSpec extends AnyFunSuite:
       val notices = com.anjunar.scalaee.property.ListProperty[com.anjunar.jmail.domain.Message]()
       def refresh(): Unit = ()
       def setPassword(id: String, password: Array[Char]): Unit = ()
+      def remove(id: String): Unit = ()
       def close(): Unit = ()
     val app  = ManualAppThread()
     val mail = SqliteMailStore(files, OffAppTasks(app), app, MemoryLog())

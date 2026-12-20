@@ -5,7 +5,7 @@ import java.util.Locale
 import com.anjunar.jmail.core.{AccountSession, AccountStatus, Accounts}
 import com.anjunar.jmail.domain.FolderRole
 import com.anjunar.jmail.spi.RemoteFolder
-import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyListProperty, ReadOnlyProperty, Subscription, computed}
+import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyListProperty, ReadOnlyProperty, Subscription, Tracking, computed}
 
 /** A folder of an account: the backend's key of the folder (for IMAP the mailbox name). Without an account, a folder
   * of all accounts by its role: the unified inbox (12.4).
@@ -37,7 +37,7 @@ enum FolderRow:
 /** The folders of all accounts as a tree (12.2): accounts on top, under each the folders with a role in a fixed order,
   * then the others by name; subfolders below their parent. Expanding, collapsing and choosing are its intentions.
   */
-final class FolderTreeModel(accounts: Accounts, accountName: String => String, navigation: Navigation):
+final class FolderTreeModel(accounts: Accounts, accountName: Tracking ?=> String => String, navigation: Navigation):
   import FolderTreeModel.*
 
   /** Collapsed accounts and expanded folders: an account starts open, a folder with subfolders closed. */

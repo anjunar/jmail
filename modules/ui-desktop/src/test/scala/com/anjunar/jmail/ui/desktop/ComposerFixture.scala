@@ -22,6 +22,7 @@ object ComposerFixture:
     val notices = ListProperty[Message]()
     def refresh(): Unit = ()
     def setPassword(id: String, password: Array[Char]): Unit = ()
+    def remove(id: String): Unit = ()
     def close(): Unit = ()
 
   def model(format: String, keeper: Option[DraftKeeper] = None): ComposerModel =

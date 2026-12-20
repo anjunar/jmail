@@ -85,6 +85,39 @@ class StoreSpec extends AnyFunSuite:
       assert(store.blob("../mail.db").isEmpty)
     finally store.close()
 
+  test("an account dropped: its folders, mail, search, queue and outbox go, another account and shared blobs stay"):
+    withStore { (store, _, _) =>
+      val shared = "a" * 64
+      val own    = "b" * 64
+      val inDraft = "c" * 64
+      for account <- Seq("a1", "a2") do
+        val f = store.write(MailIndex.folder(account, inbox))
+        store.write(MailIndex.apply(f, FolderChanges(
+          Seq(envelope(1, "Plan", 10, attachment = true), envelope(2, "Bild", 20, attachment = true), envelope(3, "Rest", 30, attachment = true)),
+          Nil, Nil, SyncToken("t"), more = false, reset = false)))
+        store.write(MailIndex.list(account, Seq(inbox)))
+        assert(store.write(MailIndex.keepPart(account, "INBOX", "1", "2", shared)))
+        store.write(Operations.setFlags(f, Seq(store.read(MailIndex.top(f, 1)).head.id), Flags(SystemFlag.Seen.bit, Set.empty), Flags.empty))
+        store.write(Outbox.add(account, "Gruß", SubmissionEnvelope("ada@example.org", Vector("bob@example.org"), false), Array[Byte](1), OutboxAfter(), 0L))
+      assert(store.write(MailIndex.keepPart("a1", "INBOX", "2", "2", own)))
+      assert(store.write(MailIndex.keepPart("a1", "INBOX", "3", "2", inDraft)))
+      store.write(LocalDrafts.put(LocalDraft("d1", "New", "a1", "ada@example.org", None, None, "", "", "", "Entwurf", "", false, None, None,
+        Seq(DraftFile("plan.pdf", "application/pdf", inDraft, None)))))
+
+      assert(store.write(MailIndex.dropAccount("a1")) == Vector(own))
+      assert(store.read(MailIndex.listed("a1")).isEmpty && store.read(MailIndex.folderId("a1", inbox)).isEmpty)
+      assert(store.read(Operations.count("a1")) == 0 && store.read(Outbox.count("a1")) == 0)
+      assert(store.read(LocalDrafts.all).map(_.key) == Vector("d1"), "what the user was writing stays")
+      val other = store.read(MailIndex.folderId("a2", inbox)).get
+      assert(store.read(MailIndex.count(other)) == 3 && store.read(MailIndex.search(other, "Plan", 10)).size == 3)
+      assert(store.read(Operations.count("a2")) == 1 && store.read(Outbox.count("a2")) == 1)
+      assert(store.write(MailIndex.dropAccount("a1")).isEmpty, "a second time does nothing")
+
+      // The same key again starts empty.
+      val again = store.write(MailIndex.folder("a1", inbox))
+      assert(store.read(MailIndex.count(again)) == 0 && store.read(MailIndex.syncState(again))._1.isEmpty)
+    }
+
   test("operations: flags at once and queued; read then unread sends nothing; the sync keeps open flags"):
     withStore { (store, _, _) =>
       val folder = store.write(MailIndex.folder("acc", inbox))

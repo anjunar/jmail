@@ -42,6 +42,8 @@ trait MailStore:
     */
   def blob(hash: String): Option[Array[Byte]]
   def keep(bytes: Array[Byte]): String
+  /** Deletes blobs nothing refers to any more, as `MailIndex.dropAccount` names them. */
+  def drop(hashes: Seq[String]): Unit
 
   def close(): Unit
 
@@ -122,6 +124,13 @@ class SqliteMailStore(files: AppFiles, tasks: Tasks, appThread: AppThread, log: 
     val hash = MailStore.sha256(bytes)
     if files.read(AppDirectory.Blobs, hash).isEmpty then files.writeAtomically(AppDirectory.Blobs, hash, bytes)
     hash
+
+  def drop(hashes: Seq[String]): Unit =
+    checkThread("drop")
+    hashes.filter(MailStore.isHash).foreach { hash =>
+      try files.delete(AppDirectory.Blobs, hash)
+      catch case NonFatal(e) => log.log(LogLevel.Warn, "store", s"a blob stays: ${e.getClass.getSimpleName}")
+    }
 
   /** After the writes queued before it; then the connections close. */
   def close(): Unit =

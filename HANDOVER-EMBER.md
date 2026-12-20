@@ -205,6 +205,14 @@ Ablegen der Entwürfe auf dem Server von selbst (12.6), eigene Bilder im Text (X
   IMAP-Backend arbeitete mit dem Stand vom Öffnen des Ordners weiter. Jetzt beginnt `MailBackend.newRound` eine neue Runde,
   neue Post zuerst. „Abrufen" (`FetchModel`, `AccountSession.fetch`; F5) holt die Eingänge aller Konten und den offenen Ordner;
   die Statuszeile nennt Uhrzeit und gescheiterte Konten. Tests: `FetchSpec`, `ImapBackendSpec`.
+* **Konten verwalten** (2026-12-20, vom Eigentümer gewünscht). `AccountsModel` (ansehen, ändern, entfernen), `AccountsDialog`
+  und `AccountEditor`; dazu ein Kontextmenü an der Kontozeile. Entfernen löscht Konto, Passwort und lokale Post
+  (`MailIndex.dropAccount`), der Server bleibt unberührt; eigene Entwürfe bleiben. Die Kennung steht in `removedAccounts`, bis der
+  nächste Start nachgeräumt hat, und wird so lange nicht neu vergeben. Anderer Server oder Benutzer heißt anderes Postfach:
+  Die lokale Post geht, bevor sich das Konto neu verbindet (`movedAccounts`), sonst meinten gleiche UIDs fremde Nachrichten.
+  Nach einem Wechsel der Sitzung wird der offene Ordner neu geöffnet; vorher gingen Befehle darin ins Leere.
+  Ein Konto, dessen Server kein STARTTLS kann, zeigt jetzt den Fehler statt „verbunden“. Offen: weitere Identitäten eines
+  Kontos lassen sich nur in `config.json` ändern; Reihenfolge der Konten.
 
 ## 9. Hausregeln
 

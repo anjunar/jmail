@@ -150,6 +150,12 @@ final class AppState:
   val version        = Property[Int](AppState.CurrentVersion)
   val settings       = Property[Settings](new Settings)
   val accounts       = ListProperty[AccountState]()
+  /** Ids of removed accounts whose mail may still be in the database: no new account takes one of them, and the next
+    * start deletes what is left and forgets the id.
+    */
+  val removedAccounts = ListProperty[String]()
+  /** Ids of accounts that stand for another mailbox now, until the old one's mail is out of the database. */
+  val movedAccounts = ListProperty[String]()
   /** Senders whose external content is shown (11.8). */
   val trustedSenders = ListProperty[String]()
   val session        = Property[Session](new Session)
