@@ -134,6 +134,8 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 * Einmal beobachtet am 2026-12-20: `StoreSpec` meldete im ersten Test „No suitable driver" für SQLite; drei Läufe danach
   waren grün. Ursache ungeklärt.
 * Das MSI lässt sich seit dem 2026-12-20 nicht bauen: WiX 7 verlangt, dass der Eigentümer die OSMF-EULA annimmt (WIX7015).
+  Bis zum 2026-12-18 ging es mit derselben Fassung 7.0.1; seitdem fehlt der Ordner `~\.wix` mit der Zustimmung und den
+  Erweiterungen UI und Util (`wix extension add -g …/7.0.1`). Wer ihn gelöscht hat, ist ungeklärt.
   Der Lauf leert `target\installer` vorher, das alte MSI ist weg. `JMail.exe` ist gebaut, der Smoke-Test ist grün.
 * `sbt testFull` über alle Projekte scheitert an zwei Stellen, die mit den Entwürfen nichts zu tun haben: `spikeFamilyJson`
   übersetzt nicht (`Numbers` fehlt), und `imapNative/Test` linkt nicht (`java.util.Locale` in `MemoryImapServer`).
