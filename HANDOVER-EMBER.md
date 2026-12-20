@@ -213,6 +213,14 @@ Ablegen der Entwürfe auf dem Server von selbst (12.6), eigene Bilder im Text (X
   Nach einem Wechsel der Sitzung wird der offene Ordner neu geöffnet; vorher gingen Befehle darin ins Leere.
   Ein Konto, dessen Server kein STARTTLS kann, zeigt jetzt den Fehler statt „verbunden“. Offen: weitere Identitäten eines
   Kontos lassen sich nur in `config.json` ändern; Reihenfolge der Konten.
+* **Benachrichtigung bei neuer Post** (vom Eigentümer vermisst am 2026-12-20). Port `Notifier` (`spi`), `WindowsNotifier`
+  (`platform-desktop`, `Shell_NotifyIconW` über FFM mit verstecktem Fenster auf eigenem Thread), `NewMailModel`
+  (`presentation`); Regeln in ARCHITECTURE.md 10.7. Abschalten: Menü „Ansicht“, „Bei neuer E-Mail benachrichtigen“. Neue
+  Windows-Aufrufe brauchen ihren Eintrag in `reachability-metadata.json`, der Rückruf unter `upcalls`. Tests: `NewMailSpec`,
+  `TextsSpec`, `DesktopPortsSpec`, Schritt „notifications“ im Rauchtest; von Hand: `DemoMain --arrive` bekommt zehn Sekunden nach
+  dem Start eine Nachricht. Grenzen: nur solange JMail läuft, keine Aktionen, kein Zähler.
+* `AccountsSpec` („another server and password …“) fiel am 2026-12-20 einmal durch und lief danach in jeder Wiederholung. Vermutlich ein
+  Wettlauf mit dem Thread, der auf `IDLE` wartet; nicht untersucht.
 
 ## 9. Hausregeln
 

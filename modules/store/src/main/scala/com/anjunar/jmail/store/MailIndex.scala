@@ -148,8 +148,10 @@ object MailIndex:
 
   // --- sync ---------------------------------------------------------------------------------------------------------
 
-  /** Applies one step of a folder's sync and its token (10.4). */
-  def apply(folder: String, changes: FolderChanges)(using w: Writing): Unit =
+  /** Applies one step of a folder's sync and its token (10.4). Returns the envelopes the store did not hold yet, each
+    * with the id of its new entry.
+    */
+  def apply(folder: String, changes: FolderChanges)(using w: Writing): Vector[(RemoteEnvelope, String)] =
     given s: Session = w.session
     val f = s.get[Folder](UUID.fromString(folder))
     if changes.reset then
@@ -161,11 +163,12 @@ object MailIndex:
       val _ = s.rows(sql"delete from entry where folder_id = $folder and remote_id in (select value from json_each($gone))")
     for change <- changes.updated do
       val _ = s.rows(sql"update entry set flags = ${change.flags.system}, keywords = ${EnvelopeJson.flagsJson(change.flags)}, version = version + 1 where folder_id = $folder and remote_id = ${change.id.value} and pending = 0")
-    insert(f, changes.envelopes)
+    val added = insert(f, changes.envelopes)
     f.syncToken.set(Some(changes.next.value))
     f.more.set(changes.more || (f.more.get && changes.envelopes.nonEmpty))
     val _ = s.save(f)
     w.touched(folder)
+    added
 
   /** Messages the server found for a search (10.8), outside what the sync brought so far: into the folder, without
     * touching its token; the sync later meets them as known.
@@ -173,7 +176,7 @@ object MailIndex:
   def found(folder: String, envelopes: Seq[RemoteEnvelope])(using w: Writing): Unit =
     given s: Session = w.session
     if envelopes.nonEmpty then
-      insert(s.get[Folder](UUID.fromString(folder)), envelopes)
+      val _ = insert(s.get[Folder](UUID.fromString(folder)), envelopes)
       w.touched(folder)
 
   /** The store's ids of a folder's entries by the server's ids, for those the store holds. */
@@ -182,11 +185,13 @@ object MailIndex:
     s.rows(sql"select id, remote_id from entry where folder_id = $folder and hidden = 0 and remote_id in (select value from json_each($list))")
       .map(r => RemoteId(text(r, "remote_id")) -> text(r, "id")).toMap
 
-  private def insert(f: Folder, envelopes: Seq[RemoteEnvelope])(using s: Session): Unit =
-    if envelopes.nonEmpty then
+  private def insert(f: Folder, envelopes: Seq[RemoteEnvelope])(using s: Session): Vector[(RemoteEnvelope, String)] =
+    if envelopes.isEmpty then Vector.empty
+    else
       val known = existing(f.id.get.toString, envelopes.map(_.id))
       val fresh = envelopes.filterNot(e => known(e.id.value)).distinctBy(_.id.value)
-      if fresh.nonEmpty then
+      if fresh.isEmpty then Vector.empty
+      else
         var row = nextFtsRow()
         val account = f.account.get
         val contents = fresh.map { e =>
@@ -207,6 +212,7 @@ object MailIndex:
         val _ = s.saveAll(entries)
         index(fresh.zip(contents))
         fresh.zip(contents).foreach((e, c) => converse(e, c.id.get.toString))
+        fresh.zip(entries).map((e, entry) => e -> entry.id.get.toString).toVector
 
   /** The conversation of a new content (10.8): the server's thread id where there is one; else the conversation of a
     * message it refers to, if the store holds one; else the first of its references, the message it answers, or its

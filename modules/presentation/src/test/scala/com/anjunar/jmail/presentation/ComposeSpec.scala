@@ -52,6 +52,7 @@ final class ComposeSpec extends AnyFunSuite:
         Seq(PlainMechanism())), () => clock.millis)
     private val only = session
     val accounts = new Accounts:
+      def onArrival(listener: com.anjunar.jmail.core.Arrival => Unit) = com.anjunar.scalaee.property.Subscription.onClose(())
       val sessions = ListProperty[AccountSession](only)
       def session(id: String) = sessions.iterator.find(_.id == id)
       val notices = ListProperty[Message]()

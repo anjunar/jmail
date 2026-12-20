@@ -81,6 +81,7 @@ final class FetchSpec extends AnyFunSuite:
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
       .mock[Clock](ManualClock(1796720400000L))
+      .mock[Notifier](MemoryNotifier())
       .mock[Charsets](TestCharsets)
       .mock[TransportConnector](connector)
       .run { container =>

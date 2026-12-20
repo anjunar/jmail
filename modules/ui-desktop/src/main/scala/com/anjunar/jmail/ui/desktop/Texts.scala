@@ -6,6 +6,8 @@ import java.util.Locale
 
 import com.anjunar.jmail.core.AccountStatus
 import com.anjunar.jmail.domain.{Address, FolderRole, MailError, Message, Timestamp}
+import com.anjunar.jmail.presentation.NewMessage
+import com.anjunar.jmail.spi.Notification
 
 /** The words of the desktop view, German for now. The catalogs of 12.9 (German and English, beside the presentation
   * module, through the translation runtime of Scala EE UI) replace this object; the keys stay.
@@ -83,6 +85,15 @@ object Texts:
 
   def sender(from: Seq[Address]): String =
     from.headOption.map(a => a.name.filter(_.trim.nonEmpty).getOrElse(a.mailbox)).getOrElse("(kein Absender)")
+
+  /** New mail as the desktop tells it: sender and subject of one message; the number of several and who wrote. */
+  def newMail(news: Seq[NewMessage]): Notification = news match
+    case Seq(one) => Notification(sender(one.from), if one.subject.trim.nonEmpty then one.subject else "(kein Betreff)")
+    case several =>
+      val names = several.map(m => sender(m.from)).distinct
+      val rest  = names.size - 3
+      Notification(s"${several.size} neue E-Mails",
+        "Von " + names.take(3).mkString(", ") + (if rest > 0 then s" und ${if rest == 1 then "einem weiteren" else s"$rest weiteren"}" else ""))
 
   def addresses(all: Seq[Address]): String =
     all.map(a => a.name.filter(_.trim.nonEmpty).fold(a.mailbox)(n => s"$n <${a.mailbox}>")).mkString(", ")

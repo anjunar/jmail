@@ -95,6 +95,20 @@ trait Clock:
   /** For intervals only; its zero means nothing. */
   def monotonicNanos(): Long
 
+/** What a notification says (13.1): a title and a text, as the system shows them. */
+final case class Notification(title: String, text: String)
+
+/** Notifications of the system (13.1). Neither method blocks, and neither fails: a system that shows nothing is no
+  * reason to stop. Actions and a counter come later.
+  */
+@reflect
+trait Notifier:
+  /** Shows a notification in place of the one before. `activated` is called when the user clicks it, on any thread. */
+  def show(notification: Notification, activated: () => Unit): Unit
+
+  /** Takes back what is shown. */
+  def withdraw(): Unit
+
 enum LogLevel:
   case Debug, Info, Warn, Error
 

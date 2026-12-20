@@ -13,7 +13,7 @@ import javax.imageio.ImageIO
 import com.anjunar.jmail.core.DefaultAccounts
 import com.anjunar.jmail.domain.Cancel
 import com.anjunar.jmail.imap.ImapBackendFactory
-import com.anjunar.jmail.platform.desktop.{DesktopAppFiles, DesktopLocations, DesktopLog}
+import com.anjunar.jmail.platform.desktop.{DesktopAppFiles, DesktopLocations, DesktopLog, WindowsNotifier}
 import com.anjunar.jmail.platform.jvm.{JcaCrypto, JvmCharsets, JvmTasks, SystemClock}
 import com.anjunar.jmail.presentation.DefaultViewModels
 import com.anjunar.jmail.sasl.{LoginMechanism, PlainMechanism, ScramSha256Mechanism}
@@ -28,13 +28,14 @@ import com.anjunar.scalaee.reflection.Reflection
   * browser host included, except the connector, which talks to an IMAP server in memory with a fixture mailbox, and
   * the secret store, which holds the fixture's password. The profile is a fresh folder unless one is given.
   *
-  * `appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain [--tour] [profile folder]`: with `--tour` the window goes
-  * through [[DemoTour]], captures itself into `target/demo/` and closes.
+  * `appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain [--tour | --arrive] [profile folder]`: with `--tour` the window goes
+  * through [[DemoTour]], captures itself into `target/demo/` and closes; with `--arrive` a message comes a few seconds
+  * after the start, for the notification of the system.
   */
 object DemoMain:
   def main(args: Array[String]): Unit =
     val tour    = args.contains("--tour")
-    val profile = args.filterNot(_ == "--tour").headOption.map(Path.of(_)).getOrElse(Files.createTempDirectory("jmail-demo"))
+    val profile = args.filterNot(_.startsWith("--")).headOption.map(Path.of(_)).getOrElse(Files.createTempDirectory("jmail-demo"))
     Files.createDirectories(profile)
     if tour then
       val out = java.io.File("target/demo").getAbsoluteFile
@@ -46,6 +47,12 @@ object DemoMain:
     System.out.println(s"JMail demo, profile $profile")
 
     val server  = DemoMailbox.server()
+    if args.contains("--arrive") then
+      JMailApp.afterStart = Some(started => Thread.ofPlatform().daemon().name("demo-arrive").start { () =>
+        Thread.sleep(10000)
+        server.synchronized(DemoMailbox.arrive(server))
+        javafx.application.Platform.runLater(() => started.workspace.fetching.fetch())
+      })
     val secrets = MemorySecretStore()
     secrets.secrets("jmail/a1") = server.password
     // The beans of the application by name: default discovery would also find the test kit's own extension.
@@ -66,6 +73,7 @@ object DemoMain:
           Reflection.of[SystemClock],
           Reflection.of[DesktopAppFiles],
           Reflection.of[DesktopLog],
+          Reflection.of[WindowsNotifier],
           Reflection.of[FxAppThread],
           Reflection.of[com.anjunar.jmail.store.SqliteMailStore])
         .mock[TransportConnector](Serialized(server))
@@ -137,6 +145,12 @@ object DemoMailbox:
       plain(at, "Carla <carla@example.org>", "Termin am Freitag",
         "Hallo Ada,\n\npasst dir Freitag um 10 Uhr? Die Unterlagen liegen unter https://example.org/unterlagen bereit.\n\nCarla\n"))
     server
+
+  /** A message that comes while JMail runs. */
+  def arrive(server: MemoryImapServer): Unit =
+    val at = ZonedDateTime.now(zone)
+    val _  = server.deliver("INBOX", plain(at, "Carla <carla@example.org>", "Grüße aus Köln", "Hallo Ada,\n\nich bin gut angekommen.\n\nCarla\n"),
+      Set.empty, at.format(internal))
 
   private def mail(lines: String*): Array[Byte] = lines.mkString("\r\n").getBytes(StandardCharsets.UTF_8)
 

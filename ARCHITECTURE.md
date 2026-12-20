@@ -760,6 +760,8 @@ Ohne Netz bleibt die Nachricht im Postausgang und geht beim nächsten Kontakt.
 
 Echtes Push auf Mobilgeräten geht nur über die Dienste von Apple und Google, und die verlangen einen Server, der die Postfächer beobachtet. Das ist der optionale Begleitdienst der Phase 9: ein Fall für Servlet, JAX-RS-Server und ORM der Familie, aber auch eine Frage des Vertrauens, weil er Zugang zu den Postfächern braucht (Q-M10). Die erste mobile Ausgabe kommt ohne ihn aus.
 
+**Anzeige auf dem Desktop.** Neu ist, was nach dem ersten Abgleich eines Ordners ankommt (`ChangeBatch.arrived`), im Eingang liegt und weder gelesen noch gelöscht noch Entwurf ist. `NewMailModel` sammelt anderthalb Sekunden und macht daraus eine Benachrichtigung: bei einer Nachricht Absender und Betreff, bei mehreren Anzahl und Absender. Ein Klick holt das Fenster nach vorn und öffnet die Nachricht oder den Eingang. Wer ins Fenster zurückkehrt, hat sie gesehen; dann verschwindet sie. `notifications.enabled` schaltet alles ab, und eine zweite Instanz schweigt. Bis JMail im Infobereich weiterläuft (Phase 6), gibt es Benachrichtigungen nur bei laufendem Programm.
+
 ### 10.8 Unterhaltungen und Suche
 
 Unterhaltungen bildet `Conversations` beim Eintreffen der Kopfdaten: über die Thread-Kennung des Servers, sonst über `References` und `In-Reply-To`. Sortiert und gruppiert wird lokal, damit es ohne Netz und über Konten hinweg gleich aussieht.
@@ -1230,7 +1232,7 @@ Eine C++20-Bibliothek mit reiner C-ABI, nach JCommanders sechs Regeln (doc): ver
 | **SQLite** | Der Quelltext von SQLite mit FTS5, in die Bibliothek gebaut. Gebunden wird die C-API von SQLite selbst (`sqlite3_open_v2`, `sqlite3_prepare_v2`, `sqlite3_bind_*`, `sqlite3_step`, `sqlite3_column_*`), nicht eine eigene Hülle: Unter Linux und macOS zeigen dieselben Bindungen auf die Bibliothek des Systems |
 | **Geheimnisse** | Anmeldeinformationsverwaltung; Werte, die deren Größengrenze überschreiten, liegen mit dem Datenschutz des Systems (DPAPI) verschlüsselt als Datei (k) |
 | **Vertrauen** | Prüfung einer Zertifikatskette gegen den Speicher des Systems |
-| **Benachrichtigungen** | Benachrichtigungen des Systems mit Aktionen; Klicks kommen als Ereignisse zurück |
+| **Benachrichtigungen** | Benachrichtigungen des Systems mit Aktionen; Klicks kommen als Ereignisse zurück. Bis dahin zeigt `WindowsNotifier` sie über FFM und `Shell_NotifyIconW`, ohne Aktionen und ohne Zähler |
 | **Infobereich** | Symbol, Zähler, Menü |
 | **Fenster** | Den Fenstergriff des JavaFX-Fensters im eigenen Prozess finden, ihn für Kindfenster vorbereiten, Skalierung je Bildschirm |
 | **System** | Netzstatus, Öffnen mit dem Standardprogramm, Herkunftsmarke an gespeicherten Anhängen, Einzelinstanz und Weitergabe von `mailto:` an die laufende Instanz |
@@ -1317,6 +1319,8 @@ Unter Linux gelten die XDG-Verzeichnisse, unter macOS `~/Library/Application Sup
 6. Die TLS-Umgebung entsteht, und der Vertrauensspeicher ist nicht leer.
 7. Der Browser-Host startet, nennt Protokoll und Chromium-Version, lädt im Profil `mail` ein Dokument mit Skript und externem Bild und meldet: kein Skript gelaufen, eine Anfrage abgelehnt, Laden beendet. Danach endet er geordnet.
 8. Der Verfasser öffnet sich mit dem Editor (11.9), bekommt ein fettes Wort, eine Liste und eine Tabelle, wird im hellen und im dunklen Thema gezeichnet (Blatt und Text in den Farben der Marken) und sendet; im Postausgang liegt die Nachricht als `multipart/alternative` mit dem Geschriebenen in Text und HTML. Sein Konto liegt im Ordner des Rauchtests, sein Server ist keiner.
+
+Dazu kommt der Rückweg einer Benachrichtigung: Ein gestellter Klick muss über das versteckte Fenster ankommen. Angezeigt wird dabei nichts.
 
 Unter Windows muss SQLite aus `jmail_native` kommen und der Browser-Host mit Sandbox laufen, sonst schlägt der Test fehl. `sbt nativeImageSmoke` baut und prüft; auf der JVM läuft dasselbe als `SmokeTestSpec`.
 

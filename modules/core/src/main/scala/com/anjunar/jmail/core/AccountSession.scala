@@ -51,6 +51,12 @@ final case class FolderPage(
 /** What a sync step did: the store's id of the folder, whether the server holds more, how many messages arrived. */
 final case class SyncStep(folder: String, more: Boolean, arrived: Int)
 
+/** A message that just came: the store's id of its entry, its sender and subject. */
+final case class ArrivedMessage(entry: String, from: Seq[Address], subject: String)
+
+/** New mail in the inbox of an account (10.7), newest first: unread, and not in the store before. */
+final case class Arrival(account: String, folder: RemoteFolder, messages: Seq[ArrivedMessage])
+
 /** Jobs one at a time, in order, on workers of [[Tasks]]: a [[MailBackend]] serves one thread at a time (8.1). A job
   * handles its own errors.
   */
@@ -100,7 +106,9 @@ final class AccountSession(
     /** The outgoing side (8.5): a submission per round of the outbox. */
     submission: () => MailSubmission = () => MailException.raise(MailError.Unsupported("sending")),
     /** Milliseconds since the epoch: when a message in the outbox is due. */
-    now: () => Long = () => System.currentTimeMillis()):
+    now: () => Long = () => System.currentTimeMillis(),
+    /** New mail came into the inbox, whatever asked for the sync. */
+    arrived: Arrival => Unit = _ => ()):
   import AccountSession.*
 
   val status: Property[AccountStatus]                      = Property[AccountStatus](AccountStatus.Idle)
@@ -570,10 +578,16 @@ final class AccountSession(
       val (token, _) = mail.read(MailIndex.syncState(local))
       val batch      = b.changes(folder, if fresh then token.map(b.newRound) else token, limit, cancel)
       val envelopes  = if batch.created.isEmpty then Nil else b.envelopes(folder, batch.created, cancel)
-      learned(MailIndex.apply(local,
+      val added = learned(MailIndex.apply(local,
         FolderChanges(envelopes, batch.updated, batch.destroyed, batch.next, batch.more, batch.reset)))
-      SyncStep(local, batch.more, envelopes.size)
-    }(done)
+      val news =
+        if !batch.arrived || folder.role != FolderRole.Inbox then Vector.empty
+        else added.collect { case (e, entry) if (e.flags.system & NotNews) == 0 => ArrivedMessage(entry, e.from, e.subject) }
+      (SyncStep(local, batch.more, envelopes.size), news)
+    } { result =>
+      result.foreach((_, news) => if news.nonEmpty && !closed then arrived(Arrival(id, folder, news)))
+      done(result.map(_._1))
+    }
 
   /** The server's search over a folder (10.8): its hits, newest first; those the store does not hold yet come into it
     * with their envelopes, so that the list can show them and the reading pane open them.
@@ -757,6 +771,9 @@ object AccountSession:
           buffer.reset()
         else buffer.write(bytes, offset, length)
     def kept: Option[Array[Byte]] = if over then None else Some(buffer.toByteArray)
+
+  /** Mail with one of these flags is not told as new: read elsewhere, deleted, or a draft. */
+  private val NotNews = SystemFlag.Seen.bit | SystemFlag.Deleted.bit | SystemFlag.Draft.bit
 
   /** A refusal that another try will not change: the message waits for the user. */
   private def finalForSending(error: MailError): Boolean = error match

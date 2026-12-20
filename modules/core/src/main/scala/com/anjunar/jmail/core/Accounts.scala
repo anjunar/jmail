@@ -9,7 +9,7 @@ import com.anjunar.jmail.state.{AccountState, AuthSettings, OAuthAuth, PasswordA
 import com.anjunar.jmail.store.{MailIndex, MailStore, Writing}
 import com.anjunar.scalaee.cdi.context.ApplicationScoped
 import com.anjunar.scalaee.cdi.inject.Instance
-import com.anjunar.scalaee.property.ListProperty
+import com.anjunar.scalaee.property.{ListProperty, Subscription}
 import com.anjunar.scalaee.reflection.annotation.reflect
 
 /** The factory of the account sessions (10.2): one per account of the state, in its order. On the app thread. */
@@ -20,6 +20,9 @@ trait Accounts:
 
   /** What the sessions have to tell the user: refused operations (10.5). The view shows them and removes them. */
   def notices: ListProperty[Message]
+
+  /** Calls `listener` on the app thread for new mail in an inbox (10.7). */
+  def onArrival(listener: Arrival => Unit): Subscription
 
   /** Brings the sessions in line with the accounts of the state: a new account connects, a removed one closes, one
     * whose server or login changed starts again.
@@ -100,11 +103,16 @@ class DefaultAccounts(
   private val all    = ListProperty[AccountSession]()
   private val setups = mutable.Map[String, Setup]()
   private val told   = ListProperty[Message]()
+  private val arrivals = mutable.LinkedHashSet[Arrival => Unit]()
   private var swept  = false
   /** The account whose session starts anew though its setup is the same: it has a new password. */
   private var relogin = Option.empty[String]
 
   def notices: ListProperty[Message] = told
+
+  def onArrival(listener: Arrival => Unit): Subscription =
+    arrivals += listener
+    Subscription.onClose { val _ = arrivals -= listener }
 
   def sessions: ListProperty[AccountSession]      = all
   def session(id: String): Option[AccountSession] = all.iterator.find(_.id == id)
@@ -223,7 +231,8 @@ class DefaultAccounts(
     val submit: () => MailSubmission = submissions.iterator.find(_.protocol == "smtp") match
       case Some(f) => () => f.open(setup.config.id, setup.outgoing, credentials)
       case None    => () => MailException.raise(MailError.Unsupported("protocol smtp"))
-    AccountSession(id, open, tasks, appThread, log, mail, m => { val _ = told.add(m) }, submit)
+    AccountSession(id, open, tasks, appThread, log, mail, m => { val _ = told.add(m) }, submit,
+      arrived = a => arrivals.toVector.foreach(_(a)))
 
   private def onAppThread(what: String): Unit =
     require(appThread.isAppThread, s"Accounts.$what runs on the app thread")

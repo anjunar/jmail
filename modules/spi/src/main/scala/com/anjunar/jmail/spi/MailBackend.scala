@@ -88,7 +88,9 @@ final case class ChangeBatch(
     destroyed: Seq[RemoteId],
     next: SyncToken,
     more: Boolean,
-    reset: Boolean)
+    reset: Boolean,
+    /** What was created came into the folder after its first sync: new mail (10.7), not the folder's history. */
+    arrived: Boolean = false)
 
 /** A path of a part within a message, as IMAP numbers them: `""` is the whole message, `"1.2"` a part, `"TEXT"`,
   * `"HEADER"` as in RFC 3501 6.4.5.

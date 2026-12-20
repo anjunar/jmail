@@ -5,7 +5,7 @@ import java.util.Locale
 import com.anjunar.jmail.core.Accounts
 import com.anjunar.jmail.domain.{FolderRole, MailError, Message}
 import com.anjunar.jmail.mime.MimeCharsets
-import com.anjunar.jmail.spi.{AppThread, Charsets, Clock, Crypto, Log, Tasks}
+import com.anjunar.jmail.spi.{AppThread, Charsets, Clock, Crypto, Log, Notifier, Tasks}
 import com.anjunar.jmail.store.MailStore
 import com.anjunar.jmail.state.{AccountState, FolderRef, Identity, PasswordAuth, Security, ServerSettings, Settings, StateStore}
 import com.anjunar.scalaee.cdi.context.ApplicationScoped
@@ -25,7 +25,8 @@ final class WorkspaceModel(
     appThread: AppThread,
     log: Log,
     crypto: Crypto,
-    clock: Clock):
+    clock: Clock,
+    notifier: Notifier):
   private val state = store.state
 
   val navigation: Navigation      = Navigation()
@@ -36,6 +37,10 @@ final class WorkspaceModel(
 
   /** "Abrufen": mail of every account, now. */
   val fetching: FetchModel = FetchModel(accounts, navigation, clock, () => messages.refresh())
+
+  /** New mail, told on the desktop. A second instance leaves that to the first. */
+  val newMail: NewMailModel = NewMailModel(accounts, navigation, folders, notifier, tasks, appThread,
+    () => state.settings.get.notifications.get.enabled.get && !secondInstance)
 
   /** The accounts to manage: look, change, remove. */
   val accountsModel: AccountsModel = AccountsModel(accounts, store, mail, tasks, appThread, log, change => renewing(change()))
@@ -94,12 +99,14 @@ final class WorkspaceModel(
     * they are open in the first.
     */
   def keptDrafts(offset: Long => Int)(open: ComposerModel => Unit): Unit =
-    if !store.startupWarning.exists(_.key == "state.secondInstance") then
+    if !secondInstance then
       keeper.load(_.foreach { kept =>
         val c = newComposer(offset)
         c.restore(kept)
         open(c)
       })
+
+  private def secondInstance: Boolean = store.startupWarning.exists(_.key == "state.secondInstance")
 
   private def newComposer(offset: Long => Int): ComposerModel =
     ComposerModel(accounts, () => state.accounts.snapshot, settings.compose.get, crypto, clock, charsets, offset, Some(keeper))
@@ -142,6 +149,7 @@ final class WorkspaceModel(
   def close(): Unit =
     subscriptions.foreach(_.close())
     subscriptions = Vector.empty
+    newMail.close()
     fetching.close()
     reader.close()
     messages.close()
@@ -245,6 +253,7 @@ class DefaultViewModels(
     appThread: AppThread,
     log: Log,
     crypto: Crypto,
-    clock: Clock
+    clock: Clock,
+    notifier: Notifier
 ) extends ViewModels:
-  def workspace(): WorkspaceModel = WorkspaceModel(accounts, store, MimeCharsets(charsets), mail, tasks, appThread, log, crypto, clock)
+  def workspace(): WorkspaceModel = WorkspaceModel(accounts, store, MimeCharsets(charsets), mail, tasks, appThread, log, crypto, clock, notifier)

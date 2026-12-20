@@ -17,6 +17,7 @@ object ComposerFixture:
       PasswordAuth("ada"), Seq(Identity("Ada Beispiel", "ada@example.com", ""))))
 
   private val accounts = new Accounts:
+    def onArrival(listener: com.anjunar.jmail.core.Arrival => Unit) = com.anjunar.scalaee.property.Subscription.onClose(())
     val sessions = ListProperty[AccountSession]()
     def session(id: String) = None
     val notices = ListProperty[Message]()

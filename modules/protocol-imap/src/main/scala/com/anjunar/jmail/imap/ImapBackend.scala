@@ -196,7 +196,7 @@ final class ImapBackend(
     val density = if uidNext <= 1 then 1.0 else math.max(sel.exists.toDouble / (uidNext - 1), 1.0 / (uidNext - 1))
 
     val newMail = t.pending.within(t.history, Long.MaxValue)
-    if newMail.nonEmpty then return window(s, newMail, t, limit, density, cancel)
+    if newMail.nonEmpty then return window(s, newMail, t, limit, density, cancel).copy(arrived = true)
 
     if !t.swept then
       val (batch, after, sweeping) = pass(s, sel, t, limit, cancel)

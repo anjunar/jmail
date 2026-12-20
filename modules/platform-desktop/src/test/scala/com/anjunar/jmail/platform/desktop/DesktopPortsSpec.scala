@@ -50,6 +50,21 @@ class DesktopPortsSpec extends AnyFunSuite:
     again.foreach(_.release())
   }
 
+  test("notifications: the click comes back from the window of the notification area") {
+    assume(System.getProperty("os.name").startsWith("Windows"))
+    val log     = com.anjunar.jmail.spi.testkit.MemoryLog()
+    val clicked = java.util.concurrent.CountDownLatch(1)
+    WindowsNotifier(com.anjunar.jmail.platform.jvm.JvmTasks(), log).probe(() => clicked.countDown())
+    assert(clicked.await(10, java.util.concurrent.TimeUnit.SECONDS), log.lines)
+  }
+
+  test("notifications: a text fits its field, without control characters or half a character") {
+    assert(WindowsNotifier.field("Termin\r\nam Freitag", 64) == "Termin  am Freitag")
+    assert(WindowsNotifier.field("x" * 63, 64) == "x" * 63)
+    assert(WindowsNotifier.field("x" * 64, 64) == "x" * 62 + "…")
+    assert(WindowsNotifier.field("x" * 61 + "😀😀", 64) == "x" * 61 + "…")
+  }
+
   test("the log writes lines and keeps its threshold") {
     val (root, _) = profile()
     val log = FileLog(root.resolve("logs"), LogLevel.Info)

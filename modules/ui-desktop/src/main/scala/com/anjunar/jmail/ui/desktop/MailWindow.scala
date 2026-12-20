@@ -256,6 +256,16 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   subscriptions :+= workspace.navigation.message.observe(_ => syncMessage())
   subscriptions :+= workspace.folders.selected.observe(_ => syncFolder())
 
+  // New mail on the desktop (10.7). Whoever comes back to the window has seen it.
+  workspace.newMail.announce(Texts.newMail)(() => raise())
+  stage.focusedProperty().addListener((_, _, focused) => if focused then workspace.newMail.seen())
+
+  /** The window in front, also out of the taskbar. */
+  private def raise(): Unit =
+    stage.setIconified(false)
+    stage.toFront()
+    stage.requestFocus()
+
   def show(): Unit =
     answers.disableProperty().bind(reading.visibleProperty().not())
     showNotices()
@@ -307,10 +317,15 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       item.setSelected(darkMail.get == value)
       item.setOnAction(_ => darkMail.set(value))
       item
+    val telling = workspace.settings.notifications.get.enabled
+    val notify  = CheckMenuItem("Bei neuer E-Mail benachrichtigen")
+    subscriptions :+= telling.observe(on => notify.setSelected(on))
+    notify.setOnAction(_ => telling.set(notify.isSelected))
     val view = Menu("Ansicht", null,
       Menu("Darstellung", null, looks*),
       Menu("HTML-Post im dunklen Thema", null,
-        mailLook("Papier", "paper"), mailLook("Gedimmt", "dimmed"), mailLook("Dunkel", "dark")))
+        mailLook("Papier", "paper"), mailLook("Gedimmt", "dimmed"), mailLook("Dunkel", "dark")),
+      SeparatorMenuItem(), notify)
 
     val refresh = MenuItem("Postfach abrufen")
     refresh.setAccelerator(KeyCombination.keyCombination("F5"))

@@ -198,6 +198,7 @@ final class PresentationSpec extends AnyFunSuite:
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
       .mock[Clock](ManualClock(1796720400000L))
+      .mock[Notifier](MemoryNotifier())
       .mock[Charsets](JdkTestCharsets)
       .mock[TransportConnector](server.connector)
       .run { container =>
@@ -317,6 +318,7 @@ final class PresentationSpec extends AnyFunSuite:
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
       .mock[Clock](ManualClock(1796720400000L))
+      .mock[Notifier](MemoryNotifier())
       .mock[Charsets](JdkTestCharsets)
       .mock[TransportConnector](connector)
       .run { container =>
@@ -420,6 +422,7 @@ final class PresentationSpec extends AnyFunSuite:
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
       .mock[Clock](ManualClock(1796720400000L))
+      .mock[Notifier](MemoryNotifier())
       .mock[Charsets](JdkTestCharsets)
       .mock[TransportConnector](connector)
       .run { container =>
@@ -554,6 +557,7 @@ final class PresentationSpec extends AnyFunSuite:
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
       .mock[Clock](ManualClock(1796720400000L))
+      .mock[Notifier](MemoryNotifier())
       .mock[Charsets](JdkTestCharsets)
       .mock[TransportConnector](connector)
       .run { container =>
@@ -666,6 +670,7 @@ final class PresentationSpec extends AnyFunSuite:
       .mock[SecretStore](secrets)
       .mock[Crypto](TestCrypto())
       .mock[Clock](ManualClock(1796720400000L))
+      .mock[Notifier](MemoryNotifier())
       .mock[Charsets](JdkTestCharsets)
       .mock[TransportConnector](server.connector)
       .run { container =>
@@ -702,6 +707,7 @@ final class PresentationSpec extends AnyFunSuite:
     val store = DefaultStateStore(JsonStateCodec(), files, InlineTasks(), ManualAppThread(), MemoryLog())
     store.initialize()
     val accounts = new com.anjunar.jmail.core.Accounts:
+      def onArrival(listener: com.anjunar.jmail.core.Arrival => Unit) = com.anjunar.scalaee.property.Subscription.onClose(())
       private val none = com.anjunar.scalaee.property.ListProperty[com.anjunar.jmail.core.AccountSession]()
       def sessions = none
       def session(id: String) = None
@@ -712,7 +718,7 @@ final class PresentationSpec extends AnyFunSuite:
       def close(): Unit = ()
     val app  = ManualAppThread()
     val mail = SqliteMailStore(files, OffAppTasks(app), app, MemoryLog())
-    val ws   = WorkspaceModel(accounts, store, com.anjunar.jmail.mime.MimeCharsets.builtin, mail, OffAppTasks(app), app, MemoryLog(), TestCrypto(), ManualClock(1796720400000L))
+    val ws   = WorkspaceModel(accounts, store, com.anjunar.jmail.mime.MimeCharsets.builtin, mail, OffAppTasks(app), app, MemoryLog(), TestCrypto(), ManualClock(1796720400000L), MemoryNotifier())
     ws.start()
     assert(ws.notices.snapshot.map(_.key) == Vector("state.corrupt"))
     ws.dismiss(ws.notices(0))

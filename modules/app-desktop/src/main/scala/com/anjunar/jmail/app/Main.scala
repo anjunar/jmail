@@ -7,7 +7,7 @@ import javafx.application.Platform
 
 import com.anjunar.jmail.browser.{BrowserHost, BrowserHostProcess, HostState}
 import com.anjunar.jmail.mime.{MimeCharsets, MimeParser}
-import com.anjunar.jmail.platform.desktop.DesktopLocations
+import com.anjunar.jmail.platform.desktop.{DesktopLocations, WindowsNotifier}
 import com.anjunar.jmail.presentation.ComposeKind
 import com.anjunar.jmail.state.{AccountState, Identity, PasswordAuth, Security, ServerSettings, StateStore}
 import com.anjunar.jmail.store.{DraftFile, LocalDraft, LocalDrafts, Outbox}
@@ -19,7 +19,7 @@ import com.anjunar.scalaee.orm.sql
   * then JavaFX. Handing the arguments to a running instance, `mailto:` and `.eml` come with phase 3; a second instance
   * today opens read-only (the lock of the state store). `--smoke-test <folder>` checks the delivered program without a
   * main window (14.5): container, state, the local store with its schema, the theme's resources, the composer with its
-  * editor up to the outbox and the browser host.
+  * editor up to the outbox, the way back from a notification and the browser host.
   */
 object Main:
   def main(args: Array[String]): Unit =
@@ -84,6 +84,11 @@ object SmokeTest:
           val _ = Theme.rules
         }
         step("composer")(composer(beans))
+        step("notifications") {
+          val clicked = CountDownLatch(1)
+          WindowsNotifier(beans.tasks, beans.log).probe(() => clicked.countDown())
+          require(clicked.await(10, TimeUnit.SECONDS), "a click on a notification does not arrive")
+        }
         step("browser host") {
           val host = BrowserHost(BrowserHostProcess.launcher(JMailApp.hostExecutable()), beans.tasks, beans.appThread,
             beans.log, Locale.getDefault.toLanguageTag)
