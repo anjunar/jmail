@@ -112,6 +112,21 @@ final class DemoTour(started: Started, out: File):
         onFx(shown.close())
       theme("light")
 
+      // a long conversation: folded, unfolded (the store knows the sent messages once their folder was open)
+      folder(FolderRole.Sent)
+      folder(FolderRole.Inbox)
+      open("Anfrage zum Vertrag")
+      say(s"conversation: ${onFx(workspace.reader.conversation.size)} messages")
+      require(onFx(workspace.reader.conversation.size) == 22, "the conversation is not together")
+      capture("17-conversation-folded")
+      onFx(press("Alle 22 Nachrichten anzeigen"))
+      pause(800)
+      capture("18-conversation-unfolded")
+      theme("dark")
+      capture("18-conversation-unfolded-dark")
+      onFx(press("Weniger anzeigen"))
+      theme("light")
+
       // a forged sender, and the source of the message
       open("Ihr Konto wurde eingeschränkt")
       say(s"doubts: ${onFx(workspace.inspect.doubts.get)}")

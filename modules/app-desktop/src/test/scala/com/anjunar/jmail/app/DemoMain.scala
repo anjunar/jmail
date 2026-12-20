@@ -120,9 +120,9 @@ object DemoMailbox:
     server.create("Archiv/2026")
     server.create("Vereine")
 
-    def put(folder: String, minutesAgo: Long, seen: Boolean, bytes: ZonedDateTime => Array[Byte]): Unit =
+    def put(folder: String, minutesAgo: Long, seen: Boolean, bytes: ZonedDateTime => Array[Byte], thread: String = ""): Unit =
       val at = now.minusMinutes(minutesAgo)
-      val _  = server.deliver(folder, bytes(at), if seen then Set("\\Seen") else Set.empty, at.format(internal))
+      val _  = server.deliver(folder, bytes(at), if seen then Set("\\Seen") else Set.empty, at.format(internal), thread)
 
     // Older mail first: a page of a hundred and more, so the list loads the rest at its end.
     for i <- 1 to 140 do
@@ -134,6 +134,11 @@ object DemoMailbox:
         plain(at, "Bob <bob@example.org>", s"Projekt Phase $i", s"Abgeschlossen: Phase $i.\n"))
     put("Gesendet", 60L * 3, seen = true, at =>
       plain(at, "Ada <ada@example.org>", "Re: Termin am Freitag", "Freitag 10 Uhr passt mir gut.\n\nAda\n"))
+
+    // A conversation long enough to be folded above its message.
+    for i <- 1 to 22 do
+      val sent = i % 2 == 0
+      put(if sent then "Gesendet" else "INBOX", 60L * 24 + 60L * 5 * (22 - i), seen = true, talk(i, sent), thread = "Ttalk")
 
     put("Drafts", 30, seen = true, draft)
 
@@ -164,6 +169,12 @@ object DemoMailbox:
   private def plain(at: ZonedDateTime, from: String, subject: String, text: String): Array[Byte] =
     mail((heads(at, from, encoded(subject)) ++ Seq("Content-Type: text/plain; charset=utf-8",
       "Content-Transfer-Encoding: base64", "") ++ base64Lines(text.getBytes(StandardCharsets.UTF_8)) :+ "")*)
+
+  private def talk(i: Int, sent: Boolean)(at: ZonedDateTime): Array[Byte] =
+    val (from, to) = if sent then ("Ada <ada@example.org>", "Support <support@example.net>") else ("Support <support@example.net>", "Ada <ada@example.org>")
+    mail(Seq(s"From: $from", s"To: $to", "Subject: Anfrage zum Vertrag", s"Message-ID: <talk$i@example.org>",
+      s"Date: ${at.format(header)}") ++ (if i > 1 then Seq("References: <talk1@example.org>", s"In-Reply-To: <talk${i - 1}@example.org>") else Nil) ++
+      Seq("MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "", s"Nachricht $i der Unterhaltung.", "", "Hier steht der Text, um den es geht.", "")*)
 
   private def reportWithImage(at: ZonedDateTime): Array[Byte] =
     mail((heads(at, "Bob <bob@example.org>", "Quartalsbericht mit Grafik") ++ Seq(

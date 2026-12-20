@@ -137,11 +137,8 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   readerError.getStyleClass.add("error")
   readerError.managedProperty().bind(readerError.textProperty().isNotEmpty)
   readerError.visibleProperty().bind(readerError.managedProperty())
-  // The conversation as a native list above the message (11.8): one line per message, the open one in ink.
-  private val thread = VBox(2)
-  thread.getStyleClass.add("thread")
-  thread.managedProperty().bind(thread.visibleProperty())
-  thread.setVisible(false)
+  // The conversation above the message (11.8); a long one is folded, so that the message keeps the room.
+  private val thread = ThreadList(workspace.reader.openInConversation)
   // Answer and pass on, beside the subject (7.6); a draft is written on.
   private val resume = button("Bearbeiten")(resumeDraft())
   resume.setTooltip(Tooltip("Entwurf weiterschreiben"))
@@ -241,7 +238,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   // --- bindings -----------------------------------------------------------------------------------------------------
 
   subscriptions :+= workspace.reader.header.observe(showHeader)
-  subscriptions :+= workspace.reader.conversation.onChange(_ => showThread())
+  subscriptions :+= workspace.reader.conversation.onChange(_ => thread.show(workspace.reader.conversation.snapshot))
   subscriptions :+= workspace.reader.error.observe(e => readerError.setText(e.fold("")(Texts.of)))
   subscriptions :+= workspace.inspect.doubts.observe(senderBar.show)
   subscriptions :+= workspace.reader.linkRequest.observe(_.foreach(askLink))
@@ -424,25 +421,6 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
         undoTimer = Some(timeline)
         timeline.play()
       case _ => ()
-
-  private def showThread(): Unit =
-    val items = workspace.reader.conversation.snapshot
-    thread.setVisible(items.nonEmpty)
-    thread.getChildren.setAll(items.map { r =>
-      val who   = Label(Texts.sender(r.from))
-      who.getStyleClass.add("thread-from")
-      val where = Label(Texts.role(r.role, r.folderName))
-      where.getStyleClass.add("thread-folder")
-      val when  = Label(Texts.shortDate(r.date))
-      when.getStyleClass.add("thread-date")
-      val line  = HBox(8, Glyphs(MailWindow.folderGlyph(r.role), 13, "muted"), who, grow(), where, when)
-      line.setAlignment(Pos.CENTER_LEFT)
-      line.getStyleClass.add("thread-item")
-      line.pseudoClassStateChanged(MailWindow.Current, r.current)
-      line.pseudoClassStateChanged(MailWindow.Unread, !r.seen)
-      line.setOnMouseClicked(_ => workspace.reader.openInConversation(r))
-      line
-    }*)
 
   private def showHeader(header: Option[ReaderHeader]): Unit =
     header match
@@ -811,7 +789,6 @@ object MailWindow:
     java.time.ZoneId.systemDefault().getRules.getOffset(java.time.Instant.ofEpochMilli(millis)).getTotalSeconds / 60
 
   private val Unread       = PseudoClass.getPseudoClass("unread")
-  private val Current      = PseudoClass.getPseudoClass("current")
   private val AccountRow   = PseudoClass.getPseudoClass("account")
   private val Unselectable = PseudoClass.getPseudoClass("unselectable")
 

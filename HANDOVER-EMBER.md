@@ -217,6 +217,16 @@ Ablegen der Entwürfe auf dem Server von selbst (12.6), eigene Bilder im Text (X
   Nach einem Wechsel der Sitzung wird der offene Ordner neu geöffnet; vorher gingen Befehle darin ins Leere.
   Ein Konto, dessen Server kein STARTTLS kann, zeigt jetzt den Fehler statt „verbunden“. Offen: weitere Identitäten eines
   Kontos lassen sich nur in `config.json` ändern; Reihenfolge der Konten.
+* **Lange Unterhaltungen** (vom Eigentümer gemeldet am 2026-12-20). Die Liste über der Nachricht zeigte jede Nachricht und ließ dem
+  Text nur einen Streifen. `ThreadList` klappt ab fünf Nachrichten ein (DESIGN.md 7.6). Tests: `ThreadListSpec`; Bilder 17 und 18
+  aus `DemoTour`.
+* **Gefälschte Absender und Quelltext** (2026-12-20, vom Eigentümer gewünscht). `SenderCheck` (`mime`) liest `Authentication-Results` des
+  eigenen Servers und vergleicht Name, Domäne und Antwortadresse; `InspectModel` lädt dafür beim Öffnen die Kopfzeilen, `SenderBar` zeigt
+  das Ergebnis. Gesendetes und Entwürfe prüft es nicht. `SourceWindow` zeigt den Quelltext (`Strg+Umschalt+U`) und speichert ihn als
+  `.eml`. Tests: `SenderCheckSpec`, `InspectSpec`, `SenderBarSpec`; Bilder 21 und 22 aus `DemoTour`. Grenzen: Ohne Netz gibt es nur
+  die Zeichen aus dem Umschlag und keinen Quelltext, denn beides wird nicht auf dem Rechner behalten. Setzt der Server keine
+  `Authentication-Results`, fehlt das stärkste Zeichen. Die Liste zeigt keine Warnung. Besitzer von Domänen erkennt JMail ohne die
+  Public Suffix List, also nur ungefähr.
 * **Benachrichtigung bei neuer Post** (vom Eigentümer vermisst am 2026-12-20). Port `Notifier` (`spi`), `WindowsNotifier`
   (`platform-desktop`, `Shell_NotifyIconW` über FFM mit verstecktem Fenster auf eigenem Thread), `NewMailModel`
   (`presentation`); Regeln in ARCHITECTURE.md 10.7. Abschalten: Menü „Ansicht“, „Bei neuer E-Mail benachrichtigen“. Neue
@@ -225,13 +235,6 @@ Ablegen der Entwürfe auf dem Server von selbst (12.6), eigene Bilder im Text (X
   dem Start eine Nachricht. Grenzen: nur solange JMail läuft, keine Aktionen, kein Zähler.
 * `AccountsSpec` („another server and password …“) fiel am 2026-12-20 einmal durch und lief danach in jeder Wiederholung. Vermutlich ein
   Wettlauf mit dem Thread, der auf `IDLE` wartet; nicht untersucht.
-* **Gefälschte Absender und Quelltext** (2026-12-20, vom Eigentümer gewünscht). `SenderCheck` (`mime`) liest `Authentication-Results` des
-  eigenen Servers und vergleicht Name, Domäne und Antwortadresse; `InspectModel` lädt dafür beim Öffnen die Kopfzeilen, `SenderBar` zeigt
-  das Ergebnis. Gesendetes und Entwürfe prüft es nicht. `SourceWindow` zeigt den Quelltext (`Strg+Umschalt+U`) und speichert ihn als
-  `.eml`. Tests: `SenderCheckSpec`, `InspectSpec`, `SenderBarSpec`; Bilder 21 und 22 aus `DemoTour`. Grenzen: Ohne Netz gibt es nur
-  die Zeichen aus dem Umschlag und keinen Quelltext, denn beides wird nicht auf dem Rechner behalten. Setzt der Server keine
-  `Authentication-Results`, fehlt das stärkste Zeichen. Die Liste zeigt keine Warnung. Besitzer von Domänen erkennt JMail ohne die
-  Public Suffix List, also nur ungefähr.
 
 ## 9. Hausregeln
 
