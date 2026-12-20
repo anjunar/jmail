@@ -4,7 +4,7 @@ An email client for the Windows desktop, written in Scala 3 and JavaFX. It reads
 
 ![JMail: folders, message list and an HTML message with an attachment](docs/screenshots/inbox-light.png)
 
-JMail is in early development (0.1.0). There is no release to download yet, and the user interface is in German for now.
+JMail is in early development (0.1.0). There is no release to download yet.
 
 ## Features
 
@@ -24,10 +24,11 @@ JMail is in early development (0.1.0). There is no release to download yet, and 
 
 ![JMail in the dark theme](docs/screenshots/inbox-dark.png)
 
+**16 languages.** English, German, Spanish, French, Italian, Dutch, Polish, Portuguese (Brazil), Swedish, Turkish, Czech, Russian, Ukrainian, Japanese, Korean and Chinese (simplified). JMail follows the language of the system, and falls back to English; another one can be chosen under View > Language. The screenshots show the German version.
+
 ### Not there yet
 
 - Signing in with OAuth 2.0. Providers that no longer accept a password or an app password for IMAP do not work yet.
-- An English user interface.
 - Linux, macOS, Android and iOS. They are planned; [ARCHITECTURE.md](ARCHITECTURE.md) describes the way there.
 
 ## Keyboard
