@@ -1,6 +1,6 @@
 # Handover: Ember im Verfasser von JMail
 
-Stand: 2026-12-18, wird nach jedem Schritt, Commit und Befund nachgeführt.
+Stand: 2026-12-20, wird nach jedem Schritt, Commit und Befund nachgeführt.
 
 ## 1. Auftrag
 
@@ -99,6 +99,13 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
   „-- “ mit der alten Signatur wird ersetzt oder fällt weg; gab es keinen, kommt die neue über das Zitat („… schrieb:“) oder
   die weitergeleitete Nachricht, sonst ans Ende. Hat man die Signatur im Text geändert, bleibt sie stehen. Im formatierten
   Entwurf ist es ein Schritt im Dokument (ein Rückgängig). Belegt durch `ComposeSpec` und `ComposerWindowSpec`.
+* **Entwürfe auf diesem Rechner** (12.6; `DraftKeeper`, `LocalDrafts`, Schemaschritt 5). `ComposerModel.watch` beginnt mit dem
+  offenen Fenster und sichert höchstens alle zwei Sekunden, `leave` beim Schließen, `discard` beim Verwerfen; `restore`
+  macht weiter. Alle Schreibvorgänge laufen in der Reihenfolge der Aufrufe, damit nichts Verworfenes zurückkommt.
+  `WorkspaceModel.keptDrafts` öffnet beim Start, was liegen blieb. Nimmt der Server den Entwurf beim Schließen nicht, bleibt
+  er lokal, und das Hauptfenster sagt es (`compose.keptHere`); vorher war er still weg.
+* **Nach „Rückgängig"** gilt die Nachricht als ungesichert (`ComposerModel.unsaved`): Schließen fragt nach, und die Kopie
+  auf diesem Rechner entsteht sofort.
 
 ## 5. Commits
 
@@ -112,6 +119,7 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
 | `2722dee` | E4: Ember im Native Image, Schritt „composer" im Smoke-Test |
 | E3 | Zitate, Entwürfe vom Server (Hash: `git log`) |
 | Signatur | Signatur wechselt mit dem Absender (Hash: `git log`) |
+| Lokale Entwürfe | Entwürfe bleiben auf diesem Rechner (Hash: `git log`) |
 | Ember `cb6853c` | `FxDocumentEditor.theme`, dunkles Blatt, Tests, READMEs (Branch `fx-theme-colors`) |
 
 ## 6. Offene Punkte und Fragen an den Eigentümer
@@ -121,8 +129,14 @@ ember-fx-handles/publishLocal`. Ich habe sein Ende abgewartet, statt ein zweites
   überschreibt die Farben, und JMail übersetzt nicht mehr (`theme` fehlt).
 * Befund für XR-M6: Bilder lassen sich nur über eine https-Adresse einfügen; Bilddateien in der Nachricht (`cid:`) gehen
   noch nicht. Es fehlt ein Weg für eigene Bytes in Ember; `multipart/related` schreibt JMails `MimeWriter` schon.
-* Alt, nicht von Ember: Nach „Rückgängig" gilt der wieder geöffnete Verfasser als unverändert; schließt man ihn, ist die
-  Nachricht ohne Nachfrage weg.
+* Entwürfe gehen nur auf Knopfdruck auf den Server; das Ablegen von selbst, als Operation der Warteschlange (12.6), fehlt.
+* Ein lokal gesicherter Entwurf, dessen Fenster zu ist, zeigt sich erst beim nächsten Start; eine Liste davon gibt es nicht.
+* Einmal beobachtet am 2026-12-20: `StoreSpec` meldete im ersten Test „No suitable driver" für SQLite; drei Läufe danach
+  waren grün. Ursache ungeklärt.
+* Das MSI lässt sich seit dem 2026-12-20 nicht bauen: WiX 7 verlangt, dass der Eigentümer die OSMF-EULA annimmt (WIX7015).
+  Der Lauf leert `target\installer` vorher, das alte MSI ist weg. `JMail.exe` ist gebaut, der Smoke-Test ist grün.
+* `sbt testFull` über alle Projekte scheitert an zwei Stellen, die mit den Entwürfen nichts zu tun haben: `spikeFamilyJson`
+  übersetzt nicht (`Numbers` fehlt), und `imapNative/Test` linkt nicht (`java.util.Locale` in `MemoryImapServer`).
 * Ohne UIDPLUS sagt der Server nicht, welche Nachricht er angelegt hat: Wer einen Entwurf dort zweimal speichert, behält
   den ersten als Doppel.
 * Ungeklärt: sbt schreibt am Ende von `appDesktop/cdiValidate` „15 errors" in seine Zusammenfassung, bei Exit-Code 0, ohne
@@ -172,8 +186,8 @@ Den Lesebereich und einen Entwurf im Verfasser ansehen (Bilder in `target\demo`)
 sbt --server "appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain --tour"
 ```
 
-E0 bis E4 sind fertig. Offen: das unveränderte Original unter der Antwort (11.9), das entprellte lokale Speichern (12.6),
-eigene Bilder im Text (XR-M6 (b)).
+E0 bis E4 und das lokale Sichern der Entwürfe sind fertig. Offen: das unveränderte Original unter der Antwort (11.9), das
+Ablegen der Entwürfe auf dem Server von selbst (12.6), eigene Bilder im Text (XR-M6 (b)).
 
 ## 8. Weitere Fehler
 

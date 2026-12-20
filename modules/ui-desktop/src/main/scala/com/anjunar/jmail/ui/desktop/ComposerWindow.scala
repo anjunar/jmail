@@ -91,6 +91,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   discard.getStyleClass.add("plain")
   discard.setOnAction(_ =>
     done = true
+    model.discard()
     stage.close())
   private val save = Button("Entwurf speichern")
   save.getStyleClass.add("plain")
@@ -195,13 +196,17 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   if model.draft.formatted.get then openEditor() else showMode()
   initialBody = model.draft.body.get
   initialDocument = model.draft.document.get
+  if model.unsaved then note.setText("Nicht gesendet")
+  model.watch()
 
   private val look: ChangeListener[java.lang.Boolean] = (_, _, dark) => editor.foreach(_.follow(dark))
   theme.dark.addListener(look)
 
   stage.setOnCloseRequest { e =>
     store()
-    if !done && dirty && !confirmClose() then e.consume()
+    if !done then
+      if !dirty then model.discard()
+      else if !confirmClose() then e.consume()
   }
   stage.setOnHidden(_ => close())
 
@@ -271,6 +276,9 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     model.send()
 
   private def close(): Unit =
+    // The end of JMail closes the window unasked: the last words are kept (12.6).
+    if !done then store()
+    model.leave()
     theme.dark.removeListener(look)
     subscriptions.foreach(_.close())
     subscriptions = Vector.empty
@@ -278,7 +286,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     editor.foreach(_.close())
 
   private def dirty: Boolean =
-    model.draft.body.get != initialBody || model.draft.formatted.get && model.draft.document.get != initialDocument ||
+    model.unsaved || model.draft.body.get != initialBody || model.draft.formatted.get && model.draft.document.get != initialDocument ||
       model.draft.subject.get != initialSubject || model.draft.to.get != initialTo || model.draft.attachments.size > 0
 
   /** Leaving with changes: save as a draft, throw away, or stay. */
@@ -295,9 +303,13 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     dialog.getButtonTypes.setAll(keep, discard, stay)
     val answer = dialog.showAndWait()
     if answer.isPresent && answer.get == keep then
-      model.saveDraft(_ => ())
+      model.saveAndLeave()
       true
-    else answer.isPresent && answer.get == discard
+    else if answer.isPresent && answer.get == discard then
+      done = true
+      model.discard()
+      true
+    else false
 
   private def saveDraft(): Unit =
     store()

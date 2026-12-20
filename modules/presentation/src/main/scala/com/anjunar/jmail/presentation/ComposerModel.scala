@@ -5,9 +5,9 @@ import java.util.Locale
 import com.anjunar.jmail.core.{AccountSession, Accounts}
 import com.anjunar.jmail.domain.{Address, MailError, Message, Timestamp}
 import com.anjunar.jmail.mime.{Addresses, MimeCharsets, MimeWriter, OutgoingAttachment, OutgoingMessage}
-import com.anjunar.jmail.spi.{Clock, Crypto, RemoteEnvelope, RemoteFolder}
+import com.anjunar.jmail.spi.{Clock, Crypto, RemoteEnvelope, RemoteFolder, Scheduled}
 import com.anjunar.jmail.state.{AccountState, ComposeSettings, Identity}
-import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyProperty}
+import com.anjunar.scalaee.property.{ListProperty, Property, ReadOnlyProperty, Subscription}
 
 enum ComposeKind:
   case New, Reply, ReplyAll, Forward
@@ -70,7 +70,9 @@ final class ComposerModel(
     clock: Clock,
     charsets: MimeCharsets,
     /** The offset of the system's zone at a moment, in minutes: the view module knows zones (5.3). */
-    offset: Long => Int):
+    offset: Long => Int,
+    /** Keeps the draft on this computer while it is written (12.6). */
+    keeper: Option[DraftKeeper] = None):
 
   val draft = Draft()
 
@@ -87,7 +89,22 @@ final class ComposerModel(
   // The context of a reply or forward.
   private var source     = Option.empty[ComposeSource]
   private var kind       = ComposeKind.New
-  private var savedDraft = Option.empty[(RemoteFolder, String)]
+  // The draft on the server this one replaces. Its folder is looked up when needed: a kept draft opens before the
+  // account has listed its folders.
+  private var savedDraft = Option.empty[MessageKey]
+
+  // The copy on this computer (12.6).
+  private var key       = newKey()
+  private var kept      = Option.empty[KeptDraft]
+  private var written   = false
+  private var timer     = Option.empty[Scheduled]
+  private var watching  = Vector.empty[Subscription]
+  private var resumed   = false
+
+  /** Whether the draft holds something that is neither sent nor saved on the server though nobody changed it since the
+    * window opened: one kept from an earlier run of JMail, or a message taken back from the outbox.
+    */
+  def unsaved: Boolean = resumed
 
   /** Fills the draft for a new message, a reply, a reply to all or a forward. `account`: the account whose identity
     * sends a new message; for a reply the account of the message, its identity by the address it went to.
@@ -139,13 +156,101 @@ final class ComposerModel(
     draft.formatted.set(resumed.fold(compose.format.get != "plain")(_.html.isDefined))
     draft.document.set(None)
     draft.html.set(resumed.flatMap(_.html))
-    savedDraft = for
-      s       <- resumed
-      session <- accounts.session(s.key.folder.account)
-      folder  <- session.folders.iterator.find(_.id == s.key.folder.folder)
-    yield folder -> s.key.id
+    savedDraft = resumed.map(_.key)
     problemOf.set(None)
     stateOf.set(ComposerState.Editing)
+
+  /** Goes on with a draft kept on this computer (12.6). */
+  def restore(from: KeptDraft): Unit =
+    kind = from.kind
+    source = from.source
+    savedDraft = from.saved
+    sendersOf.setAll(allSenders())
+    draft.sender.set(
+      sendersOf.iterator.find(s => s.account == from.account && lower(s.address.mailbox) == lower(from.address))
+        .orElse(sendersOf.iterator.find(_.account == from.account))
+        .orElse(sendersOf.iterator.nextOption()))
+    draft.to.set(from.to)
+    draft.cc.set(from.cc)
+    draft.bcc.set(from.bcc)
+    draft.subject.set(from.subject)
+    draft.body.set(from.body)
+    draft.formatted.set(from.formatted)
+    draft.document.set(from.document)
+    draft.html.set(from.html)
+    draft.attachments.setAll(from.files)
+    key = from.key
+    written = true
+    resumed = true
+    problemOf.set(Option.when(from.missing.nonEmpty)(Message("compose.filesGone", Seq(from.missing.mkString(", ")))))
+    stateOf.set(ComposerState.Editing)
+
+  /** From now on the draft is kept on this computer while it changes (12.6); what it holds now is where it starts. */
+  def watch(): Unit =
+    unwatch()
+    if keeper.isDefined then
+      if kept.isEmpty then kept = Some(content())
+      def changed(): Unit = if timer.isEmpty then
+        timer = keeper.map(_.later(DraftKeeper.PauseMillis) { () =>
+          timer = None
+          if watching.nonEmpty then keep()
+        })
+      watching = Vector(
+        draft.sender.onChange((_, _) => changed()),
+        draft.to.onChange((_, _) => changed()),
+        draft.cc.onChange((_, _) => changed()),
+        draft.bcc.onChange((_, _) => changed()),
+        draft.subject.onChange((_, _) => changed()),
+        draft.body.onChange((_, _) => changed()),
+        draft.formatted.onChange((_, _) => changed()),
+        draft.document.onChange((_, _) => changed()),
+        draft.attachments.onChange(_ => changed()))
+
+  /** The window is gone: what changed last is kept, unless the draft was sent or thrown away. */
+  def leave(): Unit =
+    if watching.nonEmpty then
+      unwatch()
+      keep()
+
+  /** Thrown away: the copy on this computer goes too. */
+  def discard(): Unit =
+    unwatch()
+    forget()
+
+  private def unwatch(): Unit =
+    timer.foreach(_.cancel())
+    timer = None
+    watching.foreach(_.close())
+    watching = Vector.empty
+
+  private def keep(): Unit =
+    if stateOf.get == ComposerState.Editing || stateOf.get == ComposerState.Saving then
+      val now = content()
+      if !kept.contains(now) then
+        kept = Some(now)
+        written = true
+        keeper.foreach(_.put(now))
+
+  /** Sent, saved on the server or thrown away: what the draft holds now needs no copy here. */
+  private def forget(): Unit =
+    kept = Some(content())
+    resumed = false
+    if written then
+      written = false
+      keeper.foreach(_.remove(key))
+
+  private def content(): KeptDraft =
+    val sender = draft.sender.get
+    // The text of the original is in the body by now.
+    KeptDraft(key, kind, sender.fold("")(_.account), sender.fold("")(_.address.mailbox), source.map(_.copy(text = "", html = None, attachments = Nil)),
+      savedDraft, draft.to.get, draft.cc.get, draft.bcc.get, draft.subject.get, draft.body.get, draft.formatted.get,
+      draft.document.get, draft.html.get, draft.attachments.snapshot)
+
+  private def newKey(): String = crypto.random(16).map(b => f"${b & 0xff}%02x").mkString
+
+  private def replaced(session: AccountSession): Seq[(RemoteFolder, String)] =
+    savedDraft.filter(_.folder.account == session.id)
+      .flatMap(k => session.folders.iterator.find(_.id == k.folder.folder).map(_ -> k.id)).toSeq
 
   /** Another sender. Its signature takes the place of the one before where that still stands as it was put in; where the
     * draft had none, the new one goes above the quote. A plain draft's text changes here; a formatted one's document is
@@ -191,8 +296,11 @@ final class ComposerModel(
               problemOf.set(None)
               stateOf.set(ComposerState.Saving)
               val delay = math.max(compose.undoSendSeconds.get, 0) * 1000L
-              session.send(message, bcc, answered(session), savedDraft.toSeq, delay) {
-                case Right(id) => stateOf.set(ComposerState.Queued(sender.account, id, clock.now().epochMillis + delay))
+              session.send(message, bcc, answered(session), replaced(session), delay) {
+                case Right(id) =>
+                  // It waits in the outbox now, which survives the end of JMail too.
+                  forget()
+                  stateOf.set(ComposerState.Queued(sender.account, id, clock.now().epochMillis + delay))
                 case Left(e) =>
                   stateOf.set(ComposerState.Editing)
                   problemOf.set(Some(Message("compose.failed", Seq(MessageListModel.kindOf(e)))))
@@ -206,6 +314,11 @@ final class ComposerModel(
           case Some(session) =>
             session.unsend(id) { item =>
               stateOf.set(if item.isDefined then ComposerState.Editing else ComposerState.Sent)
+              if item.isDefined then
+                // Out of the outbox, it is nowhere else.
+                resumed = true
+                kept = None
+                keep()
               done(item.isDefined)
             }
           case None => done(false)
@@ -226,10 +339,26 @@ final class ComposerModel(
         // Only a draft says who gets a blind copy.
         val bcc = parse(draft.bcc.get, "compose.bcc").getOrElse(Nil)
         val msg = message(sender, to, cc)
-        session.saveDraft(if bcc.isEmpty then msg else msg.copy(extra = msg.extra :+ ("Bcc" -> list(bcc))), savedDraft.toSeq) { r =>
-          r.foreach(saved => savedDraft = saved)
+        val before = content()
+        session.saveDraft(if bcc.isEmpty then msg else msg.copy(extra = msg.extra :+ ("Bcc" -> list(bcc))), replaced(session)) { r =>
+          r.foreach { saved =>
+            val unchanged = content() == before
+            savedDraft = saved.map((folder, entry) => MessageKey(FolderKey(session.id, folder.id), entry))
+            if stateOf.get == ComposerState.Editing then if unchanged then forget() else if watching.nonEmpty then keep()
+          }
           done(r.map(_ => ()))
         }
+
+  /** Into the Drafts folder, the window closing at once. Without the server the draft stays on this computer, and the
+    * user is told.
+    */
+  def saveAndLeave(): Unit =
+    saveDraft { r =>
+      if r.isLeft then
+        kept = None
+        keep()
+        keeper.foreach(_.keptHere(draft.subject.get.trim))
+    }
 
   private def answered(session: AccountSession): Seq[(RemoteFolder, String)] =
     if kind == ComposeKind.Reply || kind == ComposeKind.ReplyAll then
@@ -353,8 +482,9 @@ object Quoting:
     * of a forwarded message.
     */
   private[presentation] def quoteStart(body: String): Option[Int] =
-    val ls = body.split("\n", -1).toVector
-    val starts = ls.scanLeft(0)((at, l) => at + l.length + 1)
+    // No String.split: the shared core has no regular expressions (5.3).
+    val starts = 0 +: body.indices.filter(body.charAt(_) == '\n').map(_ + 1)
+    val ls = starts.zip(starts.drop(1).map(_ - 1) :+ body.length).map(body.substring(_, _))
     val first = ls.indexWhere(l => l.startsWith(">") || l == ForwardHead)
     Option.when(first >= 0) {
       val line = if first > 0 && !ls(first).startsWith("-") && ls(first - 1).trim.endsWith("schrieb:") then first - 1 else first

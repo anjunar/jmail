@@ -10,7 +10,7 @@ import com.anjunar.jmail.mime.{MimeCharsets, MimeParser}
 import com.anjunar.jmail.platform.desktop.DesktopLocations
 import com.anjunar.jmail.presentation.ComposeKind
 import com.anjunar.jmail.state.{AccountState, Identity, PasswordAuth, Security, ServerSettings, StateStore}
-import com.anjunar.jmail.store.Outbox
+import com.anjunar.jmail.store.{DraftFile, LocalDraft, LocalDrafts, Outbox}
 import com.anjunar.jmail.ui.desktop.{ComposerTrial, Theme}
 import com.anjunar.scalaee.cdi.se.SeContainerInitializer
 import com.anjunar.scalaee.orm.sql
@@ -65,6 +65,11 @@ object SmokeTest:
         step("store") {
           val folders = beans.mail.read(summon[com.anjunar.scalaee.orm.Session].rows(sql"select count(*) as n from folder").size)
           require(folders == 1, s"store answered $folders rows")
+          val draft = LocalDraft("smoke", "New", "", "", None, None, "probe@example.org", "", "", "Probe", "Grüße", false, None, None,
+            Seq(DraftFile("probe.txt", "text/plain", beans.mail.keep("Probe".getBytes("UTF-8")), None)))
+          beans.mail.write(LocalDrafts.put(draft))
+          require(beans.mail.read(LocalDrafts.all) == Vector(draft), "a draft kept on this computer does not come back")
+          beans.mail.write(LocalDrafts.remove(draft.key))
         }
         val started = CountDownLatch(1)
         Platform.startup { () =>

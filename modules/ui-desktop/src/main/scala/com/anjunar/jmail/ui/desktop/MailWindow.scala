@@ -253,7 +253,10 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     accountsChanged()
     stage.show()
     // The first start asks for an account, once the sessions of the state are known (14.7: they open after the window).
-    Platform.runLater(() => if workspace.folders.rows.isEmpty then addAccount())
+    Platform.runLater { () =>
+      if workspace.folders.rows.isEmpty then addAccount()
+      workspace.keptDrafts(MailWindow.offset)(model => ComposerWindow(stage, model, theme, waitToUndo).show())
+    }
 
   def close(): Unit =
     subscriptions.foreach(_.close())

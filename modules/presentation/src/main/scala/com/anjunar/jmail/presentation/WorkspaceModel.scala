@@ -35,6 +35,7 @@ final class WorkspaceModel(
     ReaderModel(accounts, navigation, messages, state.settings.get.reading.get, state.trustedSenders, charsets, tasks, appThread)
 
   private val noticesOf = ListProperty[Message]()
+  private val keeper    = DraftKeeper(mail, tasks, appThread, log, noticesOf.add(_))
 
   /** The settings the view reads and writes itself, such as `general.theme`; saved like the rest of the state. */
   def settings: Settings = state.settings.get
@@ -65,7 +66,7 @@ final class WorkspaceModel(
     * minutes at a moment, from the view module (5.3).
     */
   def composer(kind: ComposeKind, offset: Long => Int): ComposerModel =
-    val c = ComposerModel(accounts, () => state.accounts.snapshot, settings.compose.get, crypto, clock, charsets, offset)
+    val c = newComposer(offset)
     val from = if kind == ComposeKind.New then None else reader.composeSource
     val account = navigation.folder.get.map(_.account).filter(a => a.nonEmpty && a != WorkspaceModel.AllAccounts)
       .orElse(accounts.sessions.iterator.nextOption().map(_.id))
@@ -76,11 +77,25 @@ final class WorkspaceModel(
   def resumeDraft(offset: Long => Int)(done: Either[MailError, ComposerModel] => Unit): Unit =
     reader.draftSource { loaded =>
       done(loaded.map { source =>
-        val c = ComposerModel(accounts, () => state.accounts.snapshot, settings.compose.get, crypto, clock, charsets, offset)
+        val c = newComposer(offset)
         c.start(ComposeKind.Draft, Some(source), Some(source.key.folder.account))
         c
       })
     }
+
+  /** The messages that were being written when JMail ended, each in a composer (12.6). Not in a second instance: there
+    * they are open in the first.
+    */
+  def keptDrafts(offset: Long => Int)(open: ComposerModel => Unit): Unit =
+    if !store.startupWarning.exists(_.key == "state.secondInstance") then
+      keeper.load(_.foreach { kept =>
+        val c = newComposer(offset)
+        c.restore(kept)
+        open(c)
+      })
+
+  private def newComposer(offset: Long => Int): ComposerModel =
+    ComposerModel(accounts, () => state.accounts.snapshot, settings.compose.get, crypto, clock, charsets, offset, Some(keeper))
 
   /** The account the window works in: the one of the chosen folder, else the first. */
   def currentAccount: Option[String] =
@@ -123,6 +138,7 @@ final class WorkspaceModel(
     reader.close()
     messages.close()
     folders.close()
+    keeper.close()
 
   private def accountName(id: String): String =
     state.accounts.iterator.find(_.id.get == id).map(a => if a.name.get.nonEmpty then a.name.get else id).getOrElse(id)

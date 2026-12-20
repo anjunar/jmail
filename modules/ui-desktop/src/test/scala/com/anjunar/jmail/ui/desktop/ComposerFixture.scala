@@ -3,7 +3,7 @@ package com.anjunar.jmail.ui.desktop
 import com.anjunar.jmail.core.{AccountSession, Accounts}
 import com.anjunar.jmail.domain.Message
 import com.anjunar.jmail.mime.MimeCharsets
-import com.anjunar.jmail.presentation.{ComposeKind, ComposerModel}
+import com.anjunar.jmail.presentation.{ComposeKind, ComposerModel, DraftKeeper}
 import com.anjunar.jmail.spi.testkit.{ManualClock, TestCrypto}
 import com.anjunar.jmail.state.{AccountState, ComposeSettings, Identity, PasswordAuth, ServerSettings}
 import com.anjunar.scalaee.property.ListProperty
@@ -24,9 +24,9 @@ object ComposerFixture:
     def setPassword(id: String, password: Array[Char]): Unit = ()
     def close(): Unit = ()
 
-  def model(format: String): ComposerModel =
+  def model(format: String, keeper: Option[DraftKeeper] = None): ComposerModel =
     val settings = ComposeSettings()
     settings.format.set(format)
-    val m = ComposerModel(accounts, () => states, settings, TestCrypto(), ManualClock(1796720400000L), MimeCharsets.builtin, _ => 60)
+    val m = ComposerModel(accounts, () => states, settings, TestCrypto(), ManualClock(1796720400000L), MimeCharsets.builtin, _ => 60, keeper)
     m.start(ComposeKind.New, None, Some("a1"))
     m

@@ -62,8 +62,21 @@ final class ComposeSpec extends AnyFunSuite:
       PasswordAuth("ada"), Seq(Identity("Ada Lovelace", "ada@example.org", "Ada\nAnalytical Engines")))
     val settings = ComposeSettings()
 
+    val told   = scala.collection.mutable.Buffer[Message]()
+    val keeper = DraftKeeper(store, tasks, app, log, told += _)
+
+    /** What is kept on this computer, as the next run of JMail finds it. */
+    def kept(): Seq[KeptDraft] =
+      var found = Seq.empty[KeptDraft]
+      DraftKeeper(store, tasks, app, log, told += _).load(ds => found = ds)
+      app.runAll()
+      found
+
+    def blank(): ComposerModel =
+      ComposerModel(accounts, () => Seq(state), settings, TestCrypto(), clock, MimeCharsets.builtin, _ => 60, Some(keeper))
+
     def composer(kind: ComposeKind, from: Option[ComposeSource]): ComposerModel =
-      val c = ComposerModel(accounts, () => Seq(state), settings, TestCrypto(), clock, MimeCharsets.builtin, _ => 60)
+      val c = blank()
       c.start(kind, from, Some("a1"))
       c
 
@@ -346,5 +359,124 @@ final class ComposeSpec extends AnyFunSuite:
       assert(m.headers.raw("In-Reply-To").contains("<q1@example.org>") && m.headers.raw("References").contains("<q0@example.org> <q1@example.org>"))
       assert(m.attachments.flatMap(_.filename) == Vector("plan.pdf", "Bild.png") && m.htmlText.exists(_.contains("und Dora")))
       reader.close()
+    finally w.close()
+  }
+
+  test("what is written is kept on this computer after a pause, and the next run goes on with it") {
+    val w = World()
+    try
+      val src = w.start()
+      val c = w.composer(ComposeKind.Reply, Some(src))
+      c.watch()
+      w.later(DraftKeeper.PauseMillis + 1)
+      assert(w.kept().isEmpty, "nothing written, nothing kept")
+      write(c, "Ja.", Some("<p>Ja.</p>"))
+      c.draft.bcc.set("eve@example.org")
+      c.attach("plan.pdf", "", "%PDF".getBytes(UTF_8))
+      w.later(DraftKeeper.PauseMillis - 1)
+      assert(w.kept().isEmpty)
+      w.later(2)
+      val Seq(found) = w.kept(): @unchecked
+      assert(w.imap.mailbox("Drafts").messages.isEmpty, "on this computer only")
+
+      val again = w.blank()
+      again.restore(found)
+      assert(again.unsaved && again.problem.get.isEmpty)
+      assert(again.draft.sender.get == c.draft.sender.get && again.draft.to.get == "Bob <bob@example.org>" && again.draft.bcc.get == "eve@example.org")
+      assert(again.draft.subject.get == "Re: Frage" && again.draft.body.get == "Ja." && again.draft.formatted.get)
+      assert(again.draft.document.get.contains("{}") && again.draft.html.get.contains("<p>Ja.</p>"))
+      again.send()
+      w.app.runAll()
+      assert(w.kept().isEmpty, "it waits in the outbox now")
+      w.later(w.settings.undoSendSeconds.get * 1000L + 100)
+      val m = MimeParser.parse(w.smtp.received.head.bytes, MimeCharsets.builtin)
+      assert(m.headers.raw("In-Reply-To").contains("<q1@example.org>") && m.attachments.flatMap(_.filename) == Vector("plan.pdf"))
+      assert(w.imap.mailbox("INBOX").messages.head.flags.contains("\\Answered"), "still the answer to its question")
+    finally w.close()
+  }
+
+  test("a kept draft goes when it is thrown away or saved on the server; what changed meanwhile stays") {
+    val w = World()
+    try
+      w.start()
+      def writing(text: String): ComposerModel =
+        val c = w.composer(ComposeKind.New, None)
+        c.draft.to.set("bob@example.org")
+        c.watch()
+        c.draft.body.set(text)
+        w.later(DraftKeeper.PauseMillis)
+        assert(w.kept().map(_.body) == Seq(text))
+        c
+      val thrown = writing("eins")
+      thrown.draft.body.set("eins und")
+      thrown.discard()
+      thrown.leave()
+      w.later(DraftKeeper.PauseMillis)
+      assert(w.kept().isEmpty)
+
+      val saved = writing("zwei")
+      saved.saveDraft(_ => ())
+      w.app.runAll()
+      assert(w.kept().isEmpty && w.imap.mailbox("Drafts").messages.size == 1)
+      saved.saveDraft(_ => ())
+      saved.draft.body.set("zwei und mehr")
+      w.app.runAll()
+      saved.leave()
+      val Seq(left) = w.kept(): @unchecked
+      assert(left.body == "zwei und mehr" && left.saved.isDefined, "with the draft on the server it replaces")
+      val again = w.blank()
+      again.restore(left)
+      again.saveDraft(_ => ())
+      w.app.runAll()
+      val drafts = w.imap.mailbox("Drafts").messages
+      assert(drafts.size == 1 && new String(drafts.head.bytes, UTF_8).contains("zwei und mehr") && w.kept().isEmpty)
+    finally w.close()
+  }
+
+  test("a message taken back from the outbox is kept at once") {
+    val w = World()
+    try
+      w.start()
+      val c = w.composer(ComposeKind.New, None)
+      c.draft.to.set("bob@example.org")
+      c.draft.body.set("Hallo")
+      c.watch()
+      c.send()
+      w.app.runAll()
+      c.leave()
+      assert(c.state.get.isInstanceOf[ComposerState.Queued] && w.kept().isEmpty)
+      c.undo(_ => ())
+      w.app.runAll()
+      assert(c.unsaved && w.kept().map(_.body) == Seq("Hallo"))
+    finally w.close()
+  }
+
+  test("closing with a draft the server does not take: it stays on this computer, and the user is told") {
+    val w = World()
+    try
+      // Not connected: the account has no folders yet.
+      val c = w.composer(ComposeKind.New, None)
+      c.draft.subject.set("Angebot")
+      c.watch()
+      c.saveAndLeave()
+      c.leave()
+      w.app.runAll()
+      assert(w.kept().map(_.subject) == Seq("Angebot"))
+      assert(w.told.toSeq == Seq(Message("compose.keptHere", Seq("Angebot"))))
+    finally w.close()
+  }
+
+  test("a kept draft whose file is gone opens without it and says so") {
+    val w = World()
+    try
+      val c = w.composer(ComposeKind.New, None)
+      c.watch()
+      c.attach("plan.pdf", "", "%PDF".getBytes(UTF_8))
+      c.leave()
+      w.app.runAll()
+      w.files.files.keys.filter(_._1 == AppDirectory.Blobs).toSeq.foreach(w.files.files.remove)
+      val again = w.blank()
+      again.restore(w.kept().head)
+      assert(again.draft.attachments.isEmpty && again.problem.get.contains(Message("compose.filesGone", Seq("plan.pdf"))))
     finally w.close()
   }

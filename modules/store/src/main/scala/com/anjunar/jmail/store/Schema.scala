@@ -16,6 +16,7 @@ import com.anjunar.scalaee.reflection.Reflection
   *  2. the operation queue and the overlay columns of `entry` (10.5), see `Operations`.
   *  3. `content.conversation`, the key of a conversation (10.8), see `MailIndex.converse`.
   *  4. the table `outbox` (10.6), see [[Outbox]].
+  *  5. the table `draft` (12.6), see [[LocalDrafts]].
   *
   * The manager's check of the live tables is off: it would count the indexes of step 1 as drift (the ORM's `@Index`
   * names one column, ascending).
@@ -58,7 +59,9 @@ object Schema:
         "state integer not null default 0, due integer not null, attempts integer not null default 0, error text, " +
         "created integer not null) strict",
       "create index if not exists outbox_queue on outbox (account, state, due)"
-    )
+    ),
+    // 5. the messages being written (12.6): what the composer holds, as JSON; the bytes of files are in the blob store.
+    Seq("create table if not exists draft (key text primary key, payload text not null, updated integer not null) strict")
   )
 
   def migrate(db: Database, source: ConnectionSource): Unit =

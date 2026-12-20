@@ -1067,7 +1067,7 @@ final class Draft:
 
 * **Regeln** sind die der Validation; die Syntax einer Adresse prüft derselbe Parser, der sie später liest (`jmail-mime`). Meldungen sind Katalogschlüssel.
 * **Ungespeicherte Änderungen** beantwortet die Änderungsverfolgung des JSON Mappers (`track`) (doc), nicht eine eigene Buchführung.
-* **Automatisches Speichern.** Ein Entwurf wird entprellt lokal gespeichert und danach als gewöhnliche Operation im Entwurfsordner des Servers abgelegt. Das Dokument des Verfassers liegt nur lokal; ein Entwurf von einem anderen Gerät oder aus einem anderen Client wird aus seinem HTML eingelesen, soweit das Schema von ember es trägt (XR-M6). *Stand 2026-12-18:* Entwürfe vom Server lassen sich weiterschreiben (`ReaderModel.draftSource`, `MailHtml.document`): Text, Formatierung, Anhänge, Blindkopie und der Bezug auf die beantwortete Nachricht kommen mit. Bilder im Text werden zu Anhängen, weil ember nur `https`-Bilder kennt; fehlt sonst etwas, sagt es das Fenster. Gespeichert wird auf Knopfdruck, und der neue Entwurf ersetzt den alten; das entprellte lokale Speichern fehlt noch.
+* **Automatisches Speichern.** Ein Entwurf wird entprellt lokal gespeichert und danach als gewöhnliche Operation im Entwurfsordner des Servers abgelegt. Das Dokument des Verfassers liegt nur lokal; ein Entwurf von einem anderen Gerät oder aus einem anderen Client wird aus seinem HTML eingelesen, soweit das Schema von ember es trägt (XR-M6). *Stand 2026-12-18:* Entwürfe vom Server lassen sich weiterschreiben (`ReaderModel.draftSource`, `MailHtml.document`): Text, Formatierung, Anhänge, Blindkopie und der Bezug auf die beantwortete Nachricht kommen mit. Bilder im Text werden zu Anhängen, weil ember nur `https`-Bilder kennt; fehlt sonst etwas, sagt es das Fenster. Auf dem Server gespeichert wird auf Knopfdruck, und der neue Entwurf ersetzt den alten. *Stand 2026-12-20:* Lokal sichert JMail von selbst, beim Schreiben höchstens alle zwei Sekunden und beim Schließen des Fensters durch das Programmende (`DraftKeeper`, Tabelle `draft`, Dateien in der Blob-Ablage). Beim nächsten Start öffnet sich jeder so gesicherte Entwurf wieder, in einer zweiten Instanz nicht. Die Kopie geht, sobald die Nachricht im Postausgang liegt, auf dem Server gespeichert oder verworfen ist. Das Ablegen auf dem Server von selbst, als Operation der Warteschlange, fehlt noch.
 
 ### 12.7 Die Desktop-Ansicht
 
@@ -2000,6 +2000,11 @@ CREATE TABLE outbox (
   envelope TEXT NOT NULL,                       -- JSON: Absender und alle Empfänger, auch Bcc
   draft INTEGER REFERENCES entry(id), send_after INTEGER NOT NULL,
   state INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, error TEXT);
+
+CREATE TABLE draft (                            -- Entwürfe, die nur hier liegen (12.6)
+  key TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,                        -- JSON: Felder, Dokument, Bezug; Dateien als Verweis auf blob
+  updated INTEGER NOT NULL);
 
 CREATE VIRTUAL TABLE content_fts USING fts5(    -- rowid = content.id
   subject, participants, body, attachments,

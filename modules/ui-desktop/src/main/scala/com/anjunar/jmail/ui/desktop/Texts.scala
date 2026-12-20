@@ -25,6 +25,8 @@ object Texts:
     "compose.badAddress"   -> "„{1}“ ist keine gültige Adresse.",
     "compose.noHtml"       -> "Die Formatierung lässt sich nicht als E-Mail schreiben. Mit „Nur Text“ geht die Nachricht ohne sie.",
     "compose.partly"       -> "Im Text fehlt ein Teil des Entwurfs; Bilder daraus stehen bei den Anhängen. Der Server behält ihn, bis du speicherst oder sendest.",
+    "compose.keptHere"     -> "Der Entwurf „{0}“ ist nicht auf dem Server. Er liegt auf diesem Rechner, und JMail öffnet ihn beim nächsten Start.",
+    "compose.filesGone"    -> "Diese Anhänge sind nicht mehr da: {0}.",
     "compose.noAccount"    -> "Das Konto des Absenders ist nicht offen.",
     "compose.failed"       -> "Das ging nicht ({0}).",
     "send.refused"         -> "„{0}“ wurde nicht gesendet ({1}). Die Nachricht liegt im Postausgang.",

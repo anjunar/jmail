@@ -8,7 +8,9 @@ import javafx.stage.Stage
 import org.scalatest.funsuite.AnyFunSuite
 
 import com.anjunar.jmail.mime.{MimeCharsets, MimeParser, MimeWriter}
-import com.anjunar.jmail.presentation.{ComposerModel, Sender}
+import com.anjunar.jmail.presentation.{ComposerModel, DraftKeeper, KeptDraft, Sender}
+import com.anjunar.jmail.spi.testkit.{ManualAppThread, MemoryAppFiles, MemoryLog, OffAppTasks}
+import com.anjunar.jmail.store.SqliteMailStore
 import com.anjunar.scalaee.property.Property
 import ember.editor.core.{Point, RangeSelection, TextNode}
 import ember.editor.richtext.{RichText, StandardMarks}
@@ -206,6 +208,37 @@ final class ComposerWindowSpec extends AnyFunSuite:
         assert(thrown.isEmpty, thrown.map(_.getMessage))
       finally thread.setUncaughtExceptionHandler(before)
     }
+
+  test("JMail ends with a composer open: the last words are kept, and its next run opens them with their formatting"):
+    val files = MemoryAppFiles()
+    files.dataDirectory = Some(java.nio.file.Files.createTempDirectory("jmail-kept").toString)
+    val app   = ManualAppThread()
+    val tasks = OffAppTasks(app)
+    val store = SqliteMailStore(files, tasks, app, MemoryLog())
+    def keeper = DraftKeeper(store, tasks, app, MemoryLog(), _ => ())
+    def kept(): Seq[KeptDraft] =
+      var found = Seq.empty[KeptDraft]
+      keeper.load(ds => found = ds)
+      app.runAll()
+      found
+    try
+      OnFx {
+        val untouched = Open(ComposerFixture.model("html", Some(keeper)))
+        untouched.close()
+        val o = Open(ComposerFixture.model("html", Some(keeper)))
+        o.write("Wichtig")
+        o.bold()
+        o.window.window.close()
+      }
+      app.runAll()
+      val Seq(found) = kept(): @unchecked
+      OnFx {
+        val model = ComposerFixture.model("html", Some(keeper))
+        model.restore(found)
+        val again = Open(model)
+        try assert(model.unsaved && again.isBold && again.editor.text.startsWith("Wichtig")) finally again.close()
+      }
+    finally store.close()
 
   test("a document the editor cannot read: the draft stays plain text"):
     OnFx {
