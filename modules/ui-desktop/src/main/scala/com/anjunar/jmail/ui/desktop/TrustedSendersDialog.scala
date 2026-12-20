@@ -8,17 +8,19 @@ import javafx.scene.layout.{HBox, Priority, Region, VBox}
 import javafx.stage.Stage
 
 import com.anjunar.jmail.presentation.TrustedSendersModel
+import com.anjunar.jmail.ui.desktop.i18n.RuntimeTexts.now
 import com.anjunar.scalaee.property.Subscription
+import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n}
 
-/** "Vertraute Adressen": whose external images show without asking (11.8), and the way to add and remove them. */
-final class TrustedSendersDialog(owner: Stage, theme: Theme, model: TrustedSendersModel):
+/** "Trusted addresses": whose external images show without asking (11.8), and the way to add and remove them. */
+final class TrustedSendersDialog(owner: Stage, theme: Theme, model: TrustedSendersModel)(using I18nRuntime):
   import TrustedSendersDialog.*
 
   private val dialog = Dialog[ButtonType]()
   dialog.initOwner(owner)
   Dialogs.dress(dialog, theme)
-  dialog.setTitle("Vertraute Adressen")
-  dialog.setHeaderText("Absender, denen du vertraust")
+  dialog.setTitle(i18n"Trusted addresses".now)
+  dialog.setHeaderText(i18n"Senders you trust".now)
   dialog.setResizable(true)
 
   private def note(text: String): Label =
@@ -31,14 +33,14 @@ final class TrustedSendersDialog(owner: Stage, theme: Theme, model: TrustedSende
   private[desktop] val list = ListView[String]()
   list.getStyleClass.add("account-list")
   list.getSelectionModel.setSelectionMode(SelectionMode.MULTIPLE)
-  list.setPlaceholder(Label("Noch keine vertraute Adresse"))
+  list.setPlaceholder(Label(i18n"No trusted address yet".now))
   list.setPrefSize(Width, 220)
   VBox.setVgrow(list, Priority.ALWAYS)
 
   private[desktop] val field = TextField()
   field.setPromptText("name@example.org")
   HBox.setHgrow(field, Priority.ALWAYS)
-  private[desktop] val add = Button("Hinzufügen")
+  private[desktop] val add = Button(i18n"Add".now)
   add.setOnAction(_ => addTyped())
   private[desktop] val error = Label()
   error.getStyleClass.add("error")
@@ -47,13 +49,13 @@ final class TrustedSendersDialog(owner: Stage, theme: Theme, model: TrustedSende
   error.managedProperty().bind(error.textProperty().isNotEmpty)
   error.visibleProperty().bind(error.managedProperty())
 
-  private[desktop] val remove = Button("Entfernen")
+  private[desktop] val remove = Button(i18n"Remove".now)
   remove.setOnAction(_ => removeSelected())
 
-  private val content = VBox(10, note(Explanation), HBox(8, field, add), error, list, HBox(remove))
-  if !model.editable then content.getChildren.add(0, note(ReadOnly))
+  private val content = VBox(10, note(explanation), HBox(8, field, add), error, list, HBox(remove))
+  if !model.editable then content.getChildren.add(0, note(readOnly))
   dialog.getDialogPane.setContent(content)
-  dialog.getDialogPane.getButtonTypes.add(ButtonType("Schließen", ButtonBar.ButtonData.CANCEL_CLOSE))
+  dialog.getDialogPane.getButtonTypes.add(ButtonType(i18n"Close".now, ButtonBar.ButtonData.CANCEL_CLOSE))
 
   // Enter in the field adds; the dialog stays open.
   field.setOnKeyPressed { e =>
@@ -85,7 +87,7 @@ final class TrustedSendersDialog(owner: Stage, theme: Theme, model: TrustedSende
   private def addTyped(): Unit =
     if !add.isDisabled then
       model.add(field.getText) match
-        case Left(part) => error.setText(s"„$part“ ist keine vollständige E-Mail-Adresse.")
+        case Left(address) => error.setText(i18n"“$address” is not a complete email address.".now)
         case Right(added) =>
           field.clear()
           list.getSelectionModel.clearSelection()
@@ -112,8 +114,8 @@ final class TrustedSendersDialog(owner: Stage, theme: Theme, model: TrustedSende
 object TrustedSendersDialog:
   private final val Width = 460.0
 
-  private val Explanation =
-    "JMail zeigt externe Bilder in Nachrichten dieser Absender, ohne zu fragen. Nach dem Entfernen werden sie wieder blockiert."
+  private def explanation(using I18nRuntime): String =
+    i18n"JMail shows external images in messages from these senders without asking. Once removed, they are blocked again.".now
 
-  private val ReadOnly =
-    "JMail kann seine Einstellungen gerade nicht speichern. Deshalb lässt sich die Liste jetzt nur ansehen."
+  private def readOnly(using I18nRuntime): String =
+    i18n"JMail cannot save its settings right now, so the list can only be viewed.".now

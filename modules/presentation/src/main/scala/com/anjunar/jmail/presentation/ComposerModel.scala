@@ -33,7 +33,7 @@ final case class SignatureChange(before: String, after: String)
 
 /** The draft as a property object (12.6). The recipients are the text the user types; they are read with the parser
   * that reads mail (`jmail-mime`) when the message is checked. The body is the plain text: all there is in a draft
-  * without formatting ("Nur Text"), and the text version of the editor's document in a formatted one (11.9).
+  * without formatting ("Plain text"), and the text version of the editor's document in a formatted one (11.9).
   */
 final class Draft:
   val sender      = Property(Option.empty[Sender])
@@ -72,7 +72,9 @@ final class ComposerModel(
     /** The offset of the system's zone at a moment, in minutes: the view module knows zones (5.3). */
     offset: Long => Int,
     /** Keeps the draft on this computer while it is written (12.6). */
-    keeper: Option[DraftKeeper] = None):
+    keeper: Option[DraftKeeper] = None,
+    /** The words around a quoted or forwarded message, in the user's language. */
+    words: QuoteWords = QuoteWords.English):
 
   val draft = Draft()
 
@@ -128,7 +130,7 @@ final class ComposerModel(
         case ComposeKind.Reply =>
           draft.to.set(list(if e.replyTo.nonEmpty then e.replyTo else e.from))
           draft.subject.set(Quoting.reply(e.subject))
-          draft.body.set(Quoting.quote(s.text, e.from.headOption, e.date))
+          draft.body.set(Quoting.quote(s.text, e.from.headOption, words))
         case ComposeKind.ReplyAll =>
           val first = if e.replyTo.nonEmpty then e.replyTo else e.from
           val toAll = (first ++ e.to).filterNot(a => own(lower(a.mailbox))).distinctBy(a => lower(a.mailbox))
@@ -136,10 +138,10 @@ final class ComposerModel(
           draft.to.set(list(if toAll.nonEmpty then toAll else first))
           draft.cc.set(list(ccAll))
           draft.subject.set(Quoting.reply(e.subject))
-          draft.body.set(Quoting.quote(s.text, e.from.headOption, e.date))
+          draft.body.set(Quoting.quote(s.text, e.from.headOption, words))
         case ComposeKind.Forward =>
           draft.subject.set(Quoting.forward(e.subject))
-          draft.body.set(Quoting.forwarded(s.text, e))
+          draft.body.set(Quoting.forwarded(s.text, e, words))
         case ComposeKind.Draft =>
           draft.to.set(list(e.to))
           draft.cc.set(list(e.cc))
@@ -422,19 +424,19 @@ object Quoting:
     val l = s.trim.toLowerCase(Locale.ROOT)
     ps.exists(l.startsWith)
 
-  def quote(text: String, from: Option[Address], date: Timestamp): String =
+  def quote(text: String, from: Option[Address], words: QuoteWords): String =
     val who = from.map(a => a.name.filter(_.nonEmpty).getOrElse(a.mailbox)).getOrElse("")
-    val head = s"$who schrieb:"
+    val head = s"$who${words.wrote}"
     val body = lines(text).map(l => if l.startsWith(">") then s">$l" else if l.isEmpty then ">" else s"> $l").mkString("\n")
     s"\n\n$head\n$body\n"
 
-  def forwarded(text: String, e: RemoteEnvelope): String =
+  def forwarded(text: String, e: RemoteEnvelope, words: QuoteWords): String =
     val head = Seq(
-      ForwardHead,
-      s"Betreff: ${e.subject}",
-      s"Von: ${e.from.map(MimeWriter.address).mkString(", ")}",
-      s"An: ${e.to.map(MimeWriter.address).mkString(", ")}") ++
-      (if e.cc.nonEmpty then Seq(s"Kopie: ${e.cc.map(MimeWriter.address).mkString(", ")}") else Nil)
+      words.forwarded,
+      s"${words.subject}: ${e.subject}",
+      s"${words.from}: ${e.from.map(MimeWriter.address).mkString(", ")}",
+      s"${words.to}: ${e.to.map(MimeWriter.address).mkString(", ")}") ++
+      (if e.cc.nonEmpty then Seq(s"${words.cc}: ${e.cc.map(MimeWriter.address).mkString(", ")}") else Nil)
     s"\n\n${head.mkString("\n")}\n\n$text\n"
 
   /** The signature below the text, after the separator of RFC 3676 4.3 ("-- "), above a quote. */
@@ -478,20 +480,26 @@ object Quoting:
     val quote = quoteStart(body).getOrElse(Int.MaxValue)
     found.find(_ < quote).orElse(found.headOption)
 
-  /** Where what an answer quotes begins: the line "… schrieb:" above the first quoted line, that line itself, or the head
+  /** Where what an answer quotes begins: the line "… wrote:" above the first quoted line, that line itself, or the head
     * of a forwarded message.
     */
   private[presentation] def quoteStart(body: String): Option[Int] =
     // No String.split: the shared core has no regular expressions (5.3).
     val starts = 0 +: body.indices.filter(body.charAt(_) == '\n').map(_ + 1)
     val ls = starts.zip(starts.drop(1).map(_ - 1) :+ body.length).map(body.substring(_, _))
-    val first = ls.indexWhere(l => l.startsWith(">") || l == ForwardHead)
+    val first = ls.indexWhere(l => l.startsWith(">") || isForwardHead(l))
     Option.when(first >= 0) {
-      val line = if first > 0 && !ls(first).startsWith("-") && ls(first - 1).trim.endsWith("schrieb:") then first - 1 else first
+      val line = if first > 0 && !ls(first).startsWith("-") && isWroteLine(ls(first - 1)) then first - 1 else first
       starts(line)
     }
 
-  val ForwardHead = "-------- Weitergeleitete Nachricht --------"
+  /** Whether a line is the head of a forwarded message, in any language of JMail: a draft may be older than the choice. */
+  def isForwardHead(line: String): Boolean = QuoteWords.all.exists(_._2.forwarded == line)
+
+  /** Whether a line says who wrote what is quoted below it, in any language of JMail. */
+  def isWroteLine(line: String): Boolean =
+    val end = line.trim
+    QuoteWords.all.exists((_, words) => end.endsWith(words.wrote.trim))
 
   def bare(id: String): String = id.trim.stripPrefix("<").stripSuffix(">")
 

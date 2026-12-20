@@ -6,6 +6,7 @@ import javafx.stage.Stage
 
 import com.anjunar.jmail.presentation.ComposerModel
 import com.anjunar.scalaee.property.Property
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 import ember.editor.core.{CommandResult, EditorCommand, Point, RangeSelection, TextNode}
 import ember.editor.list.{ListCommands, ListKind}
 import ember.editor.richtext.{RichText, StandardMarks}
@@ -19,7 +20,7 @@ object ComposerTrial:
   final val Greeting = "Schöne Grüße"
   final val Item     = "Ein Punkt der Liste"
 
-  def run(model: ComposerModel)(queued: ComposerModel => Unit): Unit =
+  def run(model: ComposerModel)(queued: ComposerModel => Unit)(using I18nRuntime): Unit =
     val look   = Property("light")
     val theme  = Theme(look)
     val window = ComposerWindow(Stage(), model, theme, queued)

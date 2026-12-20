@@ -74,8 +74,10 @@ final class ComposeSpec extends AnyFunSuite:
       app.runAll()
       found
 
+    var words = QuoteWords.of("de")
+
     def blank(): ComposerModel =
-      ComposerModel(accounts, () => Seq(state), settings, TestCrypto(), clock, MimeCharsets.builtin, _ => 60, Some(keeper))
+      ComposerModel(accounts, () => Seq(state), settings, TestCrypto(), clock, MimeCharsets.builtin, _ => 60, Some(keeper), words)
 
     def composer(kind: ComposeKind, from: Option[ComposeSource]): ComposerModel =
       val c = blank()
@@ -125,6 +127,23 @@ final class ComposeSpec extends AnyFunSuite:
     finally w.close()
   }
 
+  test("what stands around a quote is in the user's language, and is known in every one") {
+    val w = World()
+    try
+      val src = w.start()
+      w.words = QuoteWords.of("fr")
+      assert(w.composer(ComposeKind.Reply, Some(src)).draft.body.get.contains("\n\nBob a écrit :\n> Kommst du?"))
+      val fwd = w.composer(ComposeKind.Forward, Some(src)).draft.body.get
+      assert(fwd.contains("-------- Message transféré --------\nObjet: Frage\nDe: Bob <bob@example.org>\nÀ: "), fwd)
+      for (tag, words) <- QuoteWords.all do
+        val quoted = Quoting.quote("Ja?", src.envelope.from.headOption, words)
+        assert(Quoting.swapSignature(quoted, "", "Ada").contains(s"\n\n-- \nAda$quoted"), tag)
+        val forwarded = Quoting.forwarded("Ja?", src.envelope, words)
+        assert(Quoting.swapSignature(forwarded, "", "Ada").contains(s"\n\n-- \nAda$forwarded"), tag)
+      assert(QuoteWords.of("xx") == QuoteWords.English)
+    finally w.close()
+  }
+
   test("another sender: its signature takes the place of the one before, above the quote; one the user changed stays") {
     val w = World()
     try
@@ -157,7 +176,7 @@ final class ComposeSpec extends AnyFunSuite:
     assert(Quoting.swapSignature("\n\n-- \nAda", "Ada", "").contains(""))
     assert(Quoting.swapSignature("Hallo\n", "", "Ada").contains("Hallo\n\n-- \nAda"))
     assert(Quoting.swapSignature("Hallo", "Ada", "Eva").isEmpty, "no signature to change")
-    val forwarded = s"\n\n${Quoting.ForwardHead}\nBetreff: Frage\n\nKommst du?\n\n-- \nAda\n"
+    val forwarded = s"\n\n${QuoteWords.of("de").forwarded}\nBetreff: Frage\n\nKommst du?\n\n-- \nAda\n"
     val signed = Quoting.swapSignature(forwarded, "", "Ada").get
     assert(signed == s"\n\n-- \nAda$forwarded", signed)
     assert(Quoting.swapSignature(signed, "Ada", "Eva").contains(s"\n\n-- \nEva$forwarded"), "one's own, not the forwarded one")

@@ -5,18 +5,20 @@ import javafx.scene.control.{Button, Label}
 import javafx.scene.layout.{HBox, Priority, VBox}
 
 import com.anjunar.jmail.mime.SenderDoubt
+import com.anjunar.jmail.ui.desktop.i18n.RuntimeTexts.now
+import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n}
 
 /** The bar over a message whose sender is in doubt (DESIGN.md 7.6): red where the sender is probably forged, yellow
   * where a second look is due; each doubt in a sentence. It goes with the message and cannot be switched off.
   */
-final class SenderBar(showSource: () => Unit) extends HBox:
+final class SenderBar(showSource: () => Unit)(using I18nRuntime) extends HBox:
   private val glyph    = HBox()
   private val headline = Label()
   headline.getStyleClass.add("sender-bar-title")
   private val reasons = VBox(2)
   private val words   = VBox(2, headline, reasons)
   HBox.setHgrow(words, Priority.ALWAYS)
-  private val source = Button("Quelltext anzeigen")
+  private val source = Button()
   source.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE)
   source.setOnAction(_ => showSource())
   getChildren.setAll(glyph, words, source)
@@ -25,6 +27,7 @@ final class SenderBar(showSource: () => Unit) extends HBox:
   show(Nil)
 
   def show(doubts: Seq[SenderDoubt]): Unit =
+    source.setText(i18n"Show source".now)
     setVisible(doubts.nonEmpty)
     val forged = doubts.exists(_.forged)
     getStyleClass.setAll("sender-bar", if forged then "danger" else "warn")
@@ -38,21 +41,21 @@ final class SenderBar(showSource: () => Unit) extends HBox:
     }*)
 
 object SenderBar:
-  def headline(forged: Boolean): String =
-    if forged then "Der Absender ist vermutlich gefälscht." else "Vorsicht bei diesem Absender."
+  def headline(forged: Boolean)(using I18nRuntime): String =
+    if forged then i18n"The sender is probably forged.".now else i18n"Be careful with this sender.".now
 
-  def reason(doubt: SenderDoubt): String = doubt match
+  def reason(doubt: SenderDoubt)(using I18nRuntime): String = doubt match
     case SenderDoubt.NotFromDomain(domain) =>
-      s"Die Prüfung deines Mailservers sagt: Die Nachricht kommt nicht von $domain. Selten löst das auch eine Mailingliste oder Weiterleitung aus."
+      i18n"Your mail server's check says: the message does not come from $domain. In rare cases a mailing list or forwarding causes this too.".now
     case SenderDoubt.ChecksFailed(domain, true) =>
-      s"Dein Mailserver konnte weder den sendenden Server noch die Signatur von $domain bestätigen."
+      i18n"Your mail server could confirm neither the sending server nor the signature of $domain.".now
     case SenderDoubt.ChecksFailed(domain, false) =>
-      s"Dein Mailserver konnte nicht bestätigen, dass die Nachricht von $domain kommt."
+      i18n"Your mail server could not confirm that the message comes from $domain.".now
     case SenderDoubt.OwnAddress(address, _) =>
-      s"Als Absender steht deine eigene Adresse $address da, aber nichts belegt, dass die Nachricht aus deinem Konto kommt."
+      i18n"The sender shown is your own address $address, but nothing proves that the message comes from your account.".now
     case SenderDoubt.NameShowsOther(shown, actual, _) =>
-      s"Der Name zeigt $shown, geschrieben hat aber $actual."
-    case SenderDoubt.LooksLike(domain, known, true)  => s"$domain sieht aus wie $known, ist aber eine andere Adresse."
-    case SenderDoubt.LooksLike(domain, known, false) => s"$domain ist fast geschrieben wie $known, ist aber eine andere Adresse."
-    case SenderDoubt.SeveralSenders                  => "Die Nachricht nennt mehrere Absender. Das kommt bei echter Post nicht vor."
-    case SenderDoubt.RepliesElsewhere(address)       => s"Antworten gehen an eine andere Adresse: $address."
+      i18n"The name shows $shown, but it was written by $actual.".now
+    case SenderDoubt.LooksLike(domain, known, true)  => i18n"$domain looks like $known, but is a different address.".now
+    case SenderDoubt.LooksLike(domain, known, false) => i18n"$domain is spelled almost like $known, but is a different address.".now
+    case SenderDoubt.SeveralSenders                  => i18n"The message names several senders. That does not happen with genuine mail.".now
+    case SenderDoubt.RepliesElsewhere(address)       => i18n"Replies go to a different address: $address.".now

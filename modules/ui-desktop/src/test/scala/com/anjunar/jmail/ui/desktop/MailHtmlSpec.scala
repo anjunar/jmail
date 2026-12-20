@@ -2,12 +2,15 @@ package com.anjunar.jmail.ui.desktop
 
 import org.scalatest.funsuite.AnyFunSuite
 
+import com.anjunar.jmail.ui.desktop.i18n.Languages
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 import ember.editor.core.{ExtensionResolver, NodeId, NodeIdGenerator}
 import ember.editor.document.DocumentProfile
 import ember.editor.html.HtmlImport
 
 /** The HTML version of a formatted mail (11.9). */
 final class MailHtmlSpec extends AnyFunSuite:
+  private given I18nRuntime = Languages.createRuntime(Some("de"))
   private val profile = DocumentProfile()
   private val schema  = ExtensionResolver.resolve(profile.extensions(NodeIdGenerator.sequential("t"))).fold(e => fail(e.toString), _.schema)
 

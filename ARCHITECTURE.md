@@ -103,7 +103,7 @@ Zwölf weitere Fragen sind offen und haben je eine Empfehlung (24.3). Keine davo
 | **Browser** | Desktop: Chromium über CEF im eigenen Prozess. Android: System-WebView. iOS: WKWebView |
 | **Nativer Code** | Desktop: `jmail_native` (C++20, C-ABI, FFM, nur Downcalls) und `jmail-browser` (C++ auf CEF). iOS: ein kleiner C-Shim. Android: keiner |
 | **Auslieferung** | Desktop: Native Image mit Installer (MSI, später DMG, DEB/RPM), wie JCommander. Android: APK/AAB. iOS: App-Bundle aus Xcode |
-| **Sprachen** | Deutsch, Englisch |
+| **Sprachen** | 16, wie JCommander: Englisch, Deutsch, Spanisch, Französisch, Italienisch, Niederländisch, Polnisch, Portugiesisch (Brasilien), Schwedisch, Türkisch, Tschechisch, Russisch, Ukrainisch, Japanisch, Koreanisch, Chinesisch (vereinfacht) (12.9) |
 
 ### Leitprinzipien
 
@@ -1113,7 +1113,7 @@ Beide Ansichten werden im Idiom ihrer Plattform geschrieben, mit deren Themen, S
 
 ### 12.9 Sprache, Themen, Bedienungshilfen
 
-* **Sprache.** Kern und View-Models liefern `Message(key, args)`. Zu Text wird das erst in der Oberfläche, über die Laufzeit für Übersetzungen von Scala EE UI (doc). Die Kataloge für Deutsch und Englisch liegen beim Präsentationsmodul und gelten für alle drei View-Module; ein Test prüft, dass beide jeden Schlüssel haben. Datum, Zahl und Größe formatiert das View-Modul mit den Mitteln der Plattform (5.3).
+* **Sprache.** Kern und View-Models liefern `Message(key, args)`. Zu Text wird das erst in der Oberfläche, über die Laufzeit für Übersetzungen von Scala EE UI (doc). Wie in JCommander steht jeder Text englisch als `i18n"…"` im Code des View-Moduls; je Sprache gibt es ein `object` mit den Übersetzungen (`ui.desktop.i18n`, `Languages.all`, 16 Sprachen), und `LanguagesSpec` prüft, dass keiner fehlt. `general.locale` wählt die Sprache: `system` (Vorgabe) oder ein Kürzel wie `de`; was JMail nicht spricht, wird englisch. Der Wechsel über „Ansicht“, „Sprache“ gilt im Hauptfenster sofort, in anderen Fenstern beim nächsten Öffnen. Die Wörter um ein Zitat sind Teil der Mail und liegen darum im Präsentationsmodul (`QuoteWords`); erkannt werden sie in jeder Sprache. Ein anderes View-Modul braucht eigene Texte **[A]**. Datum, Zahl und Größe formatiert das View-Modul mit den Mitteln der Plattform (5.3).
 * **Themen.** Hell und dunkel, dem System folgend. HTML-Post wird hell dargestellt, solange sie kein dunkles Schema erklärt; ein erzwungenes Dunkel ist eine Einstellung der Hülle (11.8), kein Eingriff in das HTML.
 * **Bedienungshilfen.** Native Controls bringen sie mit. Ein Web-Bereich als Kindfenster bringt die von Chromium mit; im Off-Screen-Modus fehlen sie zunächst (R-M15). Mobil kommen sie von der Engine des Systems.
 
@@ -1219,7 +1219,7 @@ Was für JMail über JCommander hinausgeht:
 | **HTTP** | `java.net.http` trägt der JAX-RS-Client der Familie im Image (doc) | OAuth, Autokonfiguration, Update-Manifest |
 | **Prozesse** | `ProcessBuilder` und Pipes sind gewöhnliches JDK (k) | Der Browser-Host; D0.1 prüft es im Image |
 | **Zeichensätze** | Ohne Zutun nur die Grundzeichensätze; `-H:+AddAllCharsets` nimmt alle auf (k) | Gesetzt. Kostet 5,5 MiB (20,1 statt 14,6 MiB in D0.5) und keine Zeit; ohne sind 7 von 35 Nachrichten des Korpus unlesbar (A-M6) |
-| **Gebietsschemata** | Weitere über `-H:IncludeLocales` (web) | `de,en` |
+| **Gebietsschemata** | Weitere über `-H:IncludeLocales` (web) | die Sprachen der Oberfläche (`nativeImageLocales` in `build.sbt`, 12.9) |
 | **Fremdbibliotheken** | Jede mit Reflection braucht Metadaten | Keine im Image. Angus Mail steht nur im Test |
 | **Start** | CDI startet im Image zur Laufzeit; die Familie sieht einen Start zur Build-Zeit als spätere Möglichkeit vor (CDI, ADR-C18) (doc) | Messen (B-M1), erst dann entscheiden |
 

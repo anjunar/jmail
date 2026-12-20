@@ -9,17 +9,19 @@ import javafx.stage.Stage
 
 import com.anjunar.jmail.presentation.{AccountDetails, AccountForm, AccountsModel, FolderRow, WorkspaceModel}
 import com.anjunar.jmail.state.{Security, ServerSettings}
+import com.anjunar.jmail.ui.desktop.i18n.RuntimeTexts.now
 import com.anjunar.scalaee.property.Subscription
+import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n}
 
-/** "Konten verwalten": the accounts with their state, and what can be done with them: add, edit, remove. */
-final class AccountsDialog(owner: Stage, theme: Theme, workspace: WorkspaceModel):
+/** "Manage accounts": the accounts with their state, and what can be done with them: add, edit, remove. */
+final class AccountsDialog(owner: Stage, theme: Theme, workspace: WorkspaceModel)(using I18nRuntime):
   import AccountsDialog.*
 
   private val dialog = Dialog[ButtonType]()
   dialog.initOwner(owner)
   Dialogs.dress(dialog, theme)
-  dialog.setTitle("Konten verwalten")
-  dialog.setHeaderText("Deine E-Mail-Konten")
+  dialog.setTitle(i18n"Manage accounts".now)
+  dialog.setHeaderText(i18n"Your email accounts".now)
   dialog.setResizable(true)
 
   private val model = workspace.accountsModel
@@ -27,7 +29,7 @@ final class AccountsDialog(owner: Stage, theme: Theme, workspace: WorkspaceModel
   private[desktop] val list = ListView[FolderRow.Account]()
   list.getStyleClass.add("account-list")
   list.setCellFactory(_ => AccountCell())
-  list.setPlaceholder(Label("Noch kein Konto"))
+  list.setPlaceholder(Label(i18n"No account yet".now))
   list.setPrefSize(460, 220)
   VBox.setVgrow(list, Priority.ALWAYS)
 
@@ -35,23 +37,23 @@ final class AccountsDialog(owner: Stage, theme: Theme, workspace: WorkspaceModel
     val b = Button(text)
     b.setOnAction(_ => action)
     b
-  private[desktop] val add    = button("Hinzufügen …")(Dialogs.account(window, theme).foreach(addAccount))
-  private[desktop] val edit   = button("Bearbeiten …")(selected.foreach { a =>
+  private[desktop] val add    = button(i18n"Add…".now)(Dialogs.account(window, theme).foreach(addAccount))
+  private[desktop] val edit   = button(i18n"Edit…".now)(selected.foreach { a =>
     editAccount(window, theme, model, a.account)
     list.refresh()
   })
-  private[desktop] val remove = button("Entfernen …")(selected.foreach(a => removeAccount(window, theme, model, a.account)))
+  private[desktop] val remove = button(i18n"Remove…".now)(selected.foreach(a => removeAccount(window, theme, model, a.account)))
   private val gap = Region()
   HBox.setHgrow(gap, Priority.ALWAYS)
   private val commands = HBox(8, add, gap, edit, remove)
   private val content  = VBox(10, list, commands)
   if !model.editable then
-    val note = Label(ReadOnly)
+    val note = Label(i18n"JMail cannot save its settings right now, so accounts can only be viewed.".now)
     note.setWrapText(true)
     note.setMaxWidth(460)
     content.getChildren.add(0, note)
   dialog.getDialogPane.setContent(content)
-  dialog.getDialogPane.getButtonTypes.add(ButtonType("Schließen", ButtonBar.ButtonData.CANCEL_CLOSE))
+  dialog.getDialogPane.getButtonTypes.add(ButtonType(i18n"Close".now, ButtonBar.ButtonData.CANCEL_CLOSE))
 
   list.setOnKeyPressed { e =>
     e.getCode match
@@ -127,10 +129,7 @@ final class AccountsDialog(owner: Stage, theme: Theme, workspace: WorkspaceModel
         setGraphic(box)
 
 object AccountsDialog:
-  private val ReadOnly =
-    "JMail kann seine Einstellungen gerade nicht speichern. Deshalb lassen sich Konten jetzt nur ansehen."
-
-  def editAccount(owner: Stage, theme: Theme, model: AccountsModel, id: String): Unit =
+  def editAccount(owner: Stage, theme: Theme, model: AccountsModel, id: String)(using I18nRuntime): Unit =
     model.get(id).foreach { current =>
       AccountEditor(owner, theme, current).showAndWait().foreach((changed, password) => model.update(changed, password))
     }
@@ -138,32 +137,30 @@ object AccountsDialog:
   /** Asks first; the question names the messages that wait to be sent, for they go with the account. `modal` runs the
     * question.
     */
-  def removeAccount(owner: Stage, theme: Theme, model: AccountsModel, id: String, modal: (=> Boolean) => Boolean = d => d): Unit =
+  def removeAccount(owner: Stage, theme: Theme, model: AccountsModel, id: String, modal: (=> Boolean) => Boolean = d => d)(using I18nRuntime): Unit =
     model.get(id).foreach { account =>
       model.unsent(id)(waiting => if modal(confirmRemove(owner, theme, account.name, waiting)) then model.remove(id))
     }
 
-  def removalText(waiting: Long): String =
-    val base = "JMail löscht auf diesem Rechner das Konto, sein Passwort und die gespeicherten Nachrichten. " +
-      "Auf dem Server bleibt alles, wie es ist."
+  def removalText(waiting: Long)(using I18nRuntime): String =
+    val base = i18n"JMail deletes the account, its password and the stored messages on this computer. Everything on the server stays as it is.".now
     waiting match
-      case 0 => base
-      case 1 => base + "\n\nEine Nachricht im Postausgang ist noch nicht gesendet. Sie geht verloren."
-      case n => base + s"\n\n$n Nachrichten im Postausgang sind noch nicht gesendet. Sie gehen verloren."
+      case 0     => base
+      case count => base + "\n\n" + i18n"$count messages in the outbox have not been sent yet. They will be lost.".now
 
-  private def confirmRemove(owner: Stage, theme: Theme, name: String, waiting: Long): Boolean =
+  private def confirmRemove(owner: Stage, theme: Theme, name: String, waiting: Long)(using I18nRuntime): Boolean =
     val dialog = Dialog[ButtonType]()
     dialog.initOwner(owner)
     Dialogs.dress(dialog, theme)
-    dialog.setTitle("Konto entfernen")
-    dialog.setHeaderText(s"„$name“ entfernen?")
+    dialog.setTitle(i18n"Remove account".now)
+    dialog.setHeaderText(i18n"Remove “$name”?".now)
     val text = Label(removalText(waiting))
     text.setWrapText(true)
     text.setPrefWidth(420)
     text.setMinHeight(Region.USE_PREF_SIZE)
     dialog.getDialogPane.setContent(text)
-    val yes = ButtonType("Entfernen", ButtonBar.ButtonData.OK_DONE)
-    val no  = ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE)
+    val yes = ButtonType(i18n"Remove".now, ButtonBar.ButtonData.OK_DONE)
+    val no  = ButtonType(i18n"Cancel".now, ButtonBar.ButtonData.CANCEL_CLOSE)
     dialog.getDialogPane.getButtonTypes.addAll(yes, no)
     // Enter keeps the account: removing takes a choice.
     def button(t: ButtonType) = dialog.getDialogPane.lookupButton(t).asInstanceOf[Button]
@@ -173,14 +170,14 @@ object AccountsDialog:
     answer.isPresent && answer.get == yes
 
 /** The form of an existing account: names, signature, login and both servers. An empty password keeps the stored one. */
-final class AccountEditor(owner: Stage, theme: Theme, current: AccountDetails):
+final class AccountEditor(owner: Stage, theme: Theme, current: AccountDetails)(using I18nRuntime):
   import AccountEditor.*
 
   private val dialog = Dialog[ButtonType]()
   dialog.initOwner(owner)
   Dialogs.dress(dialog, theme)
-  dialog.setTitle("Konto bearbeiten")
-  dialog.setHeaderText(s"„${current.name}“")
+  dialog.setTitle(i18n"Edit account".now)
+  dialog.setHeaderText(current.name)
 
   private[desktop] val name      = TextField(current.name)
   private[desktop] val sender    = TextField(current.sender)
@@ -190,26 +187,26 @@ final class AccountEditor(owner: Stage, theme: Theme, current: AccountDetails):
   signature.setPrefColumnCount(24)
   private[desktop] val user      = TextField(current.user)
   private[desktop] val password  = PasswordField()
-  password.setPromptText("unverändert")
+  password.setPromptText(i18n"unchanged".now)
   private[desktop] val incoming  = ServerFields(current.incoming, 993, 143)
   private[desktop] val outgoing  = ServerFields(current.outgoing, 465, 587)
 
   dialog.getDialogPane.setContent(Dialogs.form(
-    "Kontoname"   -> name,
-    "Dein Name"   -> sender,
-    "Adresse"     -> address,
-    "Signatur"    -> signature,
-    "Benutzer"    -> user,
-    "Passwort"    -> password,
-    "Posteingang" -> incoming.host,
-    "Sicherheit"  -> incoming.security,
-    "Port"        -> incoming.port,
-    "Postausgang" -> outgoing.host,
-    "Sicherheit"  -> outgoing.security,
-    "Port"        -> outgoing.port))
+    i18n"Account name".now -> name,
+    i18n"Your name".now -> sender,
+    i18n"Address".now -> address,
+    i18n"Signature".now -> signature,
+    i18n"User name".now -> user,
+    i18n"Password".now -> password,
+    i18n"Incoming server".now -> incoming.host,
+    i18n"Security".now -> incoming.security,
+    i18n"Port".now -> incoming.port,
+    i18n"Outgoing server".now -> outgoing.host,
+    i18n"Security".now -> outgoing.security,
+    i18n"Port".now -> outgoing.port))
 
-  private val save = ButtonType("Speichern", ButtonBar.ButtonData.OK_DONE)
-  dialog.getDialogPane.getButtonTypes.addAll(save, ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE))
+  private val save = ButtonType(i18n"Save".now, ButtonBar.ButtonData.OK_DONE)
+  dialog.getDialogPane.getButtonTypes.addAll(save, ButtonType(i18n"Cancel".now, ButtonBar.ButtonData.CANCEL_CLOSE))
   private[desktop] val ok = dialog.getDialogPane.lookupButton(save)
   Seq(address, user, incoming.host, incoming.port, outgoing.host, outgoing.port)
     .foreach(_.textProperty().addListener((_, _, _) => ok.setDisable(result.isEmpty)))
@@ -242,17 +239,17 @@ object AccountEditor:
   /** Host, security and port of a server; the port follows the security unless it was typed. A host is needed, unless
     * the account had none: accounts from before JMail could send have no outgoing server.
     */
-  final class ServerFields(current: ServerSettings, implicitPort: Int, startTlsPort: Int):
+  final class ServerFields(current: ServerSettings, implicitPort: Int, startTlsPort: Int)(using I18nRuntime):
     val host     = TextField(current.host)
     val port     = TextField(current.port.toString)
     private val box = ComboBox[Choice]()
     def security: Control = box
     box.getItems.addAll(
-      Choice(Security.Implicit, implicitPort, s"SSL/TLS (Port $implicitPort)"),
-      Choice(Security.StartTls, startTlsPort, s"STARTTLS (Port $startTlsPort)"))
+      Choice(Security.Implicit, implicitPort, Dialogs.securityText(Security.Implicit, implicitPort)),
+      Choice(Security.StartTls, startTlsPort, Dialogs.securityText(Security.StartTls, startTlsPort)))
     // Without encryption only where it is so already: nobody should come to it by accident.
     if current.security == Security.Plain then
-      box.getItems.add(Choice(Security.Plain, startTlsPort, "Unverschlüsselt (nur zum Testen)"))
+      box.getItems.add(Choice(Security.Plain, startTlsPort, Dialogs.securityText(Security.Plain, startTlsPort)))
     box.getItems.forEach(c => if c.security == current.security then box.getSelectionModel.select(c))
     box.valueProperty().addListener((_, before, now) =>
       if before != null && now != null && port.getText.trim == before.port.toString then port.setText(now.port.toString))

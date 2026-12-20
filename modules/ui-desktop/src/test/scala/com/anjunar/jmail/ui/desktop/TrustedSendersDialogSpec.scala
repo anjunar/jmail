@@ -4,6 +4,8 @@ import javafx.stage.Stage
 
 import org.scalatest.funsuite.AnyFunSuite
 
+import com.anjunar.jmail.ui.desktop.i18n.Languages
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 import com.anjunar.jmail.domain.{MailError, Message}
 import com.anjunar.jmail.mime.MimeCharsets
 import com.anjunar.jmail.presentation.TrustedSendersModel
@@ -11,6 +13,7 @@ import com.anjunar.jmail.state.{AppState, StateStore}
 import com.anjunar.scalaee.property.Property
 
 final class TrustedSendersDialogSpec extends AnyFunSuite:
+  private given I18nRuntime = Languages.createRuntime(Some("de"))
 
   private final class Store(warning: Option[Message] = None) extends StateStore:
     val state                              = new AppState

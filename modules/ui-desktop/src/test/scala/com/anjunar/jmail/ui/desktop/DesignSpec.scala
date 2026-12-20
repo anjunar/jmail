@@ -5,9 +5,12 @@ import java.time.{LocalDate, LocalTime, ZoneId}
 
 import org.scalatest.funsuite.AnyFunSuite
 
+import com.anjunar.jmail.ui.desktop.i18n.Languages
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 import com.anjunar.jmail.domain.{Address, FolderRole, Timestamp}
 
 final class DesignSpec extends AnyFunSuite:
+  private given I18nRuntime = Languages.createRuntime(Some("de"))
 
   private def resource(name: String): String =
     val in = classOf[MailWindow].getResourceAsStream(name)

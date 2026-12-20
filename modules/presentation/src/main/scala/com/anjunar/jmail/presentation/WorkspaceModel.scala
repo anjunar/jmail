@@ -59,6 +59,9 @@ final class WorkspaceModel(
   /** The settings the view reads and writes itself, such as `general.theme`; saved like the rest of the state. */
   def settings: Settings = state.settings.get
 
+  /** The words around a quoted or forwarded message, in the language of the view; it says which. */
+  var quoteWords: () => QuoteWords = () => QuoteWords.English
+
   /** Notes for the user: a defective `config.json`, a failed save. */
   val notices: ReadOnlyListProperty[Message] = noticesOf
 
@@ -69,6 +72,7 @@ final class WorkspaceModel(
     store.startupWarning.foreach(noticesOf.add)
     subscriptions :+= store.saveFailure.observe(_.foreach(m => if !noticesOf.contains(m) then noticesOf.add(m)))
     subscriptions :+= navigation.folder.onChange((_, now) => remember(now))
+    subscriptions :+= settings.general.get.locale.onChange((_, _) => store.scheduleSave())
     // What the account sessions report, such as a refused operation, joins the notes; each once.
     var told = accounts.notices.snapshot.size
     subscriptions :+= accounts.notices.onChange { _ =>
@@ -116,7 +120,7 @@ final class WorkspaceModel(
   private def secondInstance: Boolean = store.startupWarning.exists(_.key == "state.secondInstance")
 
   private def newComposer(offset: Long => Int): ComposerModel =
-    ComposerModel(accounts, () => state.accounts.snapshot, settings.compose.get, crypto, clock, charsets, offset, Some(keeper))
+    ComposerModel(accounts, () => state.accounts.snapshot, settings.compose.get, crypto, clock, charsets, offset, Some(keeper), quoteWords())
 
   /** The account the window works in: the one of the chosen folder, else the first. */
   def currentAccount: Option[String] =

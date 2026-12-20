@@ -1,5 +1,8 @@
 package com.anjunar.jmail.ui.desktop
 
+import com.anjunar.jmail.ui.desktop.i18n.Languages
+import com.anjunar.jmail.ui.desktop.i18n.RuntimeTexts.now
+import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n}
 import ember.editor.code.CodeBlockNode
 import ember.editor.core.*
 import ember.editor.format.{DefaultTemplate, Language, LanguageTag, StyleSheetNode}
@@ -17,13 +20,13 @@ import ember.editor.table.{TableCellNode, TableNode, TableRowNode}
 object MailText:
   private val Rule = "-" * 40
 
-  def of(document: DocumentRead, labels: NumberingLabels): String = Writer(document, labels).blocks(document.rootId)
+  def of(document: DocumentRead, labels: NumberingLabels)(using I18nRuntime): String = Writer(document, labels).blocks(document.rootId)
 
   /** One block of the document as text, as `of` writes it. */
-  def of(document: DocumentRead, labels: NumberingLabels, block: NodeId): String =
+  def of(document: DocumentRead, labels: NumberingLabels, block: NodeId)(using I18nRuntime): String =
     document.node(block).fold("")(Writer(document, labels).block(_, labelled = true))
 
-  private final class Writer(document: DocumentRead, labels: NumberingLabels):
+  private final class Writer(document: DocumentRead, labels: NumberingLabels)(using I18nRuntime):
     private def children(id: NodeId): Vector[EditorNode] = document.childrenOf(id).flatMap(document.node)
 
     def blocks(id: NodeId): String = children(id).map(block(_, labelled = true)).mkString("\n\n")
@@ -73,7 +76,7 @@ object MailText:
       case text: TextNode   => text.text
       case _: BreakNode     => "\n"
       case link: LinkNode   => linked(inlined(link.id), link.url.value)
-      case image: ImageNode => if image.alt.trim.isEmpty then "[Bild]" else s"[${image.alt.trim}]"
+      case image: ImageNode => if image.alt.trim.isEmpty then s"[${i18n"Image".now}]" else s"[${image.alt.trim}]"
       case element: ElementNode => inlined(element.id)
       case _                => ""
     }.mkString
@@ -85,7 +88,7 @@ object MailText:
   /** The document for a plain text: a paragraph per block between blank lines with a line break per line in it, and a
     * quote for lines behind ">", one in another where there are more of them (RFC 3676, 4.5).
     */
-  def document(text: String, schema: Schema, ids: NodeIdGenerator): Either[String, Document] =
+  def document(text: String, schema: Schema, ids: NodeIdGenerator)(using I18nRuntime): Either[String, Document] =
     val nodes = Vector.newBuilder[EditorNode]
     def next(): NodeId = ids.next(_ => false)
     def paragraph(lines: Vector[String]): NodeId =
@@ -117,14 +120,14 @@ object MailText:
     }
     inlines :+ ParagraphNode(next(), inlines.map(_.id))
 
-  /** A document of these nodes under ember's default template in German. */
-  private[desktop] def of(body: Vector[EditorNode], blocks: Vector[NodeId], schema: Schema, root: NodeId): Either[String, Document] =
+  /** A document of these nodes under ember's default template, in the language of JMail. */
+  private[desktop] def of(body: Vector[EditorNode], blocks: Vector[NodeId], schema: Schema, root: NodeId)(using runtime: I18nRuntime): Either[String, Document] =
     val nodes = Vector.newBuilder[EditorNode]
     val head  = NodeId(s"${root.value}-head")
     nodes ++= body
     nodes += RootNode(root, blocks)
     nodes += DefaultTemplate.headOf(head)
     val defaults = DefaultTemplate.defaults
-    nodes += StyleSheetNode.of(defaults.copy(marks = defaults.marks + Language(LanguageTag("de-DE"))), DefaultTemplate.styles)
+    nodes += StyleSheetNode.of(defaults.copy(marks = defaults.marks + Language(LanguageTag(Languages.javaLocale(runtime.locale.get).toLanguageTag))), DefaultTemplate.styles)
     nodes ++= DefaultTemplate.nodes.filterNot(_.isInstanceOf[StyleSheetNode])
     Document.build(schema, root, nodes.result(), Some(head)).left.map(_.map(_.render).mkString("; "))

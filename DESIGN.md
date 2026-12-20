@@ -526,13 +526,13 @@ Tablets (12.3: zwei Bereiche über denselben Haltern) sind noch nicht entworfen.
 
 ## 11. Sprache
 
-Die Wörter gehören zum Design. Sie stehen als Katalogschlüssel beim Präsentationsmodul und gelten für alle drei Oberflächen (12.9).
+Die Wörter gehören zum Design. Im Code stehen sie englisch, übersetzt in 16 Sprachen (12.9). Gewählt wird unter „Ansicht“, „Sprache“: zuerst „Systemstandard (…)“, dann jede Sprache unter ihrem eigenen Namen.
 
 * **Kurz und sachlich.** Ein Satz sagt, was ist; die Schaltfläche sagt, was sie tut: „Externe Inhalte wurden blockiert.“ und „Einmal anzeigen“, nicht „Achtung!“ und „OK“.
 * **JMail spricht den Nutzer mit Du an** **[P]** (Q-D8) und nennt sich selbst beim Namen: „JMail hat die Verbindung abgebrochen.“
 * **Fehler nennen Ursache und Ausweg**, ohne Schuld und ohne Codes: „Der Zugang ist abgelaufen. Deine Post bleibt lesbar.“ Der Wortlaut des Servers steht dahinter, wenn er hilft (10.5).
 * **Schaltflächen sind Verben**, Titel sind Hauptwörter. Drei Punkte hinter einem Befehl heißen: Es folgt eine Frage.
-* **Anführungszeichen** sind die deutschen („…“), Zahlen und Daten folgen dem Gebietsschema.
+* **Anführungszeichen** sind die der jeweiligen Sprache, im Deutschen „…“; Zahlen und Daten folgen dem Gebietsschema.
 
 | Deutsch | Englisch |
 | --- | --- |

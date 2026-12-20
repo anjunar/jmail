@@ -2,11 +2,14 @@ package com.anjunar.jmail.ui.desktop
 
 import org.scalatest.funsuite.AnyFunSuite
 
+import com.anjunar.jmail.ui.desktop.i18n.Languages
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 import com.anjunar.jmail.domain.Address
 import com.anjunar.jmail.presentation.{FolderKey, MessageKey, NewMessage}
 import com.anjunar.jmail.spi.Notification
 
 final class TextsSpec extends AnyFunSuite:
+  private given I18nRuntime = Languages.createRuntime(Some("de"))
   private def from(name: String, subject: String = "Hallo") =
     NewMessage(MessageKey(FolderKey("a1", "INBOX"), name), Seq(Address(Some(name), name.toLowerCase, "example.org")), subject)
 

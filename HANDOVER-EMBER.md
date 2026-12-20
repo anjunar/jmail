@@ -233,6 +233,12 @@ Ablegen der Entwürfe auf dem Server von selbst (12.6), eigene Bilder im Text (X
   Windows-Aufrufe brauchen ihren Eintrag in `reachability-metadata.json`, der Rückruf unter `upcalls`. Tests: `NewMailSpec`,
   `TextsSpec`, `DesktopPortsSpec`, Schritt „notifications“ im Rauchtest; von Hand: `DemoMain --arrive` bekommt zehn Sekunden nach
   dem Start eine Nachricht. Grenzen: nur solange JMail läuft, keine Aktionen, kein Zähler.
+* **Sprache einstellen** (2026-12-20, vom Eigentümer gewünscht: wie JCommander, mit dem i18n-Makro). Die Oberfläche war fest deutsch, `general.locale`
+  las niemand. Jetzt 16 Sprachen und das Menü „Ansicht“, „Sprache“ (ARCHITECTURE.md 12.9). Ein neuer Text ist ein `i18n"…"` auf Englisch und
+  braucht seinen Eintrag in jeder Datei unter `ui/desktop/i18n`; eine neue Sprache kommt in `Languages.all`, `QuoteWords.all` und
+  `nativeImageLocales`. Tests: `LanguagesSpec`, `ComposeSpec`, Schritt „languages“ im Rauchtest; Bilder 23 aus `DemoTour`. Grenzen: Offene Verfassen-
+  und Quelltextfenster behalten ihre Sprache; die Standardmenüs von JavaFX (Rechtsklick in Textfeldern) folgen dem System; Fehlerarten in
+  Klammern („Timeout“) sind nicht übersetzt. Die Übersetzungen hat kein Muttersprachler gelesen.
 * `AccountsSpec` („another server and password …“) fiel am 2026-12-20 einmal durch und lief danach in jeder Wiederholung. Vermutlich ein
   Wettlauf mit dem Thread, der auf `IDLE` wartet; nicht untersucht.
 

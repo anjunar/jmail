@@ -8,6 +8,8 @@ import javafx.stage.Stage
 
 import com.anjunar.jmail.presentation.AccountForm
 import com.anjunar.jmail.state.{Security, ServerSettings}
+import com.anjunar.jmail.ui.desktop.i18n.RuntimeTexts.now
+import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n}
 
 /** The dialogs of phase 1: a new IMAP account with a password, the password of an account that needs it, the question
   * before a link leaves JMail (11.8). The assistant of 9.3 with autoconfiguration and OAuth replaces the first.
@@ -16,23 +18,26 @@ object Dialogs:
   private final case class Choice(security: Security, port: Int, text: String):
     override def toString: String = text
 
-  private val choices = Seq(
-    Choice(Security.Implicit, 993, "SSL/TLS (Port 993)"),
-    Choice(Security.StartTls, 143, "STARTTLS (Port 143)"),
-    Choice(Security.Plain, 143, "Unverschlüsselt (nur zum Testen)"))
+  /** A kind of encryption with the port that goes with it, as the choices of a server show it. */
+  private[desktop] def securityText(security: Security, port: Int)(using I18nRuntime): String = security match
+    case Security.Implicit => i18n"SSL/TLS (port $port)".now
+    case Security.StartTls => i18n"STARTTLS (port $port)".now
+    case Security.Plain    => i18n"Unencrypted (for testing only)".now
 
-  def account(owner: Stage, theme: Theme): Option[AccountForm] =
+  private def choice(security: Security, port: Int)(using I18nRuntime): Choice = Choice(security, port, securityText(security, port))
+
+  def account(owner: Stage, theme: Theme)(using I18nRuntime): Option[AccountForm] =
     val dialog = Dialog[ButtonType]()
     dialog.initOwner(owner)
     dress(dialog, theme)
-    dialog.setTitle("Konto hinzufügen")
-    dialog.setHeaderText("Ein IMAP-Konto mit Passwort")
+    dialog.setTitle(i18n"Add account".now)
+    dialog.setHeaderText(i18n"An IMAP account with a password".now)
 
     val name     = TextField()
     val address  = TextField()
     val host     = TextField()
     val security = ComboBox[Choice]()
-    security.getItems.addAll(choices*)
+    security.getItems.addAll(choice(Security.Implicit, 993), choice(Security.StartTls, 143), choice(Security.Plain, 143))
     security.getSelectionModel.select(0)
     val port     = TextField("993")
     val user     = TextField()
@@ -43,7 +48,7 @@ object Dialogs:
     smtpPort.setTooltip(Tooltip("465: SSL/TLS, 587: STARTTLS"))
     address.setPromptText("name@example.org")
     host.setPromptText("imap.example.org")
-    user.setPromptText("wie die Adresse")
+    user.setPromptText(i18n"same as the address".now)
 
     var lastPort = port.getText
     security.valueProperty().addListener((_, _, choice) =>
@@ -55,18 +60,18 @@ object Dialogs:
       if smtpHost.getText.isEmpty || smtpHost.getText == guessHost(before, "smtp.") then smtpHost.setText(guessHost(now, "smtp.")))
 
     val grid = form(
-      "Name"       -> name,
-      "Adresse"    -> address,
-      "Server"     -> host,
-      "Sicherheit" -> security,
-      "Port"       -> port,
-      "Benutzer"   -> user,
-      "Passwort"   -> password,
-      "Postausgang" -> smtpHost,
-      "Port (SMTP)" -> smtpPort)
+      i18n"Name".now -> name,
+      i18n"Address".now -> address,
+      i18n"Server".now -> host,
+      i18n"Security".now -> security,
+      i18n"Port".now -> port,
+      i18n"User name".now -> user,
+      i18n"Password".now -> password,
+      i18n"Outgoing server".now -> smtpHost,
+      i18n"Port (SMTP)".now -> smtpPort)
     dialog.getDialogPane.setContent(grid)
-    val add = ButtonType("Hinzufügen", ButtonBar.ButtonData.OK_DONE)
-    dialog.getDialogPane.getButtonTypes.addAll(add, ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE))
+    val add = ButtonType(i18n"Add".now, ButtonBar.ButtonData.OK_DONE)
+    dialog.getDialogPane.getButtonTypes.addAll(add, ButtonType(i18n"Cancel".now, ButtonBar.ButtonData.CANCEL_CLOSE))
     val ok = dialog.getDialogPane.lookupButton(add)
     def valid(): Boolean =
       address.getText.trim.contains('@') && host.getText.trim.nonEmpty && portOf(port.getText).isDefined &&
@@ -94,16 +99,16 @@ object Dialogs:
     finally password.clear()
 
   /** The outgoing server of an account (8.5): host, port and the security that goes with the port. */
-  def outgoing(owner: Stage, theme: Theme, account: String, current: ServerSettings): Option[ServerSettings] =
+  def outgoing(owner: Stage, theme: Theme, account: String, current: ServerSettings)(using I18nRuntime): Option[ServerSettings] =
     val dialog = Dialog[ButtonType]()
     dialog.initOwner(owner)
     dress(dialog, theme)
-    dialog.setTitle("Postausgang")
-    dialog.setHeaderText(s"Der Server, über den „$account“ sendet")
+    dialog.setTitle(i18n"Outgoing server".now)
+    dialog.setHeaderText(i18n"The server that “$account” sends through".now)
     val host     = TextField(current.host)
     host.setPromptText("smtp.example.org")
     val security = ComboBox[Choice]()
-    val outChoices = Seq(Choice(Security.Implicit, 465, "SSL/TLS (Port 465)"), Choice(Security.StartTls, 587, "STARTTLS (Port 587)"))
+    val outChoices = Seq(choice(Security.Implicit, 465), choice(Security.StartTls, 587))
     security.getItems.addAll(outChoices*)
     security.getSelectionModel.select(if current.security == Security.StartTls then 1 else 0)
     val port     = TextField(current.port.toString)
@@ -112,9 +117,9 @@ object Dialogs:
       if choice != null && port.getText == lastPort then
         port.setText(choice.port.toString)
         lastPort = port.getText)
-    dialog.getDialogPane.setContent(form("Server" -> host, "Sicherheit" -> security, "Port" -> port))
-    val save = ButtonType("Speichern", ButtonBar.ButtonData.OK_DONE)
-    dialog.getDialogPane.getButtonTypes.addAll(save, ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE))
+    dialog.getDialogPane.setContent(form(i18n"Server".now -> host, i18n"Security".now -> security, i18n"Port".now -> port))
+    val save = ButtonType(i18n"Save".now, ButtonBar.ButtonData.OK_DONE)
+    dialog.getDialogPane.getButtonTypes.addAll(save, ButtonType(i18n"Cancel".now, ButtonBar.ButtonData.CANCEL_CLOSE))
     val ok = dialog.getDialogPane.lookupButton(save)
     def valid(): Boolean = host.getText.trim.nonEmpty && portOf(port.getText).isDefined
     ok.setDisable(!valid())
@@ -125,21 +130,21 @@ object Dialogs:
       Some(ServerSettings(host.getText.trim, portOf(port.getText).get, security.getValue.security))
     else None
 
-  def password(owner: Stage, theme: Theme, account: String, serverText: String): Option[Array[Char]] =
+  def password(owner: Stage, theme: Theme, account: String, serverText: String)(using I18nRuntime): Option[Array[Char]] =
     val dialog = Dialog[ButtonType]()
     dialog.initOwner(owner)
     dress(dialog, theme)
-    dialog.setTitle("Anmeldung")
-    dialog.setHeaderText(s"Das Konto „$account“ braucht sein Passwort.")
+    dialog.setTitle(i18n"Login".now)
+    dialog.setHeaderText(i18n"The account “$account” needs its password.".now)
     val field = PasswordField()
-    val note  = Label(if serverText.nonEmpty then s"Der Server sagt: $serverText" else "")
+    val note  = Label(Option(serverText).filter(_.nonEmpty).fold("")(text => i18n"The server says: $text".now))
     note.getStyleClass.add("server-text")
     note.setWrapText(true)
     note.setMaxWidth(420)
     val box = VBox(8, note, field)
     dialog.getDialogPane.setContent(box)
-    val login = ButtonType("Anmelden", ButtonBar.ButtonData.OK_DONE)
-    dialog.getDialogPane.getButtonTypes.addAll(login, ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE))
+    val login = ButtonType(i18n"Log in".now, ButtonBar.ButtonData.OK_DONE)
+    dialog.getDialogPane.getButtonTypes.addAll(login, ButtonType(i18n"Cancel".now, ButtonBar.ButtonData.CANCEL_CLOSE))
     val ok = dialog.getDialogPane.lookupButton(login)
     ok.setDisable(true)
     field.textProperty().addListener((_, _, text) => ok.setDisable(text.isEmpty))
@@ -149,12 +154,12 @@ object Dialogs:
     finally field.clear()
 
   /** Only `http` and `https` leave JMail, and only after this question; the address is shown as it is. */
-  def confirmLink(owner: Stage, theme: Theme, url: String): Boolean =
+  def confirmLink(owner: Stage, theme: Theme, url: String)(using I18nRuntime): Boolean =
     val web    = url.toLowerCase(Locale.ROOT).startsWith("https://") || url.toLowerCase(Locale.ROOT).startsWith("http://")
     val dialog = Alert(if web then Alert.AlertType.CONFIRMATION else Alert.AlertType.INFORMATION)
     dialog.initOwner(owner)
     dress(dialog, theme)
-    dialog.setTitle("Link öffnen")
+    dialog.setTitle(i18n"Open link".now)
     dialog.setGraphic(null)
     val shown = TextArea(url)
     shown.getStyleClass.add("link-target")
@@ -163,11 +168,11 @@ object Dialogs:
     shown.setPrefRowCount(3)
     shown.setPrefColumnCount(48)
     dialog.getDialogPane.setContent(VBox(8,
-      Label(if web then "Diese Adresse im Browser öffnen?" else "Diese Adresse kann JMail nicht öffnen."), shown))
+      Label(if web then i18n"Open this address in the browser?".now else i18n"JMail cannot open this address.".now), shown))
     dialog.setHeaderText(null)
     if web then
-      val open = ButtonType("Im Standardbrowser öffnen", ButtonBar.ButtonData.OK_DONE)
-      dialog.getButtonTypes.setAll(open, ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE))
+      val open = ButtonType(i18n"Open in default browser".now, ButtonBar.ButtonData.OK_DONE)
+      dialog.getButtonTypes.setAll(open, ButtonType(i18n"Cancel".now, ButtonBar.ButtonData.CANCEL_CLOSE))
       val answer = dialog.showAndWait()
       answer.isPresent && answer.get == open
     else

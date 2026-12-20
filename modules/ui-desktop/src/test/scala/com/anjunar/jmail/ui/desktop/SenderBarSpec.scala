@@ -7,11 +7,14 @@ import javafx.stage.Stage
 
 import org.scalatest.funsuite.AnyFunSuite
 
+import com.anjunar.jmail.ui.desktop.i18n.Languages
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 import com.anjunar.jmail.mime.{MimeCharsets, SenderDoubt}
 import com.anjunar.jmail.presentation.MessageSource
 import com.anjunar.scalaee.property.Property
 
 final class SenderBarSpec extends AnyFunSuite:
+  private given I18nRuntime = Languages.createRuntime(Some("de"))
   test("the bar: away without a doubt, red for a forged sender, yellow for a second look"):
     OnFx {
       var asked = 0

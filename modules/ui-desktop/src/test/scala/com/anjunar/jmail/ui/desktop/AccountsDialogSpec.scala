@@ -4,11 +4,14 @@ import javafx.stage.Stage
 
 import org.scalatest.funsuite.AnyFunSuite
 
+import com.anjunar.jmail.ui.desktop.i18n.Languages
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 import com.anjunar.jmail.presentation.AccountDetails
 import com.anjunar.jmail.state.{Security, ServerSettings}
 import com.anjunar.scalaee.property.Property
 
 final class AccountsDialogSpec extends AnyFunSuite:
+  private given I18nRuntime = Languages.createRuntime(Some("de"))
 
   private val details = AccountDetails("a1", "Privat", "Ada Beispiel", "ada@example.org", "Ada", "ada",
     ServerSettings("imap.example.org", 993, Security.Implicit), ServerSettings("smtp.example.org", 587, Security.StartTls))

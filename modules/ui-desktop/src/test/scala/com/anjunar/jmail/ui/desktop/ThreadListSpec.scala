@@ -9,10 +9,13 @@ import javafx.scene.layout.{Region, VBox}
 
 import org.scalatest.funsuite.AnyFunSuite
 
+import com.anjunar.jmail.ui.desktop.i18n.Languages
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 import com.anjunar.jmail.domain.{Address, FolderRole, Timestamp}
 import com.anjunar.jmail.presentation.{ConversationRow, FolderKey, MessageKey}
 
 final class ThreadListSpec extends AnyFunSuite:
+  private given I18nRuntime = Languages.createRuntime(Some("de"))
 
   private def talk(id: String, size: Int, current: Int): Seq[ConversationRow] =
     (0 until size).map { i =>

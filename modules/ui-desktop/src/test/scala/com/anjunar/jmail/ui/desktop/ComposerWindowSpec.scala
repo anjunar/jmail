@@ -7,6 +7,8 @@ import javafx.stage.Stage
 
 import org.scalatest.funsuite.AnyFunSuite
 
+import com.anjunar.jmail.ui.desktop.i18n.Languages
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 import com.anjunar.jmail.mime.{MimeCharsets, MimeParser, MimeWriter}
 import com.anjunar.jmail.presentation.{ComposerModel, DraftKeeper, KeptDraft, Sender}
 import com.anjunar.jmail.spi.testkit.{ManualAppThread, MemoryAppFiles, MemoryLog, OffAppTasks}
@@ -17,6 +19,7 @@ import ember.editor.richtext.{RichText, StandardMarks}
 
 /** The composer's window with the editor of ember and with plain text (11.9). */
 final class ComposerWindowSpec extends AnyFunSuite:
+  private given I18nRuntime = Languages.createRuntime(Some("de"))
 
   private final class Open(val model: ComposerModel):
     val look          = Property("light")

@@ -1,5 +1,6 @@
 package com.anjunar.jmail.ui.desktop
 
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 import ember.editor.core.{Document, DocumentRead, NodeIdGenerator, RootNode, Schema, TextNode}
 import ember.editor.document.DocumentProfile
 import ember.editor.html.{HtmlDiagnostic, HtmlExport, HtmlFragment, HtmlImport, HtmlLoss, HtmlSupport}
@@ -21,7 +22,7 @@ object MailHtml:
   /** The document for the HTML of a draft, which another program may have written, and whether something in it has no
     * place in the editor.
     */
-  def document(html: String, schema: Schema, profile: DocumentProfile, ids: NodeIdGenerator): Either[String, (Document, Boolean)] =
+  def document(html: String, schema: Schema, profile: DocumentProfile, ids: NodeIdGenerator)(using I18nRuntime): Either[String, (Document, Boolean)] =
     val root = ids.next(_ => false)
     for
       // The line beside a quote is the editor's own; JMail's style for it would become formatting of the quote.

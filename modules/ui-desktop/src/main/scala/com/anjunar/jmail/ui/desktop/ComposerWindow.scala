@@ -12,14 +12,16 @@ import javafx.stage.{FileChooser, Stage}
 
 import com.anjunar.jmail.domain.Message
 import com.anjunar.jmail.presentation.{ComposerModel, ComposerState, Sender, SignatureChange}
+import com.anjunar.jmail.ui.desktop.i18n.RuntimeTexts.now
 import com.anjunar.scalaee.property.Subscription
+import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n}
 
 /** The composer's window (11.9, phase 3): sender, recipients, subject and files native; the text in the editor of ember
-  * with its ribbon, or in a plain-text area ("Nur Text"), which is also the fallback where the editor does not open.
+  * with its ribbon, or in a plain-text area ("Plain text"), which is also the fallback where the editor does not open.
   * Ctrl+Enter sends, Ctrl+S saves the draft. `queued` hands the model to the main window, which offers to undo while the
   * pause lasts; `reopen` brings an undone message back.
   */
-final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, queued: ComposerModel => Unit):
+final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, queued: ComposerModel => Unit)(using I18nRuntime):
   private val stage = Stage()
   stage.initOwner(owner)
   private var initialBody     = model.draft.body.get
@@ -61,13 +63,13 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   private var editor = Option.empty[MailEditor]
   private val text   = StackPane(body)
   VBox.setVgrow(text, Priority.ALWAYS)
-  // The plain text a formatted draft became: unchanged, its document comes back with "Formatiert".
+  // The plain text a formatted draft became: unchanged, its document comes back with "Formatted".
   private var left = ""
 
   private val files = FlowPane(6, 6)
   files.setAlignment(Pos.CENTER_LEFT)
-  // "Datei anhängen" is a dashed mark beside the files, and the window takes dropped files (7.7).
-  private val addFile = Button("Datei anhängen", Glyphs("clip", 14, "muted"))
+  // "Attach file" is a dashed mark beside the files, and the window takes dropped files (7.7).
+  private val addFile = Button(i18n"Attach file".now, Glyphs("clip", 14, "muted"))
   addFile.getStyleClass.add("attach-add")
   addFile.setOnAction(_ => chooseFiles())
 
@@ -79,28 +81,28 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   private val note = Label()
   note.getStyleClass.add("card-meta")
 
-  private val send = Button("Senden", Glyphs("send", 16))
+  private val send = Button(i18n"Send".now, Glyphs("send", 16))
   send.getStyleClass.add("send")
-  private val sendKeys = Label("Strg+Enter")
+  private val sendKeys = Label(Texts.ctrl(Texts.enterKey))
   sendKeys.getStyleClass.add("kbd")
-  send.setGraphic(HBox(8, Glyphs("send", 16), Label("Senden"), sendKeys))
+  send.setGraphic(HBox(8, Glyphs("send", 16), Label(i18n"Send".now), sendKeys))
   send.setText(null)
-  send.setTooltip(Tooltip("Senden (Strg+Enter)"))
+  send.setTooltip(Tooltip(Texts.withKeys(i18n"Send".now, Texts.ctrl(Texts.enterKey))))
   send.setOnAction(_ => sendNow())
-  private val discard = Button("Verwerfen")
+  private val discard = Button(i18n"Discard".now)
   discard.getStyleClass.add("plain")
   discard.setOnAction(_ =>
     done = true
     model.discard()
     stage.close())
-  private val save = Button("Entwurf speichern")
+  private val save = Button(i18n"Save draft".now)
   save.getStyleClass.add("plain")
-  save.setTooltip(Tooltip("Entwurf speichern (Strg+S)"))
+  save.setTooltip(Tooltip(Texts.withKeys(i18n"Save draft".now, Texts.ctrl("S"))))
   save.setOnAction(_ => saveDraft())
   private val saved = Glyphs("check", 14, "muted")
   saved.setVisible(false)
-  private val formatted = ToggleButton("Formatiert")
-  formatted.setTooltip(Tooltip("Mit Schriften, Listen, Tabellen und Links schreiben"))
+  private val formatted = ToggleButton(i18n"Formatted".now)
+  formatted.setTooltip(Tooltip(i18n"Write with fonts, lists, tables and links".now))
   formatted.setOnAction(_ =>
     if editor.isDefined then showMode()
     else
@@ -108,8 +110,8 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
         model.draft.document.set(None)
         model.draft.html.set(None)
       openEditor())
-  private val plain = ToggleButton("Nur Text")
-  plain.setTooltip(Tooltip("Ohne Formatierung schreiben und senden"))
+  private val plain = ToggleButton(i18n"Plain text".now)
+  plain.setTooltip(Tooltip(i18n"Write and send without formatting".now))
   plain.setOnAction(_ => if editor.isDefined then leaveEditor() else showMode())
   private val segments = HBox(formatted, plain)
   segments.getStyleClass.add("segments")
@@ -131,9 +133,9 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     r.managedProperty().bind(r.visibleProperty())
     r
 
-  private val bccRow = row("Blindkopie", bcc)
+  private val bccRow = row(i18n"Bcc".now, bcc)
   bccRow.setVisible(model.draft.bcc.get.nonEmpty)
-  private val bccToggle = Button("Blindkopie")
+  private val bccToggle = Button(i18n"Bcc".now)
   bccToggle.getStyleClass.add("link-button")
   bccToggle.setOnAction(_ =>
     bccRow.setVisible(!bccRow.isVisible)
@@ -143,14 +145,14 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   HBox.setHgrow(sender, Priority.ALWAYS)
   private val fileRow = HBox(files)
   files.getChildren.add(addFile)
-  private val filesRow = row("Anhänge", fileRow)
+  private val filesRow = row(i18n"Attachments".now, fileRow)
   filesRow.getStyleClass.add("files-row")
   private val head = VBox(
-    row("Von", sender, bccToggle),
-    row("An", to),
-    row("Kopie", cc),
+    row(i18n"From".now, sender, bccToggle),
+    row(i18n"To".now, to),
+    row(i18n"Cc".now, cc),
     bccRow,
-    row("Betreff", subject),
+    row(i18n"Subject".now, subject),
     filesRow)
   subject.getStyleClass.add("composer-subject")
 
@@ -196,7 +198,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   if model.draft.formatted.get then openEditor() else showMode()
   initialBody = model.draft.body.get
   initialDocument = model.draft.document.get
-  if model.unsaved then note.setText("Nicht gesendet")
+  if model.unsaved then note.setText(i18n"Not sent".now)
   model.watch()
 
   private val look: ChangeListener[java.lang.Boolean] = (_, _, dark) => editor.foreach(_.follow(dark))
@@ -211,7 +213,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   stage.setOnHidden(_ => close())
 
   /** For the tests and the trial of the delivered program: the window, the editor while the draft is formatted, what the
-    * window says is wrong, and "Senden".
+    * window says is wrong, and "Send".
     */
   private[desktop] def window: Stage                  = stage
   private[desktop] def mailEditor: Option[MailEditor] = editor
@@ -240,7 +242,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
         text.getChildren.setAll(e.node)
         store()
         if e.lost then problem.setText(Texts.of(Message("compose.partly")))
-      case Left(reason) => problem.setText(s"Der Editor öffnet sich nicht, die Nachricht bleibt reiner Text: $reason")
+      case Left(reason) => problem.setText(i18n"The editor does not open, the message stays plain text: $reason".now)
     showMode()
 
   /** From the editor to the plain text of its document. */
@@ -294,12 +296,12 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     val dialog = Alert(Alert.AlertType.CONFIRMATION)
     dialog.initOwner(stage)
     theme.dress(dialog.getDialogPane.getScene)
-    dialog.setTitle("Verfassen")
-    dialog.setHeaderText("Die Nachricht ist nicht gesendet.")
-    dialog.setContentText("Als Entwurf speichern?")
-    val keep    = ButtonType("Entwurf speichern", ButtonBar.ButtonData.YES)
-    val discard = ButtonType("Verwerfen", ButtonBar.ButtonData.NO)
-    val stay    = ButtonType("Abbrechen", ButtonBar.ButtonData.CANCEL_CLOSE)
+    dialog.setTitle(i18n"Compose".now)
+    dialog.setHeaderText(i18n"The message has not been sent.".now)
+    dialog.setContentText(i18n"Save it as a draft?".now)
+    val keep    = ButtonType(i18n"Save draft".now, ButtonBar.ButtonData.YES)
+    val discard = ButtonType(i18n"Discard".now, ButtonBar.ButtonData.NO)
+    val stay    = ButtonType(i18n"Cancel".now, ButtonBar.ButtonData.CANCEL_CLOSE)
     dialog.getButtonTypes.setAll(keep, discard, stay)
     val answer = dialog.showAndWait()
     if answer.isPresent && answer.get == keep then
@@ -313,18 +315,21 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
 
   private def saveDraft(): Unit =
     store()
-    note.setText("Speichert …")
+    note.setText(i18n"Saving…".now)
     saved.setVisible(false)
     model.saveDraft {
       case Right(()) =>
         saved.setVisible(true)
-        note.setText(s"Entwurf gespeichert, ${Texts.clock(System.currentTimeMillis())}")
-      case Left(e) => note.setText(s"Entwurf nicht gespeichert: ${Texts.errorText(e)}")
+        val time = Texts.clock(System.currentTimeMillis())
+        note.setText(i18n"Draft saved, $time".now)
+      case Left(e) =>
+        val reason = Texts.errorText(e)
+        note.setText(i18n"Draft not saved: $reason".now)
     }
 
   private def chooseFiles(): Unit =
     val chooser = FileChooser()
-    chooser.setTitle("Datei anhängen")
+    chooser.setTitle(i18n"Attach file".now)
     Option(chooser.showOpenMultipleDialog(stage)).foreach { list =>
       list.forEach(f => attachFile(f.toPath))
     }
@@ -333,7 +338,9 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     try
       if Files.isRegularFile(path) then
         model.attach(path.getFileName.toString, Option(Files.probeContentType(path)).getOrElse(""), Files.readAllBytes(path))
-    catch case e: java.io.IOException => problem.setText(s"„${path.getFileName}“ ließ sich nicht lesen.")
+    catch case e: java.io.IOException =>
+      val file = path.getFileName.toString
+      problem.setText(i18n"“$file” could not be read.".now)
 
   private def showFiles(): Unit =
     val items = model.draft.attachments.snapshot
@@ -343,7 +350,8 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
       val name = Label(a.name)
       val size = Label(Texts.size(a.bytes.length.toLong))
       size.getStyleClass.add("file-size")
-      val drop = quiet("close", s"„${a.name}“ entfernen")(model.detach(i))
+      val file = a.name
+      val drop = quiet("close", i18n"Remove “$file”".now)(model.detach(i))
       drop.getStyleClass.add("chip-close")
       val chip = HBox(6, kind, name, size, drop)
       chip.setAlignment(Pos.CENTER_LEFT)
@@ -357,7 +365,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
     val order = model.senders.snapshot.map(_.account).distinct
     order.indexOf(account) % 6 + 1
 
-  private def title(subject: String): String = if subject.trim.isEmpty then "Neue Nachricht" else subject.trim
+  private def title(subject: String): String = if subject.trim.isEmpty then i18n"New message".now else subject.trim
 
   private def senderCell(): ListCell[Sender] = new ListCell[Sender]:
     override def updateItem(item: Sender, empty: Boolean): Unit =

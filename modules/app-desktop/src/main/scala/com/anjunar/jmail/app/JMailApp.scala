@@ -14,6 +14,7 @@ import com.anjunar.jmail.spi.{AppFiles, AppThread, Log, LogLevel, Tasks}
 import com.anjunar.jmail.state.StateStore
 import com.anjunar.jmail.store.MailStore
 import com.anjunar.jmail.ui.desktop.MailWindow
+import com.anjunar.jmail.ui.desktop.i18n.Languages
 import com.anjunar.scalaee.cdi.inject.Instance
 
 /** What the application takes from its container (14.7); `close` ends the container. */
@@ -54,8 +55,9 @@ final class JMailApp extends Application:
     // 3. On the app thread the state tree, the file merged into it.
     beans.store.initializeFrom(read)
     // 4. The window with the place of the last session; the list reads the local store.
+    val language = Languages.javaLocale(Languages.localeFor(beans.store.state.settings.get.general.get.locale.get))
     host = BrowserHost(BrowserHostProcess.launcher(JMailApp.hostExecutable()), beans.tasks, beans.appThread, beans.log,
-      Locale.getDefault.toLanguageTag)
+      language.toLanguageTag)
     workspace = beans.viewModels.workspace()
     window = MailWindow(stage, workspace, host, beans.appThread, openExternal)
     window.show()

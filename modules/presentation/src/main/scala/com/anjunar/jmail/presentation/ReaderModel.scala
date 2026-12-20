@@ -315,7 +315,7 @@ object ReaderModel:
   private def fileName(p: RemotePart): String =
     p.filename.orElse(p.params.get("name")).filter(_.nonEmpty).getOrElse {
       val kind = p.mimeType.toLowerCase(Locale.ROOT)
-      if kind == "message/rfc822" then "Nachricht.eml"
+      if kind == "message/rfc822" then "message.eml"
       else if kind.startsWith("image/") then s"Bild.${kind.stripPrefix("image/").takeWhile(_.isLetterOrDigit)}"
       else "Datei"
     }

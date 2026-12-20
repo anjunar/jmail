@@ -6,14 +6,17 @@ import java.util.concurrent.{CompletableFuture, CountDownLatch, ExecutionExcepti
 import javafx.application.Platform
 
 import com.anjunar.jmail.browser.{BrowserHost, BrowserHostProcess, HostState}
+import com.anjunar.jmail.domain.Timestamp
 import com.anjunar.jmail.mime.{MimeCharsets, MimeParser}
 import com.anjunar.jmail.platform.desktop.{DesktopLocations, WindowsNotifier}
 import com.anjunar.jmail.presentation.ComposeKind
 import com.anjunar.jmail.state.{AccountState, Identity, PasswordAuth, Security, ServerSettings, StateStore}
 import com.anjunar.jmail.store.{DraftFile, LocalDraft, LocalDrafts, Outbox}
-import com.anjunar.jmail.ui.desktop.{ComposerTrial, Theme}
+import com.anjunar.jmail.ui.desktop.{ComposerTrial, Texts, Theme}
+import com.anjunar.jmail.ui.desktop.i18n.Languages
 import com.anjunar.scalaee.cdi.se.SeContainerInitializer
 import com.anjunar.scalaee.orm.sql
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 
 /** The start of the desktop application (14.7, step 1 and 2): the arguments, `config.json` as text, the container;
   * then JavaFX. Handing the arguments to a running instance, `mailto:` and `.eml` come with phase 3; a second instance
@@ -26,7 +29,7 @@ object Main:
     Arguments.parse(args.toSeq) match
       case Left(problem) =>
         System.err.println(problem)
-        System.err.println("Aufruf: jmail [--profile <Ordner>] | jmail --smoke-test <Ordner>")
+        System.err.println("Usage: jmail [--profile <folder>] | jmail --smoke-test <folder>")
         System.exit(2)
       case Right(arguments) =>
         arguments.profile.orElse(arguments.smokeTest).foreach(p => System.setProperty(DesktopLocations.ProfileProperty, p))
@@ -44,11 +47,11 @@ object Arguments:
       case Nil                                    => Right(found)
       case "--profile" :: folder :: more if folder.nonEmpty && !folder.startsWith("--") =>
         loop(more, found.copy(profile = Some(folder)))
-      case "--profile" :: _                       => Left("--profile braucht einen Ordner")
+      case "--profile" :: _                       => Left("--profile needs a folder")
       case "--smoke-test" :: folder :: more if folder.nonEmpty && !folder.startsWith("--") =>
         loop(more, found.copy(smokeTest = Some(folder)))
-      case "--smoke-test" :: _                    => Left("--smoke-test braucht einen Ordner")
-      case other :: _                             => Left(s"Unbekanntes Argument: $other")
+      case "--smoke-test" :: _                    => Left("--smoke-test needs a folder")
+      case other :: _                             => Left(s"Unknown argument: $other")
     loop(args.toList, Arguments(None))
 
 /** The smoke test of 14.5, run by `sbt nativeImageSmoke` before the installer is built. Exit code 0 when it passed. */
@@ -82,6 +85,14 @@ object SmokeTest:
           for name <- Seq("jmail.css", "jmail-tokens-light.css", "jmail-tokens-dark.css", "icons.json") do
             require(classOf[Theme].getResource(name) != null, s"missing resource $name")
           val _ = Theme.rules
+        }
+        step("languages") {
+          // The dates come from the JDK's data for each language, which the image must carry.
+          val shown = Languages.all.map { language =>
+            given I18nRuntime = Languages.createRuntime(Some(language.locale.code))
+            Texts.longDate(Timestamp(1796720400000L)) + Texts.shortDate(Timestamp(1764500000000L)) + Texts.noSubject
+          }
+          require(shown.distinct.size == Languages.all.size, s"languages that look the same: $shown")
         }
         step("composer")(composer(beans))
         step("notifications") {
@@ -132,6 +143,7 @@ object SmokeTest:
         val model = beans.viewModels.workspace().composer(ComposeKind.New, _ => 0)
         model.draft.to.set("probe@example.org")
         model.draft.subject.set("Probe")
+        given I18nRuntime = Languages.createRuntime(None)
         ComposerTrial.run(model)(_ => { val _ = queued.complete(()) })
       catch case e: Throwable => { val _ = queued.completeExceptionally(e) }
     }

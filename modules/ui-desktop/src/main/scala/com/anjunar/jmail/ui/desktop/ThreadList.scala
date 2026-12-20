@@ -7,13 +7,15 @@ import javafx.scene.control.{Button, Label, ScrollPane}
 import javafx.scene.layout.{HBox, Priority, Region, VBox}
 
 import com.anjunar.jmail.presentation.{ConversationRow, MessageKey}
+import com.anjunar.jmail.ui.desktop.i18n.RuntimeTexts.now
+import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n}
 
 /** The conversation as a native list above the message (11.8): one line per message, the open one in ink. The message
   * keeps the room: a long conversation shows the open message and its neighbours, and a line that unfolds the rest.
   * Unfolded, the list scrolls within [[ThreadList.OpenRows]] lines. It stays unfolded while one goes through the
   * conversation and folds with the next one.
   */
-final class ThreadList(open: ConversationRow => Unit) extends VBox(2):
+final class ThreadList(open: ConversationRow => Unit)(using I18nRuntime) extends VBox(2):
   import ThreadList.*
 
   private var rows     = Vector.empty[ConversationRow]
@@ -55,11 +57,12 @@ final class ThreadList(open: ConversationRow => Unit) extends VBox(2):
       getChildren.setAll(rows.map(line)*)
     else if !unfolded then
       lines.getChildren.clear()
-      toggle.setText(s"Alle ${rows.size} Nachrichten anzeigen")
+      val count = rows.size
+      toggle.setText(i18n"Show all $count messages".now)
       toggle.setGraphic(Glyphs("chevronRight", 13, "muted"))
       getChildren.setAll((toggle +: around(rows, rows.indexWhere(_.current)).map(line))*)
     else
-      toggle.setText("Weniger anzeigen")
+      toggle.setText(i18n"Show less".now)
       toggle.setGraphic(Glyphs("chevronDown", 13, "muted"))
       lines.getChildren.setAll(rows.map(line)*)
       if !getChildren.contains(pane) then getChildren.setAll(toggle, pane)

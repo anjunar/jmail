@@ -15,16 +15,21 @@ import com.anjunar.jmail.browser.BrowserHost
 import com.anjunar.jmail.core.AccountStatus
 import com.anjunar.jmail.domain.FolderRole
 import com.anjunar.jmail.presentation.{AttachmentRow, ComposeKind, ComposerModel, ComposerState, FetchResult, FolderRow, MessageRow,
-  ReaderHeader, WorkspaceModel}
+  QuoteWords, ReaderHeader, WorkspaceModel}
 import com.anjunar.jmail.spi.AppThread
+import com.anjunar.jmail.state.GeneralSettings
+import com.anjunar.jmail.ui.desktop.i18n.Languages
+import com.anjunar.jmail.ui.desktop.i18n.RuntimeTexts.now
 import com.anjunar.scalaee.property.Subscription
 import com.anjunar.scalaee.property.javafx.*
+import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n, i18nc}
 
 /** The window of 12.7 in phase 1, dressed after DESIGN.md (section 7, as far as 13.1 reaches without the controls of
   * phase 6): on the canvas the bar on top, the folder tree and the status line; the list and the right area are cards.
   * The reading pane has its native head and the web area in the profile `mail` as paper on a table. Plain JavaFX
   * controls on the view models through the bridge of scala-ee-property; the lists follow the navigation, never the
-  * other way round: choosing goes through the model (12.3). Light and dark follow `general.theme` ([[Theme]]).
+  * other way round: choosing goes through the model (12.3). Light and dark follow `general.theme` ([[Theme]]),
+  * the words `general.locale` ([[Languages]]): a change shows at once here, in other windows when they open next.
   */
 final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHost, appThread: AppThread,
                        openExternal: String => Unit):
@@ -38,6 +43,16 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   private val general = workspace.settings.general.get
   val theme: Theme    = Theme(general.theme)
+
+  // --- language (12.9) ----------------------------------------------------------------------------------------------
+
+  private given runtime: I18nRuntime = Languages.createRuntime(Some(general.locale.get))
+  // What puts each word of the window in its place; all of it runs again when the language changes.
+  private var labels = Vector.empty[() => Unit]
+
+  private def words(set: => Unit): Unit =
+    labels :+= (() => set)
+    set
 
   // --- folders ------------------------------------------------------------------------------------------------------
 
@@ -91,7 +106,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   listMeta.getStyleClass.add("card-meta")
   // The search is the list with another query (7.9): Enter searches, Escape ends it.
   private val searchField = TextField()
-  searchField.setPromptText("Suchen")
+  words(searchField.setPromptText(i18n"Search".now))
   searchField.getStyleClass.add("search-field")
   searchField.setPrefColumnCount(12)
   searchField.setOnAction(_ => workspace.messages.search(searchField.getText))
@@ -101,7 +116,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       workspace.messages.search("")
   }
   private val listHead = HBox(8, listTitle, listMeta, grow(), searchField,
-    quiet("reload", "Diesen Ordner aktualisieren")(workspace.messages.refresh()))
+    quiet("reload", i18n"Refresh this folder".now)(workspace.messages.refresh()))
   listHead.setAlignment(Pos.CENTER_LEFT)
   listHead.getStyleClass.add("card-head")
   private val listCard = VBox(listHead, messageList)
@@ -140,14 +155,14 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   // The conversation above the message (11.8); a long one is folded, so that the message keeps the room.
   private val thread = ThreadList(workspace.reader.openInConversation)
   // Answer and pass on, beside the subject (7.6); a draft is written on.
-  private val resume = button("Bearbeiten")(resumeDraft())
-  resume.setTooltip(Tooltip("Entwurf weiterschreiben"))
+  private val resume = button(i18n"Edit".now)(resumeDraft())
+  words(resume.setTooltip(Tooltip(i18n"Continue writing the draft".now)))
   resume.managedProperty().bind(resume.visibleProperty())
   resume.setVisible(false)
   private val answers = HBox(2, resume,
-    quiet("reply", "Antworten (Strg+R)")(compose(ComposeKind.Reply)),
-    quiet("replyAll", "Allen antworten (Strg+Umschalt+R)")(compose(ComposeKind.ReplyAll)),
-    quiet("forward", "Weiterleiten (Strg+L)")(compose(ComposeKind.Forward)))
+    quiet("reply", Texts.withKeys(i18n"Reply".now, Texts.ctrl("R")))(compose(ComposeKind.Reply)),
+    quiet("replyAll", Texts.withKeys(i18n"Reply all".now, Texts.ctrl("R", shift = true)))(compose(ComposeKind.ReplyAll)),
+    quiet("forward", Texts.withKeys(i18n"Forward".now, Texts.ctrl("L")))(compose(ComposeKind.Forward)))
   answers.setAlignment(Pos.TOP_RIGHT)
   private val subjectLine = HBox(8, subject, grow(), answers)
   HBox.setHgrow(subject, Priority.SOMETIMES)
@@ -155,10 +170,10 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   head.getStyleClass.add("reader-head")
 
   private val remoteBar = HBox(Glyphs("shield", 16, "warn"),
-    Label("Externe Inhalte wurden blockiert."),
+    label(i18n"External content was blocked.".now),
     grow(),
-    button("Einmal anzeigen")(workspace.reader.showRemoteOnce()),
-    button("Absender vertrauen")(workspace.reader.trustSender()))
+    button(i18n"Show once".now)(workspace.reader.showRemoteOnce()),
+    button(i18n"Trust sender".now)(workspace.reader.trustSender()))
   remoteBar.getStyleClass.add("remote-bar")
   remoteBar.visibleProperty().bind(workspace.reader.remoteBlocked.asObservableBoolean)
   remoteBar.managedProperty().bind(remoteBar.visibleProperty())
@@ -172,8 +187,8 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   VBox.setVgrow(table, Priority.ALWAYS)
   private val reading = VBox(head, senderBar, remoteBar, table)
 
-  private val empty = VBox(Glyphs("mail", 32, "muted"), label("Keine Nachricht gewählt", "empty-title"),
-    label("Wähle links eine Nachricht, um sie hier zu lesen.", "empty-text"))
+  private val empty = VBox(Glyphs("mail", 32, "muted"), label(i18n"No message selected".now, "empty-title"),
+    label(i18n"Choose a message on the left to read it here.".now, "empty-text"))
   empty.getStyleClass.add("reader-empty")
 
   private val reader = StackPane(reading, empty)
@@ -185,7 +200,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   private val notices = VBox()
   notices.getStyleClass.add("notices")
-  // While a sent message waits out its pause (10.6): "Gesendet in n s · Rückgängig".
+  // While a sent message waits out its pause (10.6): "… will be sent in n s · Undo".
   private val undoBar = HBox()
   undoBar.getStyleClass.add("undo-bar")
   undoBar.managedProperty().bind(undoBar.visibleProperty())
@@ -200,13 +215,12 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   private val brand = StackPane(Glyphs("mail", 16))
   brand.getStyleClass.add("brand")
-  private val fetchButton = quiet("sync", "Postfach aller Konten abrufen (F5)")(workspace.fetching.fetch())
-  fetchButton.setText("Abrufen")
+  private val fetchButton = quiet("sync", Texts.withKeys(i18n"Fetch mail from all accounts".now, "F5"))(workspace.fetching.fetch())
   private val topBar = HBox(brand, menus(), grow(),
-    quiet("compose", "Neue Nachricht (Strg+N)")(compose(ComposeKind.New)),
+    quiet("compose", Texts.withKeys(i18n"New message".now, Texts.ctrl("N")))(compose(ComposeKind.New)),
     fetchButton,
-    quiet("plus", "Konto hinzufügen …")(addAccount()),
-    quiet("user", "Konten verwalten …")(manageAccounts()))
+    quiet("plus", i18n"Add account…".now)(addAccount()),
+    quiet("user", i18n"Manage accounts…".now)(manageAccounts()))
   topBar.getStyleClass.add("top-bar")
 
   private val split = SplitPane(folderPane, listCard, reader)
@@ -247,7 +261,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   subscriptions :+= workspace.messages.error.observe(_ => listChanged())
   subscriptions :+= workspace.fetching.running.observe { running =>
     fetchButton.setDisable(running)
-    fetchButton.setText(if running then "Wird abgerufen …" else "Abrufen")
+    fetchLabel()
     listChanged()
   }
   subscriptions :+= workspace.messages.query.observe(_ => listChanged())
@@ -257,9 +271,34 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   subscriptions :+= workspace.navigation.message.observe(_ => syncMessage())
   subscriptions :+= workspace.folders.selected.observe(_ => syncFolder())
 
+  // The language of the state, also when it was read after the window was made. What the models show is put in place anew
+  // like the words of the window.
+  subscriptions :+= general.locale.onChange { (_, code) =>
+    runtime.setLocale(Languages.localeFor(code))
+    labels.foreach(_())
+    relabel()
+  }
+  workspace.quoteWords = () => QuoteWords.of(runtime.locale.get.code)
+
   // New mail on the desktop (10.7). Whoever comes back to the window has seen it.
   workspace.newMail.announce(Texts.newMail)(() => raise())
   stage.focusedProperty().addListener((_, _, focused) => if focused then workspace.newMail.seen())
+
+  private def fetchLabel(): Unit =
+    fetchButton.setText(if workspace.fetching.running.get then i18n"Fetching…".now else i18n"Fetch".now)
+
+  /** The words that come with what is shown: the open message, the lists, the notes, the states of the accounts. */
+  private def relabel(): Unit =
+    fetchLabel()
+    showHeader(workspace.reader.header.get)
+    thread.show(workspace.reader.conversation.snapshot)
+    readerError.setText(workspace.reader.error.get.fold("")(Texts.of))
+    senderBar.show(workspace.inspect.doubts.get)
+    web.relabel()
+    showNotices()
+    accountsChanged()
+    folderList.refresh()
+    messageList.refresh()
 
   /** The window in front, also out of the taskbar. */
   private def raise(): Unit =
@@ -287,78 +326,103 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   // --- parts --------------------------------------------------------------------------------------------------------
 
-  /** The menu bar with every command of phase 1 (7.2); "Ansicht" chooses the theme. */
+  /** The menu bar with every command of phase 1 (7.2); "View" chooses the theme and the language. */
   private def menus(): MenuBar =
-    val add = MenuItem("Konto hinzufügen …")
+    def named[A <: MenuItem](item: A)(text: => String): A =
+      words(item.setText(text))
+      item
+    val add = named(MenuItem())(i18n"Add account…".now)
     add.setOnAction(_ => addAccount())
-    val manage = MenuItem("Konten verwalten …")
+    val manage = named(MenuItem())(i18n"Manage accounts…".now)
     manage.setOnAction(_ => manageAccounts())
-    val trusted = MenuItem("Vertraute Adressen …")
+    val trusted = named(MenuItem())(i18n"Trusted addresses…".now)
     trusted.setOnAction(_ => modal(TrustedSendersDialog(stage, theme, workspace.trustedSenders).showAndWait()))
-    val quit = MenuItem("Beenden")
+    val quit = named(MenuItem())(i18n"Quit".now)
     quit.setAccelerator(KeyCombination.keyCombination("Shortcut+Q"))
     quit.setOnAction(_ => stage.close())
-    val outgoing = MenuItem("Postausgang des Kontos …")
+    val outgoing = named(MenuItem())(i18n"Outgoing server of the account…".now)
     outgoing.setOnAction(_ => workspace.currentAccount.foreach(editOutgoing))
-    val file = Menu("Datei", null, add, manage, outgoing, trusted, SeparatorMenuItem(), quit)
+    val file = named(Menu("", null, add, manage, outgoing, trusted, SeparatorMenuItem(), quit))(i18n"File".now)
 
     val group = ToggleGroup()
-    def look(text: String, value: String): RadioMenuItem =
-      val item = RadioMenuItem(text)
+    def look(text: => String, value: String): RadioMenuItem =
+      val item = named(RadioMenuItem())(text)
       item.setToggleGroup(group)
       item.setSelected(general.theme.get == value)
       item.setOnAction(_ => general.theme.set(value))
       item
-    val looks = Seq(look("Wie das System", "system"), look("Hell", "light"), look("Dunkel", "dark"))
+    val looks = Seq(look(i18n"Like the system".now, "system"), look(i18n"Light".now, "light"), look(i18n"Dark".now, "dark"))
     subscriptions :+= general.theme.observe(v =>
       looks.zip(Seq("system", "light", "dark")).foreach((item, value) => item.setSelected(v == value)))
     val darkMail = workspace.settings.reading.get.darkMail
     val mailGroup = ToggleGroup()
-    def mailLook(text: String, value: String): RadioMenuItem =
-      val item = RadioMenuItem(text)
+    def mailLook(text: => String, value: String): RadioMenuItem =
+      val item = named(RadioMenuItem())(text)
       item.setToggleGroup(mailGroup)
       item.setSelected(darkMail.get == value)
       item.setOnAction(_ => darkMail.set(value))
       item
     val telling = workspace.settings.notifications.get.enabled
-    val notify  = CheckMenuItem("Bei neuer E-Mail benachrichtigen")
+    val notify  = named(CheckMenuItem())(i18n"Notify about new email".now)
     subscriptions :+= telling.observe(on => notify.setSelected(on))
     notify.setOnAction(_ => telling.set(notify.isSelected))
-    val view = Menu("Ansicht", null,
-      Menu("Darstellung", null, looks*),
-      Menu("HTML-Post im dunklen Thema", null,
-        mailLook("Papier", "paper"), mailLook("Gedimmt", "dimmed"), mailLook("Dunkel", "dark")),
-      SeparatorMenuItem(), notify)
+    // The system's language first, then every language under its own name.
+    val tongues = ToggleGroup()
+    def tongue(code: String): RadioMenuItem =
+      val item = RadioMenuItem()
+      item.setToggleGroup(tongues)
+      item.setOnAction(_ => general.locale.set(code))
+      item
+    val asSystem = named(tongue(GeneralSettings.SystemLocale)) {
+      val language = Languages.nameOf(Languages.systemLocale)
+      i18n"System default ($language)".now
+    }
+    val languages = Languages.all.map { l =>
+      val item = tongue(l.locale.code)
+      item.setText(l.languageName)
+      l.locale -> item
+    }
+    subscriptions :+= general.locale.observe { code =>
+      val system = GeneralSettings.followsSystem(code)
+      asSystem.setSelected(system)
+      languages.foreach((locale, item) => item.setSelected(!system && locale == Languages.localeFor(code)))
+    }
+    val view = named(Menu("", null,
+      named(Menu("", null, looks*))(i18n"Appearance".now),
+      named(Menu("", null,
+        mailLook(i18n"Paper".now, "paper"), mailLook(i18n"Dimmed".now, "dimmed"), mailLook(i18n"Dark".now, "dark")))(i18n"HTML mail in the dark theme".now),
+      named(Menu("", null, (asSystem +: SeparatorMenuItem() +: languages.map(_._2))*))(i18n"Language".now),
+      SeparatorMenuItem(), notify))(i18nc"View"("menu").now)
 
-    val refresh = MenuItem("Postfach abrufen")
+    val refresh = named(MenuItem())(i18n"Fetch mail".now)
     refresh.setAccelerator(KeyCombination.keyCombination("F5"))
     refresh.setOnAction(_ => workspace.fetching.fetch())
-    def command(text: String, keys: String)(action: MessageRow => Unit): MenuItem =
-      val item = MenuItem(text)
+    def command(text: => String, keys: String)(action: MessageRow => Unit): MenuItem =
+      val item = named(MenuItem())(text)
       item.setAccelerator(KeyCombination.keyCombination(keys))
       item.setOnAction(_ => selected().foreach(action))
       item
-    val read    = command("Gelesen / ungelesen", "Shortcut+U")(r => workspace.messages.markRead(Seq(r.id), !r.seen))
-    val flag    = command("Markieren / Markierung entfernen", "Shortcut+Shift+G")(r =>
+    val read    = command(i18n"Read / unread".now, "Shortcut+U")(r => workspace.messages.markRead(Seq(r.id), !r.seen))
+    val flag    = command(i18n"Flag / remove flag".now, "Shortcut+Shift+G")(r =>
       workspace.messages.markFlagged(Seq(r.id), !r.flagged))
-    val archive = command("Archivieren", "Shortcut+E")(r => workspace.messages.archive(Seq(r.id)))
-    val delete  = command("Löschen", "Delete")(_ => deleteSelected())
-    val find = MenuItem("Suchen")
+    val archive = command(i18n"Archive".now, "Shortcut+E")(r => workspace.messages.archive(Seq(r.id)))
+    val delete  = command(i18n"Delete".now, "Delete")(_ => deleteSelected())
+    val find = named(MenuItem())(i18n"Search".now)
     find.setAccelerator(KeyCombination.keyCombination("Shortcut+F"))
     find.setOnAction(_ => searchField.requestFocus())
-    def writing(text: String, keys: String, kind: ComposeKind): MenuItem =
-      val item = MenuItem(text)
+    def writing(text: => String, keys: String, kind: ComposeKind): MenuItem =
+      val item = named(MenuItem())(text)
       item.setAccelerator(KeyCombination.keyCombination(keys))
       item.setOnAction(_ => compose(kind))
       item
-    val source = MenuItem("Quelltext anzeigen")
+    val source = named(MenuItem())(i18n"Show source".now)
     source.setAccelerator(KeyCombination.keyCombination("Shortcut+Shift+U"))
     source.setOnAction(_ => showSource())
-    val message = Menu("Nachricht", null,
-      writing("Neue Nachricht", "Shortcut+N", ComposeKind.New), writing("Antworten", "Shortcut+R", ComposeKind.Reply),
-      writing("Allen antworten", "Shortcut+Shift+R", ComposeKind.ReplyAll), writing("Weiterleiten", "Shortcut+L", ComposeKind.Forward),
+    val message = named(Menu("", null,
+      writing(i18n"New message".now, "Shortcut+N", ComposeKind.New), writing(i18n"Reply".now, "Shortcut+R", ComposeKind.Reply),
+      writing(i18n"Reply all".now, "Shortcut+Shift+R", ComposeKind.ReplyAll), writing(i18n"Forward".now, "Shortcut+L", ComposeKind.Forward),
       SeparatorMenuItem(), refresh, find, SeparatorMenuItem(), read, flag, archive, delete,
-      SeparatorMenuItem(), source)
+      SeparatorMenuItem(), source))(i18n"Message".now)
 
     val bar = MenuBar(file, view, message)
     bar.setUseSystemMenuBar(false)
@@ -376,7 +440,9 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   private def resumeDraft(): Unit =
     workspace.resumeDraft(MailWindow.offset) {
       case Right(model) => ComposerWindow(stage, model, theme, waitToUndo).show()
-      case Left(e)      => readerError.setText(s"Der Entwurf lässt sich nicht öffnen: ${Texts.errorText(e)}")
+      case Left(e) =>
+        val reason = Texts.errorText(e)
+        readerError.setText(i18n"The draft cannot be opened: $reason".now)
     }
 
   private var sourceComing = false
@@ -391,20 +457,24 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
         result match
           case Right(source) => SourceWindow(stage, source, theme).show()
           case Left(e) if workspace.navigation.message.get == of =>
-            readerError.setText(s"Der Quelltext lässt sich nicht laden: ${Texts.errorText(e)}")
+            val reason = Texts.errorText(e)
+            readerError.setText(i18n"The source cannot be loaded: $reason".now)
           case Left(_) => ()
       }
 
-  /** The pause of a sent message: the bar counts down; "Rückgängig" brings the composer back. */
+  /** The pause of a sent message: the bar counts down; "Undo" brings the composer back. */
   private def waitToUndo(model: ComposerModel): Unit =
     model.state.get match
       case ComposerState.Queued(_, _, until) =>
         undoTimer.foreach(_.stop())
         val text = Label()
         def left(): Long = math.max(0L, (until - System.currentTimeMillis() + 999) / 1000)
-        def tick(): Unit = text.setText(s"„${Option(model.draft.subject.get).filter(_.nonEmpty).getOrElse("Ohne Betreff")}“ wird gesendet in ${left()} s")
+        def tick(): Unit =
+          val subject = Option(model.draft.subject.get).filter(_.trim.nonEmpty).getOrElse(Texts.noSubject)
+          val seconds = left()
+          text.setText(i18n"“$subject” will be sent in $seconds s".now)
         tick()
-        val undo = button("Rückgängig") {
+        val undo = button(i18n"Undo".now, kept = false) {
           undoTimer.foreach(_.stop())
           undoBar.setVisible(false)
           model.undo(back => if back then ComposerWindow(stage, model, theme, waitToUndo).show())
@@ -432,21 +502,27 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       case Some(h) =>
         reading.setVisible(true)
         empty.setVisible(false)
-        subject.setText(if h.subject.nonEmpty then h.subject else "(kein Betreff)")
+        subject.setText(if h.subject.nonEmpty then h.subject else Texts.noSubject)
         resume.setVisible(h.draft)
         avatarText.setText(Texts.initials(h.from))
         fromName.setText(Texts.sender(h.from))
         fromAddress.setText(h.from.headOption.filter(_.name.exists(_.trim.nonEmpty)).fold("")(a => s"<${a.mailbox}>"))
-        to.setText("An: " + Texts.addresses(h.to) + (if h.cc.nonEmpty then " · Kopie: " + Texts.addresses(h.cc) else ""))
+        to.setText {
+          val recipients = Texts.addresses(h.to)
+          val copies =
+            val recipients = Texts.addresses(h.cc)
+            if h.cc.nonEmpty then " · " + i18n"Cc: $recipients".now else ""
+          i18n"To: $recipients".now + copies
+        }
         date.setText(Texts.longDate(h.date))
         files.getChildren.setAll(h.attachments.map(attachment)*)
         files.setVisible(h.attachments.nonEmpty)
         files.setManaged(h.attachments.nonEmpty)
 
   private def attachment(a: AttachmentRow): Node =
-    val kind = label(Texts.extension(a.name, a.mimeType), "file-type")
+    val kind = mark(Texts.extension(a.name, a.mimeType), "file-type")
     val name = Label(if a.name.nonEmpty then a.name else a.mimeType)
-    val size = label(Texts.size(a.size), "file-size")
+    val size = mark(Texts.size(a.size), "file-size")
     val box  = HBox(kind, name, size)
     box.getStyleClass.add("attachment")
     box
@@ -457,7 +533,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       text.setWrapText(true)
       text.setMaxWidth(Double.MaxValue)
       HBox.setHgrow(text, Priority.ALWAYS)
-      val row = HBox(Glyphs("warning", 16, "warn"), text, button("Schließen")(workspace.dismiss(m)))
+      val row = HBox(Glyphs("warning", 16, "warn"), text, button(i18n"Close".now, kept = false)(workspace.dismiss(m)))
       row.getStyleClass.add("notice")
       row
     }
@@ -466,31 +542,39 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   private def listChanged(): Unit =
     listNote.setText(
-      if workspace.navigation.folder.get.isEmpty then "Kein Ordner gewählt"
-      else if workspace.messages.loading.get then "Lädt …"
-      else workspace.messages.error.get.fold("Keine Nachrichten")(Texts.of))
-    val folder = workspace.navigation.folder.get.flatMap(key =>
+      if workspace.navigation.folder.get.isEmpty then i18n"No folder selected".now
+      else if workspace.messages.loading.get then i18n"Loading…".now
+      else workspace.messages.error.get.fold(i18n"No messages".now)(Texts.of))
+    val shown = workspace.navigation.folder.get.flatMap(key =>
       folderItems.toArray.iterator.collectFirst { case f: FolderRow.Folder if f.key == key => f })
     val unified = workspace.navigation.folder.get.exists(_.unified)
-    listTitle.setText(if unified then Texts.AllInboxes else folder.fold("")(f => Texts.role(f.role, f.name)))
+    listTitle.setText(if unified then Texts.allInboxes else shown.fold("")(f => Texts.role(f.role, f.name)))
     val query = workspace.messages.query.get
     if query.isEmpty && searchField.getText.nonEmpty && !searchField.isFocused then searchField.clear()
     listMeta.setText(
       if query.nonEmpty then
-        s"${messageItems.size} Treffer für „$query“" + (if workspace.messages.searchingServer.get then " · Server wird durchsucht …" else "")
-      else if unified then "Alle Konten"
-      else folder.flatMap(f => accountName(f.key.account)).getOrElse(""))
+        val count = messageItems.size
+        i18n"$count results for “$query”".now + (if workspace.messages.searchingServer.get then " · " + i18n"Searching the server…".now else "")
+      else if unified then i18n"All accounts".now
+      else shown.flatMap(f => accountName(f.key.account)).getOrElse(""))
     activity.setText(
-      if workspace.fetching.running.get then "Postfach wird abgerufen …"
+      if workspace.fetching.running.get then i18n"Fetching mail…".now
       else if !workspace.messages.loading.get then workspace.fetching.last.get.fold("")(fetched)
-      else if unified then "Posteingänge werden abgeglichen …"
-      else folder.fold("Abgleich …")(f => s"${accountName(f.key.account).getOrElse("")}: ${Texts.role(f.role, f.name)} wird abgeglichen …"))
+      else if unified then i18n"Synchronizing inboxes…".now
+      else shown.fold(i18n"Synchronizing…".now) { f =>
+        val account = accountName(f.key.account).getOrElse("")
+        val folder  = Texts.role(f.role, f.name)
+        i18n"$account: synchronizing $folder…".now
+      })
 
-  /** "Abgerufen um 10:12", and which accounts failed; why is beside the account's name. */
+  /** "Fetched at 10:12", and which accounts failed; why is beside the account's name. */
   private def fetched(result: FetchResult): String =
     val failed = result.failed.map(id => accountName(id).getOrElse(id))
-    if failed.isEmpty then s"Abgerufen um ${Texts.clock(result.at.epochMillis)}"
-    else s"Abruf um ${Texts.clock(result.at.epochMillis)} fehlgeschlagen: ${failed.mkString(", ")}"
+    val time   = Texts.clock(result.at.epochMillis)
+    if failed.isEmpty then i18n"Fetched at $time".now
+    else
+      val accounts = failed.mkString(", ")
+      i18n"Fetching at $time failed: $accounts".now
 
   private def selected(): Option[MessageRow] = Option(messageList.getSelectionModel.getSelectedItem)
 
@@ -543,7 +627,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       Platform.runLater(() => promptLogin(a.account, a.name, text))
     }
     val states: Seq[Node] =
-      if accounts.isEmpty then Seq(Label("Kein Konto"))
+      if accounts.isEmpty then Seq(Label(i18n"No account".now))
       else accounts.map { a =>
         val (word, tone) = MailWindow.stateWord(a.status)
         val dot = Circle(4)
@@ -575,10 +659,10 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       i.setOnAction(_ => action)
       i
     val model  = workspace.accountsModel
-    val edit   = item("Konto bearbeiten …")(modal(AccountsDialog.editAccount(stage, theme, model, account)))
-    val remove = item("Konto entfernen …")(AccountsDialog.removeAccount(stage, theme, model, account, d => modal(d)))
+    val edit   = item(i18n"Edit account…".now)(modal(AccountsDialog.editAccount(stage, theme, model, account)))
+    val remove = item(i18n"Remove account…".now)(AccountsDialog.removeAccount(stage, theme, model, account, d => modal(d)))
     Seq(edit, remove).foreach(_.setDisable(!model.editable))
-    ContextMenu(edit, remove, SeparatorMenuItem(), item("Konten verwalten …")(manageAccounts()))
+    ContextMenu(edit, remove, SeparatorMenuItem(), item(i18n"Manage accounts…".now)(manageAccounts()))
 
   /** A click on a link in a message opens nothing by itself (11.8): JMail asks, then the system's browser opens it. */
   private def askLink(url: String): Unit =
@@ -597,21 +681,32 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       // One dialog may open over another, such as the login over the accounts.
       if modals == 0 then web.setBrowserVisible(true)
 
-  private def button(text: String)(action: => Unit): Button =
+  /** `kept`: the button stays in the window and follows its language; others go soon. */
+  private def button(text: => String, kept: Boolean = true)(action: => Unit): Button =
     val b = Button(text)
+    if kept then words(b.setText(text))
     b.setOnAction(_ => action)
     b
 
   /** A quiet button with a glyph and a tooltip, for bars (section 12: every glyph button has a name). */
-  private def quiet(glyph: String, name: String)(action: => Unit): Button =
+  private def quiet(glyph: String, name: => String)(action: => Unit): Button =
     val b = Button(null, Glyphs(glyph, 16))
     b.getStyleClass.add("quiet")
-    b.setTooltip(Tooltip(name))
-    b.setAccessibleText(name)
+    words {
+      b.setTooltip(Tooltip(name))
+      b.setAccessibleText(name)
+    }
     b.setOnAction(_ => action)
     b
 
-  private def label(text: String, style: String): Label =
+  /** A label of the window that follows its language. */
+  private def label(text: => String, styles: String*): Label =
+    val l = Label()
+    words(l.setText(text))
+    l.getStyleClass.addAll(styles*)
+    l
+
+  private def mark(text: String, style: String): Label =
     val l = Label(text)
     l.getStyleClass.add(style)
     l
@@ -686,8 +781,8 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
               state.getChildren.add(Glyphs(glyph, 13, tone))
             }
             a.status match
-              case AccountStatus.LoginNeeded(_) => state.getChildren.add(label("Anmeldung nötig", "account-state"))
-              case AccountStatus.Failed(_)      => state.getChildren.add(label("Fehler", "account-state", "danger"))
+              case AccountStatus.LoginNeeded(_) => state.getChildren.add(label(i18n"Login needed".now, "account-state"))
+              case AccountStatus.Failed(_)      => state.getChildren.add(label(i18n"Error".now, "account-state", "danger"))
               case _                            => ()
             box.setPadding(Insets(0, 0, 0, 8))
           case f: FolderRow.Folder =>
@@ -702,7 +797,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
           case all: FolderRow.All =>
             chevron.getChildren.clear()
             icon.getChildren.setAll(Glyphs("layers", 16, "folder-glyph"))
-            name.setText(Texts.AllInboxes)
+            name.setText(Texts.allInboxes)
             name.getStyleClass.setAll("label", "folder-name")
             box.setPadding(Insets(0, 0, 0, 8))
         setGraphic(box)
@@ -746,7 +841,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     HBox.setHgrow(lines, Priority.ALWAYS)
     private val line   = HBox(gutter, lines)
     // Above the first hit only the server found (7.9).
-    private val group  = Label("Vom Server")
+    private val group  = Label()
     group.getStyleClass.add("list-group")
     group.managedProperty().bind(group.visibleProperty())
     private val box    = VBox(group, line)
@@ -761,9 +856,10 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       else
         sender.setText(Texts.sender(row.from))
         when.setText(Texts.shortDate(row.date))
-        title.setText(if row.subject.nonEmpty then row.subject else "(kein Betreff)")
+        title.setText(if row.subject.nonEmpty then row.subject else Texts.noSubject)
         dot.setVisible(!row.seen)
         mark.setVisible(workspace.messages.unified.get)
+        group.setText(i18n"From the server".now)
         group.setVisible(getIndex == workspace.messages.serverFrom.get)
         mark.getStyleClass.setAll("account-mark", s"account-${accountIndex(row.account) % 6 + 1}")
         val reply: Seq[Node] = if row.answered then Seq(Glyphs("reply", 13, "muted")) else Nil
@@ -813,10 +909,12 @@ object MailWindow:
     case _                            => None
 
   /** The word and tone of an account in the status line (7.10): never colour alone. */
-  def stateWord(status: AccountStatus): (String, String) = status match
-    case AccountStatus.Connected      => "verbunden" -> "ok"
-    case AccountStatus.Connecting     => "verbindet …" -> "muted"
+  def stateWord(status: AccountStatus)(using I18nRuntime): (String, String) = status match
+    case AccountStatus.Connected      => i18n"connected".now -> "ok"
+    case AccountStatus.Connecting     => i18n"connecting…".now -> "muted"
     case AccountStatus.Idle           => "" -> "muted"
-    case AccountStatus.Offline(_, _)  => "ohne Netz" -> "muted"
-    case AccountStatus.LoginNeeded(_) => "Anmeldung nötig" -> "warn"
-    case AccountStatus.Failed(e)      => s"Fehler: ${Texts.errorText(e)}" -> "danger"
+    case AccountStatus.Offline(_, _)  => i18n"offline".now -> "muted"
+    case AccountStatus.LoginNeeded(_) => i18n"Login needed".now -> "warn"
+    case AccountStatus.Failed(e) =>
+      val detail = Texts.errorText(e)
+      i18n"Error: $detail".now -> "danger"

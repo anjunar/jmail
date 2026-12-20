@@ -10,6 +10,10 @@ val scalaV           = "3.9.0"
 val familyV          = "1.1.0" // the Scala EE family, the release Scala EE UI 1.1.0 and Ember are built on (3.4)
 val scalaTestVersion = "3.2.20"
 val ormV             = "1.1.0" // scala-ee-orm with SQLite (XR-M8)
+/** The languages of the view (Languages.all in modules/ui-desktop): the native image carries the JDK's date and number
+  * formats for them; a test of uiDesktop keeps the two together.
+  */
+val nativeImageLocales = Seq("en", "de", "es", "fr", "it", "nl", "pl", "pt", "sv", "tr", "cs", "ru", "uk", "ja", "ko", "zh")
 val emberV           = "3.5.0-SNAPSHOT" // the owner's editor (11.9, XR-M6), from the local Ivy repository
 
 ThisBuild / scalaVersion := scalaV
@@ -387,12 +391,12 @@ lazy val uiDesktop = project
   .settings(
     moduleName := "jmail-ui-desktop",
     testSettings,
-    libraryDependencies ++= openJfxDependencies :+ ("com.anjunar" %% "scala-ee-property-javafx" % familyV),
-    libraryDependencies ++= Seq("fx-document-control", "fx-ribbon", "actions", "icons", "document-formats")
+    libraryDependencies ++= openJfxDependencies ++ Seq("scala-ee-property-javafx", "scala-ee-ui-core").map(m => "com.anjunar" %% m % familyV),
+    libraryDependencies ++= Seq("fx-document-control", "fx-ribbon", "actions", "icons", "document-formats", "languages")
       .map(m => "com.anjunar" %% s"scala-ee-ui-ember-$m" % emberV),
     // The suites of the composer start the JavaFX toolkit: never in the sbt server.
     Test / fork := true,
-    Test / javaOptions += "--enable-native-access=ALL-UNNAMED",
+    Test / javaOptions ++= Seq("--enable-native-access=ALL-UNNAMED", s"-Djmail.nativeImageLocales=${nativeImageLocales.mkString(",")}"),
     // The colour tokens, the glyphs and the window icon come from the design (DESIGN.md, appendix B), as generated there: one source.
     Compile / resourceGenerators += Def.task {
       val design = (ThisBuild / baseDirectory).value / "docs" / "design"
@@ -462,7 +466,8 @@ lazy val appDesktop = project
       val arguments = work / "native-image.args"
       IO.writeLines(
         arguments,
-        Seq("-march=compatibility", "-H:+UnlockExperimentalVMOptions", "-H:+AddAllCharsets", "-H:IncludeLocales=de,en") ++
+        Seq("-march=compatibility", "-H:+UnlockExperimentalVMOptions", "-H:+AddAllCharsets",
+          "-H:IncludeLocales=" + nativeImageLocales.mkString(",")) ++
           windowsOptions ++ Seq(
           "-H:-UnlockExperimentalVMOptions",
           "-Djava.awt.headless=false",

@@ -73,10 +73,18 @@ object AccountState:
 
 @reflect
 final class GeneralSettings:
-  /** `system`, `de`, `en`. */
+  /** `system` or the code of a language of the view, such as `de` or `pt-BR` (12.9). */
   val locale = Property[String]("system")
   /** `system`, `light`, `dark`. */
   val theme  = Property[String]("system")
+
+object GeneralSettings:
+  /** The `locale` that follows the language of the system, also the default. */
+  val SystemLocale: String = "system"
+
+  /** Whether a `locale` setting follows the system (also when it is missing). */
+  def followsSystem(code: String | Null): Boolean =
+    code == null || code.isBlank || code.equalsIgnoreCase(SystemLocale)
 
 @reflect
 final class ReadingSettings:

@@ -34,6 +34,7 @@ final class DemoTour(started: Started, out: File):
       waitFor("browser host running", 30)(hostState.isInstanceOf[HostState.Running])
       say(s"host: $hostState")
       window = onFx(NativeWindow.handle(stage))
+      onFx(workspace.settings.general.get.locale.set("de")) // the tour presses buttons by their German names
       theme("light")
       waitFor("inbox listed", 30)(onFx(workspace.messages.rows.size > 0 && !workspace.messages.loading.get))
       say(s"inbox: ${onFx(workspace.messages.rows.size)} rows, more=${onFx(workspace.messages.more.get)}")
@@ -178,6 +179,16 @@ final class DemoTour(started: Started, out: File):
       pause(1500)
       say(s"after removing: ${onFx(workspace.folders.rows.snapshot.map(rowText).mkString(" | "))}")
       capture("16-account-removed")
+
+      // another language, at once
+      for code <- Seq("en", "pl", "ja", "de") do
+        onFx(workspace.settings.general.get.locale.set(code))
+        pause(800)
+        capture(s"23-language-$code")
+      pause(1500)
+      val config = java.nio.file.Files.readString(
+        java.nio.file.Path.of(System.getProperty(com.anjunar.jmail.platform.desktop.DesktopLocations.ProfileProperty), "config.json"))
+      say(s"the language is saved at once: ${config.linesIterator.find(_.contains("\"locale\"")).map(_.trim)}")
       say("tour done")
     catch case e: Throwable => say(s"tour failed: $e")
     finally

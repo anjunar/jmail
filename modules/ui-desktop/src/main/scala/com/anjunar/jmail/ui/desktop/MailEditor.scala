@@ -5,8 +5,9 @@ import javafx.scene.layout.Region
 
 import com.anjunar.jmail.presentation.Quoting
 import com.anjunar.scalaee.ui.component.Runtime
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 import com.anjunar.scalaee.ui.javafx.component.FxRuntime
-import ember.editor.actions.{ActionText, DocumentRibbon, DocumentViewOption, RibbonOptions}
+import ember.editor.actions.{DocumentRibbon, DocumentViewOption, RibbonOptions}
 import ember.editor.core.{Document, ExtensionResolver, NodeId, NodeIdGenerator, Point, RangeSelection, Schema}
 import ember.editor.document.DocumentProfile
 import ember.editor.fx.FxTheme
@@ -15,14 +16,15 @@ import ember.editor.fxdocumentcontrol.{FxDocumentEditor, FxDocumentEditorOptions
 import ember.editor.fxribbon.FxEditorRibbon
 import ember.editor.icons.EmberIcons
 import ember.editor.json.DocumentJson
+import ember.editor.languages.EditorLanguage
 import ember.editor.richtext.QuoteNode
 
-/** The editor of ember in the composer (11.9): one continuous text under the mail ribbon, in German. It is a component
-  * of Scala EE UI without a window of its own (`FxRuntime.mountRoot`); its node goes into the composer's scene like any
+/** The editor of ember in the composer (11.9): one continuous text under the mail ribbon, in the
+  * language JMail had when it opened. It is a component of Scala EE UI without a window of its own (`FxRuntime.mountRoot`); its node goes into the composer's scene like any
   * other. On the FX thread; `close` takes it down. `lost`: the HTML it was opened with has something the editor cannot
   * hold.
   */
-final class MailEditor private (private[desktop] val component: FxDocumentEditor, val lost: Boolean):
+final class MailEditor private (private[desktop] val component: FxDocumentEditor, val lost: Boolean)(using I18nRuntime):
   /** What stands in the window: the ribbon and the text below it. */
   def node: Region = component.node
 
@@ -60,8 +62,8 @@ final class MailEditor private (private[desktop] val component: FxDocumentEditor
     val blocks  = doc.childrenOf(root)
     val texts   = blocks.map(MailText.of(doc, component.options.profile.labels, _))
     val quote =
-      val first = blocks.indices.find(i => doc.node(blocks(i)).exists(_.isInstanceOf[QuoteNode]) || texts(i) == Quoting.ForwardHead)
-      first.fold(blocks.size)(i => if i > 0 && texts(i) != Quoting.ForwardHead && texts(i - 1).trim.endsWith("schrieb:") then i - 1 else i)
+      val first = blocks.indices.find(i => doc.node(blocks(i)).exists(_.isInstanceOf[QuoteNode]) || Quoting.isForwardHead(texts(i)))
+      first.fold(blocks.size)(i => if i > 0 && !Quoting.isForwardHead(texts(i)) && Quoting.isWroteLine(texts(i - 1)) then i - 1 else i)
     val place: Option[(Int, Boolean)] =
       if before == after then None
       else if before.nonEmpty then
@@ -89,7 +91,7 @@ object MailEditor:
   /** The editor for a document it gave before, else for the HTML of a draft, else for a plain text; or why there is
     * none.
     */
-  def open(document: Option[String], html: Option[String], text: String, dark: Boolean): Either[String, MailEditor] =
+  def open(document: Option[String], html: Option[String], text: String, dark: Boolean)(using I18nRuntime): Either[String, MailEditor] =
     for
       source <- document match
         case Some(d) => Right(d -> false)
@@ -118,8 +120,8 @@ object MailEditor:
       padding = Insets(18, 24, 18, 24))
 
   // A profile follows the session of its editor, so every editor has its own.
-  private def options(): FxDocumentEditorOptions = FxDocumentEditorOptions(
-    text = ActionText.German,
+  private def options()(using runtime: I18nRuntime): FxDocumentEditorOptions = FxDocumentEditorOptions(
+    text = EditorLanguage.text(runtime.locale.get.code),
     view = DocumentViewOption.FlowOnly,
     profile = DocumentProfile(),
     additions = Vector(FxEditorRibbon.addition(RibbonOptions().withBase(DocumentRibbon.mail).withIcons(EmberIcons))))

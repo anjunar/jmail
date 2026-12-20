@@ -12,14 +12,16 @@ import com.anjunar.jmail.browser.{BrowserHost, BrowserListener, BrowserProfile, 
 import com.anjunar.jmail.domain.Cancel
 import com.anjunar.jmail.presentation.{LoadState, LoadedPage, WebAnswer, WebContent, WebDocument, WebProfile, WebRequest, WebRules}
 import com.anjunar.jmail.spi.AppThread
+import com.anjunar.jmail.ui.desktop.i18n.RuntimeTexts.now
 import com.anjunar.scalaee.property.Subscription
+import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n}
 
 /** `webPane(content)` of the desktop (11.3, 11.5): binds the contract of a web view to a browser of the host, as a child
   * window over this placeholder. The placeholder reports place, size and scale in physical pixels of the window; the
   * browser follows. Every request of the page is decided here by [[WebRules]], on the worker the host service asks
   * on; navigation only ever reaches JMail as a click on a link. Without a running host it says so (11.7).
   */
-final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppThread) extends StackPane:
+final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppThread)(using I18nRuntime) extends StackPane:
   private val note = Label()
   note.getStyleClass.add("web-note")
   getChildren.add(note)
@@ -67,11 +69,18 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
       attach(scene.getWindow)
   )
 
-  host.watch {
+  private var hostState = Option.empty[HostState]
+  host.watch { state =>
+    hostState = Some(state)
+    relabel()
+  }
+
+  /** What the placeholder says about the browser, in the language of now. */
+  def relabel(): Unit = hostState.foreach {
     case HostState.Running(_, _)     => note.setText("")
     case HostState.Starting          => note.setText("")
-    case HostState.Failed(_, true)   => note.setText("Der Browser startet neu …")
-    case HostState.Failed(reason, _) => note.setText(s"Der Browser ist nicht verfügbar ($reason).")
+    case HostState.Failed(_, true)   => note.setText(i18n"The browser is restarting…".now)
+    case HostState.Failed(reason, _) => note.setText(i18n"The browser is not available ($reason).".now)
     case HostState.Stopped           => ()
   }
 

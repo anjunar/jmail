@@ -6,16 +6,19 @@ import javax.imageio.ImageIO
 import javafx.application.Platform
 import javafx.stage.Stage
 
+import com.anjunar.jmail.ui.desktop.i18n.Languages
 import com.anjunar.scalaee.property.Property
+import com.anjunar.scalaee.ui.i18n.I18nRuntime
 
 /** The composer window in light and dark, drawn by JavaFX itself into `<folder>/composer-{light,dark}.png`, and as plain
   * text into `composer-plain-{light,dark}.png`: only the scene of this window, never the screen.
-  * `uiDesktop/Test/runMain com.anjunar.jmail.ui.desktop.ComposerPreview <folder>`.
+  * `uiDesktop/Test/runMain com.anjunar.jmail.ui.desktop.ComposerPreview <folder> [language]`.
   */
 object ComposerPreview:
   def main(args: Array[String]): Unit =
     val out = File(args.headOption.getOrElse("target/preview"))
     out.mkdirs()
+    given I18nRuntime = Languages.createRuntime(Some(args.lift(1).getOrElse("de")))
     val finished = java.util.concurrent.CountDownLatch(1)
     Platform.startup { () =>
       try
