@@ -34,6 +34,9 @@ final class WorkspaceModel(
   val reader: ReaderModel         =
     ReaderModel(accounts, navigation, messages, state.settings.get.reading.get, state.trustedSenders, charsets, tasks, appThread)
 
+  /** "Abrufen": mail of every account, now. */
+  val fetching: FetchModel = FetchModel(accounts, navigation, clock, () => messages.refresh())
+
   private val noticesOf = ListProperty[Message]()
   private val keeper    = DraftKeeper(mail, tasks, appThread, log, noticesOf.add(_))
 
@@ -135,6 +138,7 @@ final class WorkspaceModel(
   def close(): Unit =
     subscriptions.foreach(_.close())
     subscriptions = Vector.empty
+    fetching.close()
     reader.close()
     messages.close()
     folders.close()

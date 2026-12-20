@@ -128,7 +128,7 @@ final class MessageListModel(
       sync(StepsPerRequest, shown)
 
   /** New mail and changed flags. */
-  def refresh(): Unit = sync(StepsPerRequest, shown)
+  def refresh(): Unit = sync(StepsPerRequest, shown, fresh = true)
 
   /** Searches the folders shown (10.8): the local index at once, then each server; empty ends the search. */
   def search(text: String): Unit =
@@ -254,7 +254,7 @@ final class MessageListModel(
 
   private def same(a: Target, b: Target): Boolean = a._1.id == b._1.id && a._2.id == b._2.id
 
-  private def sync(budget: Int, which: Vector[Target]): Unit =
+  private def sync(budget: Int, which: Vector[Target], fresh: Boolean = false): Unit =
     which.foreach { (session, folder) =>
       val key = session.id -> folder.id
       if !running(key) then
@@ -262,7 +262,7 @@ final class MessageListModel(
         loadingOf.set(true)
         val mine = generation
         def next(left: Int): Unit =
-          session.sync(folder, pageSize) { result =>
+          session.sync(folder, pageSize, fresh && left == budget) { result =>
             if mine == generation then
               result match
                 case Right(step) =>

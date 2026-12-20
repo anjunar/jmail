@@ -146,6 +146,25 @@ class ImapBackendSpec extends AnyFunSuite:
     }
   }
 
+  test("a new round brings new mail and changed flags first, while older messages are still to come") {
+    modes.foreach { (name, caps) =>
+      val s     = server(caps, 60)
+      val b     = backend(s)
+      val f     = inbox(b)
+      val first = b.changes(f, None, 10, Cancel.none)
+      val swept = b.changes(f, Some(first.next), 10, Cancel.none)
+      assert(swept.more, name)
+      s.deliver("INBOX", message(61))
+      s.setFlags("INBOX", 60, Set("\\Flagged"))
+      val stale = b.changes(f, Some(swept.next), 10, Cancel.none)
+      assert(!stale.created.exists(_.value == "61"), s"$name: the running round goes on with older mail")
+      val fresh = b.changes(f, Some(b.newRound(stale.next)), 10, Cancel.none)
+      assert(fresh.created.map(_.value) == Seq("61"), name)
+      val after = b.changes(f, Some(fresh.next), 10, Cancel.none)
+      assert(after.updated.exists(u => u.id.value == "60" && u.flags.system == SystemFlag.Flagged.bit), name)
+    }
+  }
+
   test("a round under many random changes ends where the server is") {
     modes.foreach { (name, caps) =>
       val random = scala.util.Random(42)

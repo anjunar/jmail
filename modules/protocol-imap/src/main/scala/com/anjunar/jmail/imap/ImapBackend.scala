@@ -172,6 +172,9 @@ final class ImapBackend(
       case None    => step(s, sel, uidNext, initial(sel, uidNext), math.max(1, limit), cancel)
   }
 
+  /** A token that has not been swept selects the folder again and passes over flags and expunges. */
+  override def newRound(token: SyncToken): SyncToken = ImapToken.decode(token).fold(token)(_.copy(swept = false).encode)
+
   private def initial(sel: Selected, uidNext: Long): ImapToken =
     ImapToken(
       uidValidity = sel.uidValidity.getOrElse(0L),

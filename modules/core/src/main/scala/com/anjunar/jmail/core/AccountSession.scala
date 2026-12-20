@@ -142,7 +142,9 @@ final class AccountSession(
     )
     refreshFolders()
 
-  def refreshFolders(): Unit =
+  def refreshFolders(): Unit = list(_ => ())
+
+  private def list(done: Either[MailError, Unit] => Unit): Unit =
     call { b =>
       val listing = b.folders(cancel)
       try mail.write(MailIndex.list(id, listing.folders))
@@ -156,7 +158,29 @@ final class AccountSession(
         flushOperations()
         flushOutbox()
         startWatch()
-      case Left(_) => ()
+        done(Right(()))
+      case Left(error) => done(Left(error))
+    }
+
+  /** The user asks for mail now: connects at once if need be, lists the folders, sends what waits, and syncs the inbox
+    * and `also` (the folder on screen). `done` comes once, with the first error.
+    */
+  def fetch(also: Option[String])(done: Either[MailError, Unit] => Unit): Unit =
+    cancelRetry()
+    failures = 0
+    list {
+      case Left(error) => done(Left(error))
+      case Right(_)    =>
+        def steps(folder: RemoteFolder, left: Int, rest: List[RemoteFolder]): Unit =
+          sync(folder, HintLimit, fresh = left == FetchSteps) {
+            case Right(step) if step.more && left > 1 => steps(folder, left - 1, rest)
+            case Right(_)                             => next(rest)
+            case Left(error)                          => done(Left(error))
+          }
+        def next(which: List[RemoteFolder]): Unit = which match
+          case folder :: rest => steps(folder, FetchSteps, rest)
+          case Nil            => done(Right(()))
+        next(folders.snapshot.filter(f => f.role == FolderRole.Inbox || (f.selectable && also.contains(f.id))).toList)
     }
 
   // --- new mail (10.7) ---------------------------------------------------------------------------------------------
@@ -228,7 +252,7 @@ final class AccountSession(
     if hintSyncing then hintAgain = true
     else
       hintSyncing = true
-      sync(folder, HintLimit) { result =>
+      sync(folder, HintLimit, fresh = steps == HintSteps) { result =>
         hintSyncing = false
         val more  = result.exists(_.more) && steps > 1
         val again = hintAgain
@@ -529,13 +553,14 @@ final class AccountSession(
 
   /** One step of a folder's sync into the store (10.3, 10.4): the changes since the folder's token, the envelopes of
     * what is new, all with the next token in one transaction. The first step brings the newest messages, the next
-    * ones older messages and what changed; the store's bus tells the list.
+    * ones older messages and what changed; the store's bus tells the list. `fresh` asks for new mail first, even while
+    * older messages are still to come.
     */
-  def sync(folder: RemoteFolder, limit: Int)(done: Either[MailError, SyncStep] => Unit): Unit =
+  def sync(folder: RemoteFolder, limit: Int, fresh: Boolean = false)(done: Either[MailError, SyncStep] => Unit): Unit =
     call { b =>
       val local      = mail.write(MailIndex.folder(id, folder))
       val (token, _) = mail.read(MailIndex.syncState(local))
-      val batch      = b.changes(folder, token, limit, cancel)
+      val batch      = b.changes(folder, if fresh then token.map(b.newRound) else token, limit, cancel)
       val envelopes  = if batch.created.isEmpty then Nil else b.envelopes(folder, batch.created, cancel)
       mail.write(MailIndex.apply(local,
         FolderChanges(envelopes, batch.updated, batch.destroyed, batch.next, batch.more, batch.reset)))
@@ -733,6 +758,8 @@ object AccountSession:
   /** A hint syncs this many envelopes per step, at most `HintSteps` steps. */
   final val HintLimit = 200
   final val HintSteps = 5
+  /** Steps per folder when the user fetches mail: new mail, what changed, a page of older messages. */
+  final val FetchSteps = 3
 
   final val FirstRetryMillis = 2000L
   final val MaxRetryMillis   = 300000L

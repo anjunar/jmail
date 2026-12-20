@@ -183,6 +183,10 @@ trait MailBackend:
   def capabilities: BackendCapabilities
   def folders(cancel: Cancel): FolderListing
   def changes(folder: RemoteFolder, since: Option[SyncToken], limit: Int, cancel: Cancel): ChangeBatch
+  /** The token with which the next `changes` asks the server anew, for new mail first, even when the round of `token`
+    * still has older messages to bring.
+    */
+  def newRound(token: SyncToken): SyncToken = token
   def envelopes(folder: RemoteFolder, ids: Seq[RemoteId], cancel: Cancel): Seq[RemoteEnvelope]
   def content(folder: RemoteFolder, id: RemoteId, part: PartPath, sink: ByteSink, cancel: Cancel): Unit
   def perform(operations: Seq[RemoteOperation], cancel: Cancel): Seq[OperationOutcome]

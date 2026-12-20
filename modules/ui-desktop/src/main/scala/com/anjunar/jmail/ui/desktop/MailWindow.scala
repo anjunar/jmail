@@ -14,8 +14,8 @@ import javafx.stage.Stage
 import com.anjunar.jmail.browser.BrowserHost
 import com.anjunar.jmail.core.AccountStatus
 import com.anjunar.jmail.domain.FolderRole
-import com.anjunar.jmail.presentation.{AttachmentRow, ComposeKind, ComposerModel, ComposerState, FolderRow, MessageRow, ReaderHeader,
-  WorkspaceModel}
+import com.anjunar.jmail.presentation.{AttachmentRow, ComposeKind, ComposerModel, ComposerState, FetchResult, FolderRow, MessageRow,
+  ReaderHeader, WorkspaceModel}
 import com.anjunar.jmail.spi.AppThread
 import com.anjunar.scalaee.property.Subscription
 import com.anjunar.scalaee.property.javafx.*
@@ -100,7 +100,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       workspace.messages.search("")
   }
   private val listHead = HBox(8, listTitle, listMeta, grow(), searchField,
-    quiet("reload", "Aktualisieren (F5)")(workspace.messages.refresh()))
+    quiet("reload", "Diesen Ordner aktualisieren")(workspace.messages.refresh()))
   listHead.setAlignment(Pos.CENTER_LEFT)
   listHead.getStyleClass.add("card-head")
   private val listCard = VBox(listHead, messageList)
@@ -199,9 +199,11 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   private val brand = StackPane(Glyphs("mail", 16))
   brand.getStyleClass.add("brand")
+  private val fetchButton = quiet("sync", "Postfach aller Konten abrufen (F5)")(workspace.fetching.fetch())
+  fetchButton.setText("Abrufen")
   private val topBar = HBox(brand, menus(), grow(),
     quiet("compose", "Neue Nachricht (Strg+N)")(compose(ComposeKind.New)),
-    quiet("sync", "Alle Konten abgleichen")(workspace.messages.refresh()),
+    fetchButton,
     quiet("plus", "Konto hinzufügen …")(addAccount()))
   topBar.getStyleClass.add("top-bar")
 
@@ -240,6 +242,11 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   subscriptions :+= workspace.notices.onChange(_ => showNotices())
   subscriptions :+= workspace.messages.loading.observe(_ => listChanged())
   subscriptions :+= workspace.messages.error.observe(_ => listChanged())
+  subscriptions :+= workspace.fetching.running.observe { running =>
+    fetchButton.setDisable(running)
+    fetchButton.setText(if running then "Wird abgerufen …" else "Abrufen")
+    listChanged()
+  }
   subscriptions :+= workspace.messages.query.observe(_ => listChanged())
   subscriptions :+= workspace.messages.searchingServer.observe(_ => listChanged())
   subscriptions :+= workspace.messages.rows.onChange(_ => if workspace.messages.query.get.nonEmpty then listChanged())
@@ -301,9 +308,9 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       Menu("HTML-Post im dunklen Thema", null,
         mailLook("Papier", "paper"), mailLook("Gedimmt", "dimmed"), mailLook("Dunkel", "dark")))
 
-    val refresh = MenuItem("Ordner abgleichen")
+    val refresh = MenuItem("Postfach abrufen")
     refresh.setAccelerator(KeyCombination.keyCombination("F5"))
-    refresh.setOnAction(_ => workspace.messages.refresh())
+    refresh.setOnAction(_ => workspace.fetching.fetch())
     def command(text: String, keys: String)(action: MessageRow => Unit): MenuItem =
       val item = MenuItem(text)
       item.setAccelerator(KeyCombination.keyCombination(keys))
@@ -451,9 +458,16 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       else if unified then "Alle Konten"
       else folder.flatMap(f => accountName(f.key.account)).getOrElse(""))
     activity.setText(
-      if !workspace.messages.loading.get then ""
+      if workspace.fetching.running.get then "Postfach wird abgerufen …"
+      else if !workspace.messages.loading.get then workspace.fetching.last.get.fold("")(fetched)
       else if unified then "Posteingänge werden abgeglichen …"
       else folder.fold("Abgleich …")(f => s"${accountName(f.key.account).getOrElse("")}: ${Texts.role(f.role, f.name)} wird abgeglichen …"))
+
+  /** "Abgerufen um 10:12", and which accounts failed; why is beside the account's name. */
+  private def fetched(result: FetchResult): String =
+    val failed = result.failed.map(id => accountName(id).getOrElse(id))
+    if failed.isEmpty then s"Abgerufen um ${Texts.clock(result.at.epochMillis)}"
+    else s"Abruf um ${Texts.clock(result.at.epochMillis)} fehlgeschlagen: ${failed.mkString(", ")}"
 
   private def selected(): Option[MessageRow] = Option(messageList.getSelectionModel.getSelectedItem)
 
