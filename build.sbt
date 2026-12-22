@@ -20,7 +20,7 @@ ThisBuild / scalaVersion := scalaV
 ThisBuild / organization := "com.anjunar"
 // Reflection of the same release (project/plugins.sbt): api, runtime and compiler plugin from one release.
 ThisBuild / reflectionVersion := familyV
-ThisBuild / version      := "0.1.0-SNAPSHOT"
+ThisBuild / version      := "1.0.0"
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-encoding", "UTF-8")
 // ScalaTest 3.2.20 was built against Scala Native 0.5.10; 0.5.x is binary compatible within the series.
 ThisBuild / libraryDependencySchemes += "org.scala-native" % "test-interface_native0.5_3" % VersionScheme.Always

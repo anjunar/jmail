@@ -4,7 +4,7 @@ An email client for the desktop, written in Scala 3 and JavaFX. It reads and sen
 
 ![JMail: folders, message list and an HTML message with an attachment](docs/screenshots/inbox-light.png)
 
-JMail is in early development (0.1.0). There is no release to download yet. It is developed and used on Windows; the Linux and macOS versions are new and hardly tried.
+Installers for Windows, Linux and macOS are on the [releases page](https://github.com/anjunar/jmail/releases). JMail is developed and used on Windows; the Linux and macOS versions are new and hardly tried.
 
 ## Features
 
