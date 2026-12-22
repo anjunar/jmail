@@ -8,11 +8,11 @@ import javafx.application.Platform
 import com.anjunar.jmail.browser.{BrowserHost, BrowserHostProcess, HostState}
 import com.anjunar.jmail.domain.Timestamp
 import com.anjunar.jmail.mime.{MimeCharsets, MimeParser}
-import com.anjunar.jmail.platform.desktop.{DesktopLocations, WindowsNotifier}
+import com.anjunar.jmail.platform.desktop.{Desktop, DesktopLocations, SessionBus, WindowsNotifier}
 import com.anjunar.jmail.presentation.ComposeKind
 import com.anjunar.jmail.state.{AccountState, Identity, PasswordAuth, Security, ServerSettings, StateStore}
 import com.anjunar.jmail.store.{DraftFile, LocalDraft, LocalDrafts, Outbox}
-import com.anjunar.jmail.ui.desktop.{ComposerTrial, Texts, Theme, UnreadBadge, WindowFrame}
+import com.anjunar.jmail.ui.desktop.{ComposerTrial, NativeWindow, Texts, Theme, UnreadBadge, WindowFrame}
 import com.anjunar.jmail.ui.desktop.i18n.Languages
 import com.anjunar.scalaee.cdi.se.SeContainerInitializer
 import com.anjunar.scalaee.orm.sql
@@ -22,8 +22,9 @@ import com.anjunar.scalaee.ui.i18n.I18nRuntime
   * then JavaFX. Handing the arguments to a running instance, `mailto:` and `.eml` come with phase 3; a second instance
   * today opens read-only (the lock of the state store). `--smoke-test <folder>` checks the delivered program without a
   * main window (14.5): container, state, the local store with its schema, the theme's resources, the composer with its
-  * editor up to the outbox, the way back from a notification, the number on the button in the taskbar
-  * and the browser host.
+  * editor up to the outbox, and what this system has of these: the way back from a notification, the number on the button
+  * in the taskbar, the session bus and the browser host. `JMAIL_SMOKE_WITHOUT=browser` leaves the browser out, for a build
+  * in a container, where Chromium's sandbox cannot start; the package is then tried outside of it.
   */
 object Main:
   def main(args: Array[String]): Unit =
@@ -97,12 +98,16 @@ object SmokeTest:
           require(shown.distinct.size == Languages.all.size, s"languages that look the same: $shown")
         }
         step("composer")(composer(beans))
-        step("notifications") {
+        if Desktop.current == Desktop.Linux then
+          step("session bus")(SessionBus.connect() match
+            case Some(bus) => bus.close()
+            case None      => System.out.println("smoke: no session bus here"))
+        if Desktop.current == Desktop.Windows then step("notifications") {
           val clicked = CountDownLatch(1)
           WindowsNotifier(beans.tasks, beans.log).probe(() => clicked.countDown())
           require(clicked.await(10, TimeUnit.SECONDS), "a click on a notification does not arrive")
         }
-        step("unread number") {
+        if Desktop.current == Desktop.Windows then step("unread number") {
           val tried = CompletableFuture[Unit]()
           Platform.runLater { () =>
             try { UnreadBadge.probe(); val _ = tried.complete(()) }
@@ -111,7 +116,9 @@ object SmokeTest:
           try tried.get(20, TimeUnit.SECONDS)
           catch case e: ExecutionException => throw e.getCause
         }
-        step("browser host") {
+        if !NativeWindow.embeds || Option(System.getenv("JMAIL_SMOKE_WITHOUT")).contains("browser") then
+          System.out.println("smoke: browser host left out")
+        else step("browser host") {
           val host = BrowserHost(BrowserHostProcess.launcher(JMailApp.hostExecutable()), beans.tasks, beans.appThread,
             beans.log, Locale.getDefault.toLanguageTag)
           val running = CountDownLatch(1)

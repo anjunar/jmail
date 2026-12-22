@@ -238,5 +238,6 @@ object Turkish extends Translation:
     i18n"Show all $count messages" -> "{count} iletinin tümünü göster",
     i18n"Show less" -> "Daha az göster",
     i18n"The browser is restarting…" -> "Tarayıcı yeniden başlatılıyor…",
-    i18n"The browser is not available ($reason)." -> "Tarayıcı kullanılamıyor ({reason})."
+    i18n"The browser is not available ($reason)." -> "Tarayıcı kullanılamıyor ({reason}).",
+    i18n"JMail shows the text of the email." -> "JMail e-postanın metnini gösteriyor."
   )

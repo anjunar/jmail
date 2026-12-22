@@ -238,5 +238,6 @@ object Spanish extends Translation:
     i18n"Show all $count messages" -> "Mostrar los {count} mensajes",
     i18n"Show less" -> "Mostrar menos",
     i18n"The browser is restarting…" -> "El navegador se está reiniciando…",
-    i18n"The browser is not available ($reason)." -> "El navegador no está disponible ({reason})."
+    i18n"The browser is not available ($reason)." -> "El navegador no está disponible ({reason}).",
+    i18n"JMail shows the text of the email." -> "JMail muestra el texto del correo."
   )

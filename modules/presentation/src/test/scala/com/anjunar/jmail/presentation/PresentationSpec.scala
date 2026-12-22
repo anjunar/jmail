@@ -47,6 +47,9 @@ final class PresentationSpec extends AnyFunSuite:
     assert(blocked.hasRemoteContent)
     val allowed = MailDocument.page(MailDocument.Body.Html(html), "m1", RemoteContentPolicy.ImagesAllowed)
     assert(allowed.html.contains("img-src jmail-msg: data: https:;"))
+    assert(MailDocument.text(blocked.html).startsWith("<") == false)
+    val plain = "Hallo\n  eingerückt <x>\n\n> zitiert\n>> tiefer\n>\n> wieder\nhttps://example.org/a?b=1&c=2 Ende"
+    assert(MailDocument.text(MailDocument.page(MailDocument.Body.Plain(plain), "m1", RemoteContentPolicy.Blocked).html) == plain)
     assert(!MailDocument.hasRemote("""<a href="https://example.org">x</a><div style="background:url(jmail-msg://m/cid/a)">"""))
     assert(MailDocument.hasRemote("""<td background="//cdn.example/bg.png">"""))
     assert(MailDocument.hasRemote("""<div style="background: url( 'http://x/y.png' )">"""))

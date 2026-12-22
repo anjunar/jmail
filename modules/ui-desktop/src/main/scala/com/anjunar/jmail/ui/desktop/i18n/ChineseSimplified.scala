@@ -238,5 +238,6 @@ object ChineseSimplified extends Translation:
     i18n"Show all $count messages" -> "显示全部 {count} 封邮件",
     i18n"Show less" -> "收起",
     i18n"The browser is restarting…" -> "浏览器正在重新启动…",
-    i18n"The browser is not available ($reason)." -> "浏览器不可用 ({reason})。"
+    i18n"The browser is not available ($reason)." -> "浏览器不可用 ({reason})。",
+    i18n"JMail shows the text of the email." -> "JMail 显示邮件的文本。"
   )

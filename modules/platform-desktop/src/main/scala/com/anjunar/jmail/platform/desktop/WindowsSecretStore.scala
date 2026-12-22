@@ -6,15 +6,13 @@ import java.nio.charset.StandardCharsets.UTF_16LE
 
 import com.anjunar.jmail.domain.{MailError, MailException}
 import com.anjunar.jmail.spi.SecretStore
-import com.anjunar.scalaee.cdi.context.ApplicationScoped
 
 /** Secrets in the Windows Credential Manager (13.1, 14.2), as generic credentials of this user on this machine, under
   * `JMail:<key>`. The value is the secret as UTF-16, as Windows' own tools show it. Interim on advapi32 directly; with
   * jmail_native the same calls move there, together with the DPAPI file for values beyond the manager's 2560 bytes.
   * Every buffer that held the secret is overwritten before it is let go.
   */
-@ApplicationScoped
-class WindowsSecretStore extends SecretStore:
+final class WindowsSecretStore extends SecretStore:
   import WindowsSecretStore.*
   import WindowsDowncalls as D
 

@@ -99,7 +99,7 @@ trait Clock:
 final case class Notification(title: String, text: String)
 
 /** Notifications of the system (13.1). Neither method blocks, and neither fails: a system that shows nothing is no
-  * reason to stop. Actions come later; the number on the icon of the taskbar is the view's (10.7).
+  * reason to stop. Actions come later.
   */
 @reflect
 trait Notifier:
@@ -108,6 +108,11 @@ trait Notifier:
 
   /** Takes back what is shown. */
   def withdraw(): Unit
+
+  /** The number of unread messages on the program's icon (10.7), 0 for none, where the desktop takes it from the program.
+    * Windows takes it from the window: there it is the view's.
+    */
+  def unread(count: Int): Unit = ()
 
 enum LogLevel:
   case Debug, Info, Warn, Error

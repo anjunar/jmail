@@ -238,5 +238,6 @@ object Swedish extends Translation:
     i18n"Show all $count messages" -> "Visa alla {count} meddelanden",
     i18n"Show less" -> "Visa färre",
     i18n"The browser is restarting…" -> "Webbläsaren startar om…",
-    i18n"The browser is not available ($reason)." -> "Webbläsaren är inte tillgänglig ({reason})."
+    i18n"The browser is not available ($reason)." -> "Webbläsaren är inte tillgänglig ({reason}).",
+    i18n"JMail shows the text of the email." -> "JMail visar e-postmeddelandets text."
   )

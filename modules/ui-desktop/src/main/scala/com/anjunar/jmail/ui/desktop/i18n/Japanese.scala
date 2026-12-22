@@ -238,5 +238,6 @@ object Japanese extends Translation:
     i18n"Show all $count messages" -> "{count} 件のメッセージをすべて表示",
     i18n"Show less" -> "表示を減らす",
     i18n"The browser is restarting…" -> "ブラウザーを再起動しています…",
-    i18n"The browser is not available ($reason)." -> "ブラウザーを利用できません ({reason})。"
+    i18n"The browser is not available ($reason)." -> "ブラウザーを利用できません ({reason})。",
+    i18n"JMail shows the text of the email." -> "JMail はメールの本文をテキストで表示しています。"
   )

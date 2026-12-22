@@ -240,5 +240,6 @@ object German extends Translation:
     i18n"Show all $count messages" -> "Alle {count} Nachrichten anzeigen",
     i18n"Show less" -> "Weniger anzeigen",
     i18n"The browser is restarting…" -> "Der Browser startet neu …",
-    i18n"The browser is not available ($reason)." -> "Der Browser ist nicht verfügbar ({reason})."
+    i18n"The browser is not available ($reason)." -> "Der Browser ist nicht verfügbar ({reason}).",
+    i18n"JMail shows the text of the email." -> "JMail zeigt den Text der E-Mail."
   )

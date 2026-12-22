@@ -2,15 +2,15 @@ package com.anjunar.jmail.ui.desktop
 
 import javafx.beans.value.ChangeListener
 import javafx.geometry.Bounds as FxBounds
-import javafx.scene.control.Label
+import javafx.scene.control.{Label, TextArea}
 import javafx.scene.input.{KeyCode, KeyEvent}
-import javafx.scene.layout.StackPane
+import javafx.scene.layout.{Priority, StackPane, VBox}
 import javafx.stage.{Stage, Window}
 
 import com.anjunar.jmail.browser.{BrowserHost, BrowserListener, BrowserProfile, BrowserView, Bounds, HostState, ResourceAnswer, ResourceRequest,
   UnhandledKey}
 import com.anjunar.jmail.domain.Cancel
-import com.anjunar.jmail.presentation.{LoadState, LoadedPage, WebAnswer, WebContent, WebDocument, WebProfile, WebRequest, WebRules}
+import com.anjunar.jmail.presentation.{LoadState, LoadedPage, MailDocument, WebAnswer, WebContent, WebDocument, WebProfile, WebRequest, WebRules}
 import com.anjunar.jmail.spi.AppThread
 import com.anjunar.jmail.ui.desktop.i18n.RuntimeTexts.now
 import com.anjunar.scalaee.property.Subscription
@@ -19,12 +19,23 @@ import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n}
 /** `webPane(content)` of the desktop (11.3, 11.5): binds the contract of a web view to a browser of the host, as a child
   * window over this placeholder. The placeholder reports place, size and scale in physical pixels of the window; the
   * browser follows. Every request of the page is decided here by [[WebRules]], on the worker the host service asks
-  * on; navigation only ever reaches JMail as a click on a link. Without a running host it says so (11.7).
+  * on; navigation only ever reaches JMail as a click on a link. Where no browser can run (macOS, which takes no window of
+  * another process; a host that does not start) it shows the text of the page and says so (11.7).
   */
 final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppThread)(using I18nRuntime) extends StackPane:
   private val note = Label()
   note.getStyleClass.add("web-note")
-  getChildren.add(note)
+  private val text       = TextArea()
+  private val withoutWeb = Label()
+  private val asText     = VBox(withoutWeb, text)
+  text.setEditable(false)
+  text.setWrapText(true)
+  text.getStyleClass.add("web-text")
+  withoutWeb.getStyleClass.add("web-text-note")
+  withoutWeb.setWrapText(true)
+  VBox.setVgrow(text, Priority.ALWAYS)
+  asText.setVisible(false)
+  getChildren.addAll(note, asText)
   getStyleClass.add("web-pane")
   setMinSize(0, 0)
 
@@ -76,13 +87,27 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
   }
 
   /** What the placeholder says about the browser, in the language of now. */
-  def relabel(): Unit = hostState.foreach {
-    case HostState.Running(_, _)     => note.setText("")
-    case HostState.Starting          => note.setText("")
-    case HostState.Failed(_, true)   => note.setText(i18n"The browser is restarting…".now)
-    case HostState.Failed(reason, _) => note.setText(i18n"The browser is not available ($reason).".now)
-    case HostState.Stopped           => ()
-  }
+  def relabel(): Unit =
+    hostState.foreach {
+      case HostState.Running(_, _)     => note.setText("")
+      case HostState.Starting          => note.setText("")
+      case HostState.Failed(_, true)   => note.setText(i18n"The browser is restarting…".now)
+      case HostState.Failed(reason, _) =>
+        note.setText("")
+        withoutWeb.setText(i18n"The browser is not available ($reason).".now + " " + i18n"JMail shows the text of the email.".now)
+      case HostState.Stopped           => ()
+    }
+    if !NativeWindow.embeds then withoutWeb.setText(i18n"JMail shows the text of the email.".now)
+    readAsText()
+
+  /** Whether no browser will come: the text of the page takes its place. */
+  private def noBrowser: Boolean = !NativeWindow.embeds || hostState.exists { case HostState.Failed(_, retry) => !retry; case _ => false }
+
+  private def readAsText(): Unit =
+    val shown = Option.when(noBrowser)(page).flatten
+    asText.setVisible(shown.isDefined)
+    val words = shown.fold("")(p => MailDocument.text(p.html))
+    if text.getText != words then text.setText(words)
 
   private var pressed = Option.empty[Int]
 
@@ -140,9 +165,11 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
       page = Some(next)
       view.foreach(_.load(next.url))
       refresh()
+      readAsText()
     case WebDocument.Blank =>
       page = None
       refresh()
+      readAsText()
       view.foreach(_.load("about:blank")) // the last message leaves the renderer
     case WebDocument.Address(_) => () // the profile `web` comes with phase 5
 

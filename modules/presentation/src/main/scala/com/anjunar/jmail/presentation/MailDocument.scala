@@ -49,8 +49,26 @@ object MailDocument:
         val mapped = mapCid(text, base + "cid/")
         Prepared(shell(remote, look, plain = false) + mapped, hasRemote(mapped))
       case Body.Plain(text) =>
-        Prepared(shell(remote, look, plain = true) + "<div class=\"jmail-plain\">" + plainToHtml(text) + "</div>",
+        Prepared(shell(remote, look, plain = true) + PlainStart + plainToHtml(text) + "</div>",
           hasRemoteContent = false)
+
+  private final val PlainStart = "<div class=\"jmail-plain\">"
+
+  /** The text of a page made here, for a view without a browser: a text message as it was written, HTML mail without its
+    * tags.
+    */
+  def text(page: String): String =
+    val at = page.indexOf(PlainStart)
+    if at < 0 then Quoting.htmlText(page)
+    else
+      var depth = 0
+      page.substring(at + PlainStart.length).stripSuffix("</div>").split("\n", -1).toVector.map { line =>
+        // the quotes open and close at the start of a line (plainToHtml)
+        depth += "<blockquote>".r.findAllIn(line).size - "</blockquote>".r.findAllIn(line).size
+        val rest  = line.replace("<blockquote>", "").replace("</blockquote>", "")
+        val words = rest.takeWhile(_ == ' ') + Quoting.htmlText(rest)
+        if depth == 0 then words else if words.isEmpty then ">" * depth else ">" * depth + " " + words
+      }.mkString("\n").stripTrailing
 
   /** The Content Security Policy of a mail page (11.8): no script, no frames, images only from the message (and from
     * `https` once allowed). It goes into the page and, from the binding of the engine, into the response header.

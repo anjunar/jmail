@@ -369,6 +369,12 @@
 .table { -fx-background-color: -jm-well; -fx-background-radius: 0 0 7 7; -fx-padding: 12; }
 .web-pane { -fx-background-color: -jm-line, -jm-paper; -fx-background-insets: 0, 1; }
 .web-note { -fx-text-fill: -jm-muted; }
+/* without a browser: the text of the mail, on the panel of the theme */
+.web-text-note { -fx-text-fill: -jm-muted; -fx-padding: 8 12 8 12; }
+.text-area.web-text, .text-area.web-text:focused {
+  -fx-background-color: -jm-panel; -fx-background-insets: 0; -fx-background-radius: 0; -fx-font-size: 14px;
+}
+.text-area.web-text .content { -fx-padding: 16 24 16 24; -fx-background-radius: 0; }
 
 .reader-empty { -fx-spacing: 8; -fx-alignment: center; }
 .reader-empty .empty-title { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 15px; }

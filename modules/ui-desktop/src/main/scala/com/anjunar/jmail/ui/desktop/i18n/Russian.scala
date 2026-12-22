@@ -238,5 +238,6 @@ object Russian extends Translation:
     i18n"Show all $count messages" -> "Показать все письма ({count})",
     i18n"Show less" -> "Показать меньше",
     i18n"The browser is restarting…" -> "Браузер перезапускается…",
-    i18n"The browser is not available ($reason)." -> "Браузер недоступен ({reason})."
+    i18n"The browser is not available ($reason)." -> "Браузер недоступен ({reason}).",
+    i18n"JMail shows the text of the email." -> "JMail показывает текст письма."
   )

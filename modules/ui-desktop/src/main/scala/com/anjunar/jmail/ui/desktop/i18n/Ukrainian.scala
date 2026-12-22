@@ -238,5 +238,6 @@ object Ukrainian extends Translation:
     i18n"Show all $count messages" -> "Показати всі листи ({count})",
     i18n"Show less" -> "Показати менше",
     i18n"The browser is restarting…" -> "Браузер перезапускається…",
-    i18n"The browser is not available ($reason)." -> "Браузер недоступний ({reason})."
+    i18n"The browser is not available ($reason)." -> "Браузер недоступний ({reason}).",
+    i18n"JMail shows the text of the email." -> "JMail показує текст листа."
   )

@@ -238,5 +238,6 @@ object Czech extends Translation:
     i18n"Show all $count messages" -> "Zobrazit všechny zprávy ({count})",
     i18n"Show less" -> "Zobrazit méně",
     i18n"The browser is restarting…" -> "Prohlížeč se restartuje…",
-    i18n"The browser is not available ($reason)." -> "Prohlížeč není dostupný ({reason})."
+    i18n"The browser is not available ($reason)." -> "Prohlížeč není dostupný ({reason}).",
+    i18n"JMail shows the text of the email." -> "JMail zobrazuje text e-mailu."
   )

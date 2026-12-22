@@ -13,7 +13,7 @@ import javax.imageio.ImageIO
 import com.anjunar.jmail.core.DefaultAccounts
 import com.anjunar.jmail.domain.Cancel
 import com.anjunar.jmail.imap.ImapBackendFactory
-import com.anjunar.jmail.platform.desktop.{DesktopAppFiles, DesktopLocations, DesktopLog, WindowsNotifier}
+import com.anjunar.jmail.platform.desktop.{DesktopAppFiles, DesktopLocations, DesktopLog, DesktopNotifier}
 import com.anjunar.jmail.platform.jvm.{JcaCrypto, JvmCharsets, JvmTasks, SystemClock}
 import com.anjunar.jmail.presentation.DefaultViewModels
 import com.anjunar.jmail.sasl.{LoginMechanism, PlainMechanism, ScramSha256Mechanism}
@@ -74,7 +74,7 @@ object DemoMain:
           Reflection.of[SystemClock],
           Reflection.of[DesktopAppFiles],
           Reflection.of[DesktopLog],
-          Reflection.of[WindowsNotifier],
+          Reflection.of[DesktopNotifier],
           Reflection.of[FxAppThread],
           Reflection.of[com.anjunar.jmail.store.SqliteMailStore])
         .mock[TransportConnector](Serialized(server))

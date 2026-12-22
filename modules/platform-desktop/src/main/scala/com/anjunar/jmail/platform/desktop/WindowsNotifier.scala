@@ -8,17 +8,15 @@ import scala.util.control.NonFatal
 
 import com.anjunar.jmail.domain.{MailError, MailException}
 import com.anjunar.jmail.spi.{Log, LogLevel, Notification, Notifier, Tasks}
-import com.anjunar.scalaee.cdi.context.ApplicationScoped
 
 /** Notifications of Windows (13.1, 14.2) over the notification area: JMail's icon appears there with the first one,
   * Windows shows the text as its own notification, and the icon goes when it is withdrawn. A click on either activates
   * it. Interim on shell32 directly; with jmail_native the same moves there, with actions.
   *
   * A hidden window receives the clicks. It, the icon and every call of the shell belong to one platform thread, which
-  * starts with the first notification; the others post to it. Elsewhere than on Windows nothing shows.
+  * starts with the first notification; the others post to it.
   */
-@ApplicationScoped
-class WindowsNotifier(tasks: Tasks, log: Log) extends Notifier:
+final class WindowsNotifier(tasks: Tasks, log: Log) extends Notifier:
   import WindowsNotifier.*
 
   private val work    = ConcurrentLinkedQueue[ShellIcon => Unit]()
@@ -27,9 +25,9 @@ class WindowsNotifier(tasks: Tasks, log: Log) extends Notifier:
   private var icon    = Option.empty[ShellIcon]
 
   def show(notification: Notification, activated: () => Unit): Unit =
-    if windows then submit(start = true)(_.show(notification, activated))
+    submit(start = true)(_.show(notification, activated))
 
-  def withdraw(): Unit = if windows then submit(start = false)(_.remove())
+  def withdraw(): Unit = submit(start = false)(_.remove())
 
   /** For the smoke test: the window, its thread and the way of a click, without showing anything. */
   def probe(clicked: () => Unit): Unit = submit(start = true)(_.probe(clicked))
@@ -64,8 +62,6 @@ class WindowsNotifier(tasks: Tasks, log: Log) extends Notifier:
       job = work.poll()
 
 object WindowsNotifier:
-  private val windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows")
-
   /** A text as a field of `NOTIFYICONDATAW` takes it: without control characters, cut to `size` characters with the
     * closing zero, never within a surrogate pair.
     */

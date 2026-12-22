@@ -238,5 +238,6 @@ object Italian extends Translation:
     i18n"Show all $count messages" -> "Mostra tutti i {count} messaggi",
     i18n"Show less" -> "Mostra meno",
     i18n"The browser is restarting…" -> "Il browser si sta riavviando…",
-    i18n"The browser is not available ($reason)." -> "Il browser non è disponibile ({reason})."
+    i18n"The browser is not available ($reason)." -> "Il browser non è disponibile ({reason}).",
+    i18n"JMail shows the text of the email." -> "JMail mostra il testo dell’e-mail."
   )

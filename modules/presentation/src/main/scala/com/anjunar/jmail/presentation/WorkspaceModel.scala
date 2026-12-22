@@ -48,6 +48,7 @@ final class WorkspaceModel(
 
   /** How many messages in the inboxes are unread, for the icon of the taskbar. */
   val unread: UnreadModel = UnreadModel(accounts, mail, tasks, appThread, log)
+  private val onIcon: Subscription = unread.count.onChange((_, count) => notifier.unread(count))
 
   /** The accounts to manage: look, change, remove. */
   val accountsModel: AccountsModel = AccountsModel(accounts, store, mail, tasks, appThread, log, change => renewing(change()))
@@ -164,6 +165,7 @@ final class WorkspaceModel(
     subscriptions.foreach(_.close())
     subscriptions = Vector.empty
     newMail.close()
+    onIcon.close()
     unread.close()
     fetching.close()
     inspect.close()

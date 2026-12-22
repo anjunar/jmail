@@ -9,11 +9,12 @@ import javafx.stage.Stage
 import com.anjunar.jmail.browser.{BrowserHost, BrowserHostProcess}
 import com.anjunar.jmail.core.Accounts
 import com.anjunar.jmail.domain.MailError
+import com.anjunar.jmail.platform.desktop.Desktop
 import com.anjunar.jmail.presentation.{ViewModels, WorkspaceModel}
 import com.anjunar.jmail.spi.{AppFiles, AppThread, Log, LogLevel, Tasks}
 import com.anjunar.jmail.state.StateStore
 import com.anjunar.jmail.store.MailStore
-import com.anjunar.jmail.ui.desktop.MailWindow
+import com.anjunar.jmail.ui.desktop.{MailWindow, NativeWindow}
 import com.anjunar.jmail.ui.desktop.i18n.Languages
 import com.anjunar.scalaee.cdi.inject.Instance
 
@@ -61,8 +62,8 @@ final class JMailApp extends Application:
     workspace = beans.viewModels.workspace()
     window = MailWindow(stage, workspace, host, beans.appThread, openExternal)
     window.show()
-    // 5. The browser host in the background.
-    host.start()
+    // 5. The browser host in the background; none where its window cannot go into JMail's (macOS).
+    if NativeWindow.embeds then host.start()
     // 6. The account sessions connect.
     workspace.start()
     JMailApp.afterStart.foreach(_(Started(stage, workspace, host)))
@@ -119,10 +120,10 @@ object JMailApp:
     Platform.setImplicitExit(true)
     Application.launch(classOf[JMailApp])
 
-  /** `jmail-browser.exe` beside the application, or where `-Djmail.browser.host` points (development). */
+  /** `jmail-browser` beside the application, or where `-Djmail.browser.host` points (development). */
   def hostExecutable(): File =
     Option(System.getProperty("jmail.browser.host")).filter(_.nonEmpty).map(File(_)).getOrElse {
       val command = ProcessHandle.current().info().command().map(File(_)).orElse(null)
       val folder  = if command == null then File(".") else command.getAbsoluteFile.getParentFile
-      File(folder, "jmail-browser.exe")
+      File(folder, if Desktop.current == Desktop.Windows then "jmail-browser.exe" else "jmail-browser")
     }

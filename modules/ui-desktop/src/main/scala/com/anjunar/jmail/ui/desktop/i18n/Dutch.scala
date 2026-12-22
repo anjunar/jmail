@@ -238,5 +238,6 @@ object Dutch extends Translation:
     i18n"Show all $count messages" -> "Alle {count} berichten tonen",
     i18n"Show less" -> "Minder tonen",
     i18n"The browser is restarting…" -> "De browser start opnieuw…",
-    i18n"The browser is not available ($reason)." -> "De browser is niet beschikbaar ({reason})."
+    i18n"The browser is not available ($reason)." -> "De browser is niet beschikbaar ({reason}).",
+    i18n"JMail shows the text of the email." -> "JMail toont de tekst van de e-mail."
   )

@@ -238,5 +238,6 @@ object Polish extends Translation:
     i18n"Show all $count messages" -> "Pokaż wszystkie wiadomości ({count})",
     i18n"Show less" -> "Pokaż mniej",
     i18n"The browser is restarting…" -> "Przeglądarka uruchamia się ponownie…",
-    i18n"The browser is not available ($reason)." -> "Przeglądarka jest niedostępna ({reason})."
+    i18n"The browser is not available ($reason)." -> "Przeglądarka jest niedostępna ({reason}).",
+    i18n"JMail shows the text of the email." -> "JMail pokazuje tekst wiadomości."
   )

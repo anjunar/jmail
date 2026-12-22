@@ -9,17 +9,18 @@ import com.anjunar.jmail.domain.{MailError, MailException}
 import com.anjunar.jmail.spi.{AppDirectory, AppFiles, FileLock}
 import com.anjunar.scalaee.cdi.context.ApplicationScoped
 
-/** Where the desktop keeps its files (14.4): what follows the user in `%APPDATA%\JMail`, what belongs to this machine
-  * in `%LOCALAPPDATA%\JMail`. `--profile <folder>` (the system property `jmail.profile`) puts everything into one
-  * folder: for tests, a second instance and the smoke test.
+/** Where the desktop keeps its files (14.4). Windows: what follows the user in `%APPDATA%\JMail`, what belongs to this
+  * machine in `%LOCALAPPDATA%\JMail`. macOS: `~/Library/Application Support/JMail`, with `Caches` and `Logs` beside it.
+  * Linux: the folders of the XDG specification. `--profile <folder>` (the system property `jmail.profile`) puts
+  * everything into one folder: for tests, a second instance and the smoke test.
   */
-final case class DesktopLocations(config: Path, local: Path):
+final case class DesktopLocations(config: Path, local: Path, cache: Path, logs: Path):
   def of(directory: AppDirectory): Path = directory match
     case AppDirectory.Config => config
     case AppDirectory.Data   => local
     case AppDirectory.Blobs  => local.resolve("blobs")
-    case AppDirectory.Cache  => local.resolve("cache")
-    case AppDirectory.Logs   => local.resolve("logs")
+    case AppDirectory.Cache  => cache
+    case AppDirectory.Logs   => logs
 
 object DesktopLocations:
   final val ProfileProperty = "jmail.profile"
@@ -29,11 +30,28 @@ object DesktopLocations:
       case Some(folder) =>
         val root = Path.of(folder).toAbsolutePath
         DesktopLocations(root, root)
-      case None =>
-        val home    = Path.of(System.getProperty("user.home"))
-        val roaming = Option(System.getenv("APPDATA")).map(Path.of(_)).getOrElse(home.resolve("AppData").resolve("Roaming"))
-        val local   = Option(System.getenv("LOCALAPPDATA")).map(Path.of(_)).getOrElse(home.resolve("AppData").resolve("Local"))
-        DesktopLocations(roaming.resolve("JMail"), local.resolve("JMail"))
+      case None => of(Desktop.current, Path.of(System.getProperty("user.home")), name => Option(System.getenv(name)))
+
+  /** Cache and logs inside the local folder. */
+  def apply(config: Path, local: Path): DesktopLocations = DesktopLocations(config, local, local.resolve("cache"), local.resolve("logs"))
+
+  private[desktop] def of(desktop: Desktop, home: Path, environment: String => Option[String]): DesktopLocations =
+    // XDG: a relative path counts as none.
+    def folder(variable: String, fallback: Path): Path =
+      environment(variable).filter(_.nonEmpty).map(Path.of(_)).filter(_.isAbsolute).getOrElse(fallback)
+    desktop match
+      case Desktop.Windows =>
+        DesktopLocations(folder("APPDATA", home.resolve("AppData/Roaming")).resolve("JMail"),
+          folder("LOCALAPPDATA", home.resolve("AppData/Local")).resolve("JMail"))
+      case Desktop.MacOs =>
+        val library = home.resolve("Library")
+        val support = library.resolve("Application Support/JMail")
+        DesktopLocations(support, support, library.resolve("Caches/JMail"), library.resolve("Logs/JMail"))
+      case Desktop.Linux =>
+        DesktopLocations(folder("XDG_CONFIG_HOME", home.resolve(".config")).resolve("jmail"),
+          folder("XDG_DATA_HOME", home.resolve(".local/share")).resolve("jmail"),
+          folder("XDG_CACHE_HOME", home.resolve(".cache")).resolve("jmail"),
+          folder("XDG_STATE_HOME", home.resolve(".local/state")).resolve("jmail"))
 
 /** `AppFiles` on `java.nio.file` (13.1). Writes go to a temporary file that is forced to disk and then moved over the
   * old one; the old one stays as `name.bak` (18.5). Errors leave as `MailError`, never as an `IOException` (13.4).

@@ -238,5 +238,6 @@ object Korean extends Translation:
     i18n"Show all $count messages" -> "메시지 {count}개 모두 표시",
     i18n"Show less" -> "간단히 표시",
     i18n"The browser is restarting…" -> "브라우저를 다시 시작하는 중…",
-    i18n"The browser is not available ($reason)." -> "브라우저를 사용할 수 없습니다({reason})."
+    i18n"The browser is not available ($reason)." -> "브라우저를 사용할 수 없습니다({reason}).",
+    i18n"JMail shows the text of the email." -> "JMail이 메일의 텍스트를 표시합니다."
   )
