@@ -370,7 +370,7 @@
 .web-pane { -fx-background-color: -jm-line, -jm-paper; -fx-background-insets: 0, 1; }
 .web-note { -fx-text-fill: -jm-muted; }
 /* without a browser: the text of the mail, on the panel of the theme */
-.web-text-note { -fx-text-fill: -jm-muted; -fx-padding: 8 12 8 12; }
+.web-text-note { -fx-text-fill: -jm-muted; -fx-padding: 8 24 8 24; -fx-background-color: -jm-panel; -fx-max-width: infinity; }
 .text-area.web-text, .text-area.web-text:focused {
   -fx-background-color: -jm-panel; -fx-background-insets: 0; -fx-background-radius: 0; -fx-font-size: 14px;
 }

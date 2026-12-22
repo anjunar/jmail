@@ -539,6 +539,7 @@ object Quoting:
             i = if close < 0 then html.length else html.indexOf('>', close) + 1
           else
             if Set("br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table")(name) then out.append('\n')
+            else if tag.startsWith("/") && (name == "td" || name == "th") then out.append("  ") // cells stay apart
             i = end + 1
       else if c == '&' then
         val end = html.indexOf(';', i)

@@ -51,6 +51,8 @@ final class NoBrowserSpec extends AnyFunSuite:
       assert(note.getText.contains("nicht verfügbar") && note.getText.endsWith("JMail zeigt den Text der E-Mail."))
       document.set(page(MailDocument.Body.Html("<style>p{color:red}</style><p>Eins</p><p>Zwei &amp; drei</p>")))
       assert(area.getText == "Eins\n\nZwei & drei" || area.getText == "Eins\nZwei & drei", area.getText)
+      document.set(page(MailDocument.Body.Html("<table><tr><td>Q1</td><td>12</td></tr></table>")))
+      assert(area.getText == "Q1  12", area.getText)
       document.set(WebDocument.Blank)
       assert(!area.getParent.isVisible && area.getText.isEmpty, "the last message does not stay behind")
       pane.close()
