@@ -8,7 +8,7 @@ import javafx.application.Platform
 import com.anjunar.jmail.browser.{BrowserHost, BrowserHostProcess, HostState}
 import com.anjunar.jmail.domain.Timestamp
 import com.anjunar.jmail.mime.{MimeCharsets, MimeParser}
-import com.anjunar.jmail.platform.desktop.{Desktop, DesktopLocations, OnWindows, SessionBus, WindowsNotifier}
+import com.anjunar.jmail.platform.desktop.{Desktop, DesktopLocations, SessionBus, WindowsNotifier}
 import com.anjunar.jmail.presentation.ComposeKind
 import com.anjunar.jmail.state.{AccountState, Identity, PasswordAuth, Security, ServerSettings, StateStore}
 import com.anjunar.jmail.store.{DraftFile, LocalDraft, LocalDrafts, Outbox}
@@ -102,12 +102,12 @@ object SmokeTest:
           step("session bus")(SessionBus.connect() match
             case Some(bus) => bus.close()
             case None      => System.out.println("smoke: no session bus here"))
-        if OnWindows.YES then step("notifications") {
+        if Desktop.current == Desktop.Windows then step("notifications") {
           val clicked = CountDownLatch(1)
           WindowsNotifier(beans.tasks, beans.log).probe(() => clicked.countDown())
           require(clicked.await(10, TimeUnit.SECONDS), "a click on a notification does not arrive")
         }
-        if OnWindows.YES then step("unread number") {
+        if Desktop.current == Desktop.Windows then step("unread number") {
           val tried = CompletableFuture[Unit]()
           Platform.runLater { () =>
             try { UnreadBadge.probe(); val _ = tried.complete(()) }

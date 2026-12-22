@@ -19,10 +19,10 @@ object Desktop:
 /** The bean of the secrets: the store of this system (13.1). */
 @ApplicationScoped
 class DesktopSecretStore(log: Log) extends SecretStore:
-  private val store: SecretStore =
-    if OnWindows.YES then WindowsSecretStore()
-    else if Desktop.current == Desktop.MacOs then KeptSecrets(KeychainSecretStore(), log)
-    else KeptSecrets(LibsecretStore(), log)
+  private val store: SecretStore = Desktop.current match
+    case Desktop.Windows => WindowsSecretStore()
+    case Desktop.MacOs   => KeptSecrets(KeychainSecretStore(), log)
+    case Desktop.Linux   => KeptSecrets(LibsecretStore(), log)
 
   def load(key: String): Option[Array[Char]]        = store.load(key)
   def store(key: String, secret: Array[Char]): Unit = store.store(key, secret)
@@ -31,10 +31,10 @@ class DesktopSecretStore(log: Log) extends SecretStore:
 /** The bean of the notifications: those of this system (13.1). */
 @ApplicationScoped
 class DesktopNotifier(tasks: Tasks, log: Log) extends Notifier:
-  private val notifier: Notifier =
-    if OnWindows.YES then WindowsNotifier(tasks, log)
-    else if Desktop.current == Desktop.MacOs then MacNotifier(tasks, log)
-    else LinuxNotifier(tasks, log)
+  private val notifier: Notifier = Desktop.current match
+    case Desktop.Windows => WindowsNotifier(tasks, log)
+    case Desktop.MacOs   => MacNotifier(tasks, log)
+    case Desktop.Linux   => LinuxNotifier(tasks, log)
 
   def show(notification: Notification, activated: () => Unit): Unit = notifier.show(notification, activated)
   def withdraw(): Unit                                              = notifier.withdraw()

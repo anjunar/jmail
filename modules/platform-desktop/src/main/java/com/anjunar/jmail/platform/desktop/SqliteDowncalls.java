@@ -11,7 +11,7 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 /**
  * The downcall handles of SQLite's C API, one per signature and without a target address: the function's address is
  * the first argument of every call. Static final and free of native state, so the Native Image initializes this class
- * at build time and folds every handle into a constant (META-INF/native-image/.../native-image.properties). A handle
+ * at build time and folds every handle into a constant (downcallsAtBuildTime in build.sbt). A handle
  * that is not a constant goes through the generic method-handle path there, which measured about 2 µs per call
  * (D0.3); HotSpot folds either.
  *

@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets.UTF_16LE
 private[desktop] object TaskbarButton:
   import TaskbarDowncalls as D
 
+  private val windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows")
   private final val Failed = 0x80004005 // E_FAIL
 
   // CLSID_TaskbarList and IID_ITaskbarList3, as they lie in memory.
@@ -24,8 +25,8 @@ private[desktop] object TaskbarButton:
 
   /** Shows `picture`, or nothing; `description` is what a screen reader says for it. */
   def overlay(window: Long, picture: Option[BadgePicture], description: String): Int =
-    if window == 0 then Failed
-    else if OnWindows.YES then
+    if !windows || window == 0 then Failed
+    else
       val arena = Arena.ofConfined()
       try
         val ole32  = SymbolLookup.libraryLookup("ole32", arena)
@@ -54,7 +55,6 @@ private[desktop] object TaskbarButton:
           finally
             val _ = (D.I_P.invokeExact(method(Release), list): Int)
       finally arena.close()
-    else Failed
 
   /** The picture as an icon of Windows: a DIB of 32 bits, its rows from the bottom, with an empty mask behind it. */
   private def iconOf(p: BadgePicture, user32: SymbolLookup, arena: Arena): MemorySegment =

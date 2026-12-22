@@ -39,6 +39,16 @@ lazy val nativeImageArguments = taskKey[File]("Prepare the native image of JMail
   */
 lazy val linuxWindowClass = "com.anjunar.jmail.app.JMailApp"
 
+/** The handles for calls into C (14.2), made while the image is built: constants, and fast. Only on Windows, where JMail
+  * makes such calls: GraalVM 25.0, which builds the other images, cannot compile them. There the handles, reachable
+  * through the reflection of the beans alone, would be made at run time.
+  */
+lazy val downcallsAtBuildTime: Seq[String] =
+  if (Installers.Os.host != Installers.Os.Windows) Nil
+  else Seq("--initialize-at-build-time=" + Seq("platform.desktop.SqliteDowncalls", "platform.desktop.WindowsDowncalls",
+    "platform.desktop.NotifierDowncalls", "ui.desktop.WindowDowncalls", "ui.desktop.TaskbarDowncalls")
+    .map("com.anjunar.jmail." + _).mkString(","))
+
 /** File names on Linux are UTF-8. A native image keeps the encoding of the locale it was built in, and a container has
   * none: without this, umlauts in names are lost.
   */
@@ -490,7 +500,7 @@ lazy val appDesktop = project
         arguments,
         Seq("-march=compatibility", "-H:+UnlockExperimentalVMOptions", "-H:+AddAllCharsets",
           "-H:IncludeLocales=" + nativeImageLocales.mkString(",")) ++
-          windowsOptions ++ Seq(
+          windowsOptions ++ downcallsAtBuildTime ++ Seq(
           "-H:-UnlockExperimentalVMOptions",
           "-Djava.awt.headless=false",
           "--enable-native-access=ALL-UNNAMED",
@@ -581,7 +591,7 @@ lazy val spikeSqlite = project
     Compile / mainClass := Some("com.anjunar.jmail.spike.sqlite.Main"),
     run / fork          := true,
     run / javaOptions  ++= Seq("--enable-native-access=ALL-UNNAMED", "-Xmx2g"),
-    nativeImage := nativeImageOf("d03-sqlite", Seq("--enable-native-access=ALL-UNNAMED")).value
+    nativeImage := nativeImageOf("d03-sqlite", Seq("--enable-native-access=ALL-UNNAMED") ++ downcallsAtBuildTime).value
   )
 
 /** D0.3 again, over scala-ee-orm on SQLite (XR-M8): the same million messages as aggregates, saved and loaded by the
