@@ -1,12 +1,52 @@
 #include "frames.h"
 
+#include <algorithm>
+
+#ifndef _WIN32
+#include <cerrno>
+#include <unistd.h>
+#endif
+
 namespace jmail {
+
+namespace {
+
+// How many bytes came, 0 at the end of the stream or on an error.
+uint32_t ReadSome(Pipe in, void* buffer, uint32_t length) {
+#ifdef _WIN32
+  DWORD got = 0;
+  return ReadFile(in, buffer, length, &got, nullptr) ? got : 0;
+#else
+  ssize_t got;
+  do got = read(in, buffer, length);
+  while (got < 0 && errno == EINTR);
+  return got > 0 ? uint32_t(got) : 0;
+#endif
+}
+
+bool WriteAll(Pipe out, const uint8_t* bytes, size_t length) {
+#ifdef _WIN32
+  DWORD written = 0;
+  return WriteFile(out, bytes, DWORD(length), &written, nullptr) && written == length;
+#else
+  while (length > 0) {
+    const ssize_t written = write(out, bytes, length);
+    if (written < 0 && errno == EINTR) continue;
+    if (written <= 0) return false;
+    bytes += written;
+    length -= size_t(written);
+  }
+  return true;
+#endif
+}
+
+}  // namespace
 
 bool FrameReader::ReadExactly(void* buffer, uint32_t length) {
   auto* p = static_cast<uint8_t*>(buffer);
   while (length > 0) {
-    DWORD got = 0;
-    if (!ReadFile(in_, p, length, &got, nullptr) || got == 0) return false;
+    const uint32_t got = ReadSome(in_, p, length);
+    if (got == 0) return false;
     p += got;
     length -= got;
   }
@@ -34,8 +74,7 @@ bool FrameWriter::Write(FrameKind kind, uint32_t id, const std::string& payload)
   for (int i = 0; i < 4; ++i) bytes[5 + i] = uint8_t(id >> (8 * i));
   std::copy(payload.begin(), payload.end(), bytes.begin() + 9);
   std::lock_guard<std::mutex> lock(mutex_);
-  DWORD written = 0;
-  return WriteFile(out_, bytes.data(), DWORD(bytes.size()), &written, nullptr) && written == bytes.size();
+  return WriteAll(out_, bytes.data(), bytes.size());
 }
 
 }  // namespace jmail

@@ -5,10 +5,20 @@
 // and does what the answer says: serve the bytes JMail streams for a jmail-msg:// address, let one other request go to
 // the network without cookies and referrer, or cancel. No answer in time means no. Navigation is reported, never done.
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -25,11 +35,23 @@
 #include "include/cef_permission_handler.h"
 #include "include/cef_request_context.h"
 #include "include/cef_resource_handler.h"
+#ifdef _WIN32
 #include "include/cef_sandbox_win.h"
+#endif
 #include "include/cef_scheme.h"
 #include "include/cef_version.h"
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
+
+#ifndef _WIN32
+#include "include/base/cef_compiler_specific.h"
+// Last, and without its macros that are words elsewhere.
+#include <X11/Xlib.h>
+#undef Bool
+#undef None
+#undef Status
+#undef Success
+#endif
 
 namespace {
 
@@ -44,7 +66,60 @@ constexpr int kMaxRoots = 16;
 
 std::unique_ptr<jmail::FrameWriter> g_out;
 bool g_sandboxed = false;
-DWORD g_started = 0;
+std::chrono::steady_clock::time_point g_started;
+
+// --- What differs between Windows and Linux: the window inside JMail's, the pipe ------------------------------------
+
+// The child window of a browser. On Linux an X11 window; under Wayland JavaFX draws through XWayland, so it is one there
+// too (App::OnBeforeCommandLineProcessing keeps Chromium on X11). UI thread.
+#ifndef _WIN32
+Display* X() {
+  static Display* display = XOpenDisplay(nullptr);
+  return display;
+}
+#endif
+
+void PlaceWindow(CefWindowHandle w, const CefRect& r) {
+#ifdef _WIN32
+  SetWindowPos(w, nullptr, r.x, r.y, r.width, r.height, SWP_NOZORDER | SWP_NOACTIVATE);
+#else
+  if (Display* display = X(); display && w) {
+    XMoveResizeWindow(display, w, r.x, r.y, unsigned(std::max(1, r.width)), unsigned(std::max(1, r.height)));
+    XFlush(display);
+  }
+#endif
+}
+
+void ShowBrowserWindow(CefWindowHandle w, bool visible) {
+#ifdef _WIN32
+  ShowWindow(w, visible ? SW_SHOWNA : SW_HIDE);
+#else
+  if (Display* display = X(); display && w) {
+    if (visible) XMapWindow(display, w);
+    else XUnmapWindow(display, w);
+    XFlush(display);
+  }
+#endif
+}
+
+double WindowNumber(CefWindowHandle w) {
+#ifdef _WIN32
+  return double(reinterpret_cast<uintptr_t>(w));
+#else
+  return double(w);
+#endif
+}
+
+#ifdef _WIN32
+jmail::Pipe In() { return GetStdHandle(STD_INPUT_HANDLE); }
+jmail::Pipe Out() { return GetStdHandle(STD_OUTPUT_HANDLE); }
+#else
+// Set at the start of the browser process: descriptors that its children do not get and nothing else writes to.
+int g_in = -1;
+int g_outPipe = -1;
+jmail::Pipe In() { return g_in; }
+jmail::Pipe Out() { return g_outPipe; }
+#endif
 
 // --- Messages to JMail ----------------------------------------------------------------------------------------------
 
@@ -66,7 +141,9 @@ class Msg {
   CefRefPtr<CefDictionaryValue> dict_;
 };
 
-int Elapsed() { return int(GetTickCount() - g_started); }
+int Elapsed() {
+  return int(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - g_started).count());
+}
 
 // JSON numbers arrive as int or double depending on their size; the host reads both (and rejects anything else).
 double Number(CefRefPtr<CefDictionaryValue> m, const char* key) {
@@ -309,7 +386,7 @@ class Client : public CefClient,
     ++g_open;
     browser_ = browser;
     Apply();
-    Msg("created").Int("browser", id_).Num("hwnd", double(reinterpret_cast<uintptr_t>(browser->GetHost()->GetWindowHandle())))
+    Msg("created").Int("browser", id_).Num("hwnd", WindowNumber(browser->GetHost()->GetWindowHandle()))
         .Bool("hidden", hidden_).Int("ms", Elapsed()).Send();
     std::string document;
     {
@@ -319,11 +396,15 @@ class Client : public CefClient,
     if (!document.empty()) browser->GetMainFrame()->LoadURL(document);
   }
   // A child browser must not close its parent: by default CEF sends WM_CLOSE to the top-level window, which belongs
-  // to JMail. Returning true stops that; the browser window is destroyed here instead.
+  // to JMail. Returning true stops that; the browser window is destroyed here instead. On X11 CEF closes its own window.
   bool DoClose(CefRefPtr<CefBrowser> browser) override {
+#ifdef _WIN32
     HWND window = browser->GetHost()->GetWindowHandle();
     CefPostTask(TID_UI, base::BindOnce([](HWND w) { ::DestroyWindow(w); }, window));
     return true;
+#else
+    return false;
+#endif
   }
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
     browser_ = nullptr;
@@ -427,10 +508,9 @@ class Client : public CefClient,
  private:
   void Apply() {
     if (!browser_ || hidden_) return;
-    HWND w = browser_->GetHost()->GetWindowHandle();
-    if (placed_)
-      SetWindowPos(w, nullptr, bounds_.x, bounds_.y, bounds_.width, bounds_.height, SWP_NOZORDER | SWP_NOACTIVATE);
-    if (visible_ >= 0) ShowWindow(w, visible_ ? SW_SHOWNA : SW_HIDE);
+    const CefWindowHandle w = browser_->GetHost()->GetWindowHandle();
+    if (placed_) PlaceWindow(w, bounds_);
+    if (visible_ >= 0) ShowBrowserWindow(w, visible_ == 1);
   }
 
   int id_;
@@ -466,9 +546,11 @@ void Handle(CefRefPtr<CefDictionaryValue> m) {
   const int id = Int(m, "browser");
   if (type == "createBrowser") {
     const std::string profile = m->GetString("profile");
-    const HWND parent = reinterpret_cast<HWND>(uintptr_t(Number(m, "parent")));
+    const uintptr_t number = uintptr_t(Number(m, "parent"));
     CefWindowInfo info;
-    const bool hidden = parent == nullptr;
+    const bool hidden = number == 0;
+#ifdef _WIN32
+    const HWND parent = reinterpret_cast<HWND>(number);
     if (hidden) {
       // Without a parent: a hidden window of its own, for a warm browser (B-M2) and for tests. Never shown.
       info.SetAsPopup(nullptr, "jmail-browser");
@@ -478,6 +560,14 @@ void Handle(CefRefPtr<CefDictionaryValue> m) {
     } else {
       info.SetAsChild(parent, CefRect(Int(m, "x"), Int(m, "y"), Int(m, "width"), Int(m, "height")));
     }
+#else
+    if (hidden) {
+      // X11 has no window of its own that never shows; JMail asks for none.
+      Msg("log").Str("text", "no browser without a parent on Linux").Int("browser", id).Send();
+      return;
+    }
+    info.SetAsChild(CefWindowHandle(number), CefRect(Int(m, "x"), Int(m, "y"), Int(m, "width"), Int(m, "height")));
+#endif
     info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;  // a foreign parent needs the Alloy style (11.5)
     CefBrowserSettings settings;
     // A mail is written for paper: white until its page paints, whatever the system's dark mode says.
@@ -548,7 +638,7 @@ void Shutdown() {
 
 // The pipe reader: commands go onto the UI thread; answers to resource requests and their streams are handled here,
 // in the order they arrive. When JMail goes away, the host ends itself (11.7).
-void ReadLoop(HANDLE in) {
+void ReadLoop(jmail::Pipe in) {
   jmail::FrameReader reader(in);
   while (auto frame = reader.Next()) {
     switch (frame->kind) {
@@ -577,6 +667,16 @@ class App : public CefApp, public CefBrowserProcessHandler {
  public:
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
 
+#ifndef _WIN32
+  // JavaFX draws through X11, and only an X11 window can go into its window. The key ring of the desktop is not asked:
+  // the host stores nothing (its profiles live in memory).
+  void OnBeforeCommandLineProcessing(const CefString& type, CefRefPtr<CefCommandLine> line) override {
+    if (!type.empty()) return;
+    line->AppendSwitchWithValue("ozone-platform", "x11");
+    line->AppendSwitchWithValue("password-store", "basic");
+  }
+#endif
+
   // All processes: jmail-msg is a standard, secure scheme without CORS access.
   void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override {
     registrar->AddCustomScheme("jmail-msg", CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE);
@@ -591,8 +691,7 @@ class App : public CefApp, public CefBrowserProcessHandler {
         .Str("chromium", std::to_string(CHROME_VERSION_MAJOR) + "." + std::to_string(CHROME_VERSION_MINOR) + "." +
                              std::to_string(CHROME_VERSION_BUILD) + "." + std::to_string(CHROME_VERSION_PATCH))
         .Str("cef", CEF_VERSION).Bool("sandbox", g_sandboxed).Int("ms", Elapsed()).Send();
-    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
-    std::thread(ReadLoop, in).detach();
+    std::thread(ReadLoop, In()).detach();
   }
 
   IMPLEMENT_REFCOUNTING(App);
@@ -601,6 +700,7 @@ class App : public CefApp, public CefBrowserProcessHandler {
 // Chromium allows one process per root_cache_path: a second one ends at once. Several hosts run side by side (a second
 // JMail, the smoke test, a host still ending), so each takes the first free directory and holds its lock file until the
 // process is gone, however it ends. Directories are used again, so there are only as many as ran at once.
+#ifdef _WIN32
 std::wstring AcquireRoot(const std::wstring& temp) {
   for (int slot = 1; slot <= kMaxRoots; ++slot) {
     const std::wstring root = temp + L"jmail-browser-" + std::to_wstring(slot);
@@ -610,12 +710,40 @@ std::wstring AcquireRoot(const std::wstring& temp) {
   }
   return temp + L"jmail-browser-p" + std::to_wstring(GetCurrentProcessId());
 }
+#else
+// In the user's runtime directory, or in a directory of /tmp that only this user can enter: nobody else may prepare it.
+// Empty when there is no such place.
+std::string AcquireRoot() {
+  const char* runtime = getenv("XDG_RUNTIME_DIR");
+  std::string base;
+  struct stat info;
+  for (const std::string& candidate : {std::string(runtime ? runtime : ""), "/tmp/jmail-" + std::to_string(getuid())}) {
+    if (candidate.empty() || candidate[0] != '/') continue;
+    mkdir(candidate.c_str(), 0700);
+    if (lstat(candidate.c_str(), &info) == 0 && S_ISDIR(info.st_mode) && info.st_uid == getuid() &&
+        (info.st_mode & 077) == 0) {
+      base = candidate;
+      break;
+    }
+  }
+  if (base.empty()) return base;
+  for (int slot = 1; slot <= kMaxRoots; ++slot) {
+    const std::string root = base + "/jmail-browser-" + std::to_string(slot);
+    const int lock = open((root + ".lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (lock < 0) continue;
+    if (flock(lock, LOCK_EX | LOCK_NB) == 0) return root;  // never closed: the system does it when the process ends
+    close(lock);
+  }
+  return base + "/jmail-browser-p" + std::to_string(getpid());
+}
+#endif
 
 }  // namespace
 
+#ifdef _WIN32
 extern "C" __declspec(dllexport) int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandbox_info,
                                                  cef_version_info_t*) {
-  g_started = GetTickCount();
+  g_started = std::chrono::steady_clock::now();
   CefMainArgs args(instance);
   CefRefPtr<App> app = new App();
 
@@ -624,7 +752,7 @@ extern "C" __declspec(dllexport) int RunWinMain(HINSTANCE instance, LPWSTR, int,
   if (code >= 0) return code;
 
   g_sandboxed = sandbox_info != nullptr;
-  g_out = std::make_unique<jmail::FrameWriter>(GetStdHandle(STD_OUTPUT_HANDLE));
+  g_out = std::make_unique<jmail::FrameWriter>(Out());
 
   CefSettings settings;
   settings.no_sandbox = false;
@@ -640,3 +768,47 @@ extern "C" __declspec(dllexport) int RunWinMain(HINSTANCE instance, LPWSTR, int,
   CefShutdown();
   return 0;
 }
+#else
+// Linux: Chromium's sandbox needs user namespaces, or chrome-sandbox beside the host, owned by root with the setuid bit,
+// as the DEB and the RPM install it. With neither, Chromium ends itself, and JMail shows the text of the messages
+// (MailWebPane): a stranger's HTML never runs without the sandbox.
+NO_STACK_PROTECTOR
+int main(int argc, char* argv[]) {
+  g_started = std::chrono::steady_clock::now();
+  CefMainArgs args(argc, argv);
+  CefRefPtr<App> app = new App();
+
+  // Sub-processes (renderer, GPU, network) return here; they never see the pipe.
+  const int code = CefExecuteProcess(args, app, nullptr);
+  if (code >= 0) return code;
+
+  // The pipe moves away from descriptors 0 and 1: whatever a library prints must not end up between the frames.
+  g_in = fcntl(STDIN_FILENO, F_DUPFD_CLOEXEC, 3);
+  g_outPipe = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3);
+  const int null = open("/dev/null", O_RDWR | O_CLOEXEC);
+  if (g_in < 0 || g_outPipe < 0 || null < 0) return 1;
+  dup2(null, STDIN_FILENO);
+  dup2(null, STDOUT_FILENO);
+  signal(SIGPIPE, SIG_IGN);  // JMail gone: the reader sees the end of the stream and ends the host in order
+
+  g_sandboxed = true;  // there is no way to start without it
+  g_out = std::make_unique<jmail::FrameWriter>(Out());
+
+  const std::string root = AcquireRoot();
+  if (root.empty()) return 1;
+  CefSettings settings;
+  settings.no_sandbox = false;
+  settings.log_severity = LOGSEVERITY_WARNING;
+  CefString(&settings.root_cache_path) = root;
+  CefString(&settings.log_file) = root + "/host.log";
+
+  // A mistake at the X server, such as a window of JMail that is already gone, must not end the host.
+  XSetErrorHandler([](Display*, XErrorEvent*) { return 0; });
+  XSetIOErrorHandler([](Display*) { return 0; });
+
+  if (!CefInitialize(args, settings, app, nullptr)) return CefGetExitCode();
+  CefRunMessageLoop();
+  CefShutdown();
+  return 0;
+}
+#endif
