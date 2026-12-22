@@ -44,6 +44,8 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
   private var placed   = Option.empty[Bounds]
   private var shown    = Option.empty[Boolean]
   private var iconified = false
+  // before the document is followed: showing one asks for it
+  private var hostState = Option.empty[HostState]
 
   /** The page the host may load, read on the host's workers. */
   @volatile private var page = Option.empty[LoadedPage]
@@ -80,7 +82,6 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
       attach(scene.getWindow)
   )
 
-  private var hostState = Option.empty[HostState]
   host.watch { state =>
     hostState = Some(state)
     relabel()

@@ -1,2 +1,6 @@
 # The MIME corpus is test input: its bytes, line ends included, are the point (D0.5).
 spikes/d05-mime/corpus/*.eml binary
+# Scripts that run on Linux, from a Windows checkout too.
+*.sh text eol=lf
+# Multi-line strings keep the line ends of the source: with CRLF a test message would not be the one it means.
+*.scala text eol=lf
