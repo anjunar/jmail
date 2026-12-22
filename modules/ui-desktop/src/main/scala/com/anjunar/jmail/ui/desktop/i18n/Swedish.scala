@@ -64,6 +64,7 @@ object Swedish extends Translation:
     i18n"(no sender)" -> "(ingen avsändare)",
     i18n"(no subject)" -> "(inget ämne)",
     i18n"$count new emails" -> "{count|# nytt e-postmeddelande|# nya e-postmeddelanden}",
+    i18n"$count unread emails" -> "{count|# oläst e-postmeddelande|# olästa e-postmeddelanden}",
     i18n"From $names" -> "Från {names}",
     i18n"From $names and $count more" -> "Från {names} och {count} till",
     i18nc"Ctrl"("key") -> "Ctrl",

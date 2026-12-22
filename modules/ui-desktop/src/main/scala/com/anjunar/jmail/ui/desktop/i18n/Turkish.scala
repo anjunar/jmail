@@ -64,6 +64,7 @@ object Turkish extends Translation:
     i18n"(no sender)" -> "(gönderen yok)",
     i18n"(no subject)" -> "(konu yok)",
     i18n"$count new emails" -> "{count} yeni e-posta",
+    i18n"$count unread emails" -> "{count} okunmamış e-posta",
     i18n"From $names" -> "Gönderen: {names}",
     i18n"From $names and $count more" -> "Gönderen: {names} ve {count} kişi daha",
     i18nc"Ctrl"("key") -> "Ctrl",

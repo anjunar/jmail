@@ -64,6 +64,7 @@ object ChineseSimplified extends Translation:
     i18n"(no sender)" -> "(无发件人)",
     i18n"(no subject)" -> "(无主题)",
     i18n"$count new emails" -> "{count} 封新邮件",
+    i18n"$count unread emails" -> "{count} 封未读邮件",
     i18n"From $names" -> "来自 {names}",
     i18n"From $names and $count more" -> "来自 {names} 和另外 {count} 人",
     i18nc"Ctrl"("key") -> "Ctrl",

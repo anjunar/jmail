@@ -64,6 +64,7 @@ object Russian extends Translation:
     i18n"(no sender)" -> "(нет отправителя)",
     i18n"(no subject)" -> "(без темы)",
     i18n"$count new emails" -> "{count|# новое письмо|# новых письма|# новых писем}",
+    i18n"$count unread emails" -> "{count|# непрочитанное письмо|# непрочитанных письма|# непрочитанных писем}",
     i18n"From $names" -> "От: {names}",
     i18n"From $names and $count more" -> "От: {names} и ещё {count}",
     i18nc"Ctrl"("key") -> "Ctrl",

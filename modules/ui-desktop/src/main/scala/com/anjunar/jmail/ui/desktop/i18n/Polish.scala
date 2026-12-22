@@ -64,6 +64,7 @@ object Polish extends Translation:
     i18n"(no sender)" -> "(brak nadawcy)",
     i18n"(no subject)" -> "(brak tematu)",
     i18n"$count new emails" -> "{count|# nowa wiadomość|# nowe wiadomości|# nowych wiadomości}",
+    i18n"$count unread emails" -> "{count|# nieprzeczytana wiadomość|# nieprzeczytane wiadomości|# nieprzeczytanych wiadomości}",
     i18n"From $names" -> "Od: {names}",
     i18n"From $names and $count more" -> "Od: {names} i jeszcze {count}",
     i18nc"Ctrl"("key") -> "Ctrl",

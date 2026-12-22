@@ -292,6 +292,8 @@ Dateitypen von Anhängen zeigt kein Symbol, sondern eine kleine Marke mit der En
 
 Der Fenstergrund ist `canvas`. Darauf liegen Kopfleiste, Ordnerbaum und Statuszeile ohne eigenen Rahmen; Liste und rechter Bereich sind Karten in `panel` mit Rahmen und einer Rundung von 8. Zwischen den Bereichen liegen die Teiler des `SplitPane`: 8 px breit, durchsichtig, wie in JCommander (doc).
 
+**In der Taskleiste** trägt das Symbol von JMail die Zahl der ungelesenen Nachrichten aller Eingänge: weiß (`on-danger`) auf einer roten Scheibe (`danger-fill` des hellen Themas, in beiden Themen gleich). Rot ist hier die Ausnahme von „Ungelesen ist Tinte“, denn das Symbol selbst ist Tinte. Ab 100 steht dort „99+“.
+
 ### 7.2 Kopfleiste
 
 Die Kopfleiste ersetzt die Titelleiste (`windowHeader` von Scala EE UI, doc). Von links: das Zeichen von JMail, die Menüleiste, das Suchfeld, rechts Abgleich, Einstellungen und der Knopf der Konten, danach die Fensterknöpfe des Systems.

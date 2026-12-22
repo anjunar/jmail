@@ -64,6 +64,7 @@ object Czech extends Translation:
     i18n"(no sender)" -> "(bez odesílatele)",
     i18n"(no subject)" -> "(bez předmětu)",
     i18n"$count new emails" -> "{count|# nový e-mail|# nové e-maily|# nových e-mailů}",
+    i18n"$count unread emails" -> "{count|# nepřečtený e-mail|# nepřečtené e-maily|# nepřečtených e-mailů}",
     i18n"From $names" -> "Od: {names}",
     i18n"From $names and $count more" -> "Od: {names} a {count|# dalšího|# dalších|# dalších}",
     i18nc"Ctrl"("key") -> "Ctrl",

@@ -2,7 +2,7 @@ package com.anjunar.jmail.store
 
 import java.util.UUID
 
-import com.anjunar.jmail.domain.{Address, Flags, MailError, MailException}
+import com.anjunar.jmail.domain.{Address, Flags, MailError, MailException, SystemFlag}
 import com.anjunar.jmail.spi.{RemoteEnvelope, RemoteFlagChange, RemoteFolder, RemoteId, RemotePart, SyncToken}
 import com.anjunar.jmail.store.model.{Account, Content, Entry, Folder, Part}
 import com.anjunar.scalaee.json.Json
@@ -308,6 +308,13 @@ object MailIndex:
 
   def count(folder: String)(using s: Session): Long =
     s.rows(sql"select count(*) as n from entry where folder_id = $folder and hidden = 0 and (flags & 8) = 0").headOption.map(r => number(r, "n")).getOrElse(0L)
+
+  /** The unread messages of the folders; what is on its way out, deleted or a draft does not count. */
+  def unread(folders: Seq[String])(using s: Session): Long =
+    val list = Json.Arr(folders.map(Json.Str(_)).toVector).render
+    val not  = SystemFlag.Seen.bit | SystemFlag.Deleted.bit | SystemFlag.Draft.bit
+    s.rows(sql"select count(*) as n from entry where folder_id in (select value from json_each($list)) and hidden = 0 and (flags & cast($not as integer)) = 0")
+      .headOption.map(r => number(r, "n")).getOrElse(0L)
 
   /** The rows of the given entries, in the order asked. */
   def rows(ids: Seq[String])(using s: Session): Vector[ListEntry] =

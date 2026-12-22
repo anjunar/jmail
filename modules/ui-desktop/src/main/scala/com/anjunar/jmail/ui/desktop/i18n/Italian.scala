@@ -64,6 +64,7 @@ object Italian extends Translation:
     i18n"(no sender)" -> "(nessun mittente)",
     i18n"(no subject)" -> "(nessun oggetto)",
     i18n"$count new emails" -> "{count|# nuova e-mail|# nuove e-mail}",
+    i18n"$count unread emails" -> "{count|# e-mail non letta|# e-mail non lette}",
     i18n"From $names" -> "Da {names}",
     i18n"From $names and $count more" -> "Da {names} e {count|un altro|altri #}",
     i18nc"Ctrl"("key") -> "Ctrl",

@@ -64,6 +64,7 @@ object Japanese extends Translation:
     i18n"(no sender)" -> "(差出人なし)",
     i18n"(no subject)" -> "(件名なし)",
     i18n"$count new emails" -> "新着メール {count} 件",
+    i18n"$count unread emails" -> "未読メール {count} 件",
     i18n"From $names" -> "差出人: {names}",
     i18n"From $names and $count more" -> "差出人: {names}、ほか {count} 人",
     i18nc"Ctrl"("key") -> "Ctrl",

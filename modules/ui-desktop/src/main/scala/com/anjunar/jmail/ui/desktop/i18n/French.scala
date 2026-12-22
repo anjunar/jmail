@@ -64,6 +64,7 @@ object French extends Translation:
     i18n"(no sender)" -> "(aucun expéditeur)",
     i18n"(no subject)" -> "(aucun objet)",
     i18n"$count new emails" -> "{count|# nouvel e-mail|# nouveaux e-mails}",
+    i18n"$count unread emails" -> "{count|# e-mail non lu|# e-mails non lus}",
     i18n"From $names" -> "De {names}",
     i18n"From $names and $count more" -> "De {names} et {count|# autre|# autres}",
     i18nc"Ctrl"("key") -> "Ctrl",

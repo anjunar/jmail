@@ -99,7 +99,7 @@ trait Clock:
 final case class Notification(title: String, text: String)
 
 /** Notifications of the system (13.1). Neither method blocks, and neither fails: a system that shows nothing is no
-  * reason to stop. Actions and a counter come later.
+  * reason to stop. Actions come later; the number on the icon of the taskbar is the view's (10.7).
   */
 @reflect
 trait Notifier:

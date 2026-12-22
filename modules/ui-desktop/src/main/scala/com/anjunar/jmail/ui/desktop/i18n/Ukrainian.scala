@@ -64,6 +64,7 @@ object Ukrainian extends Translation:
     i18n"(no sender)" -> "(немає відправника)",
     i18n"(no subject)" -> "(без теми)",
     i18n"$count new emails" -> "{count|# новий лист|# нові листи|# нових листів}",
+    i18n"$count unread emails" -> "{count|# непрочитаний лист|# непрочитані листи|# непрочитаних листів}",
     i18n"From $names" -> "Від: {names}",
     i18n"From $names and $count more" -> "Від: {names} і ще {count}",
     i18nc"Ctrl"("key") -> "Ctrl",

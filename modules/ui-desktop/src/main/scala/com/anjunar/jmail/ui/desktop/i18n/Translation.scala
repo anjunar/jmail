@@ -30,6 +30,7 @@ object English extends Translation:
     i18n"The server refused to move $count messages ($reason). The change has been undone." -> "The server refused to move {count|# message|# messages} ({reason}). The change has been undone.",
     i18n"The server refused to delete $count messages ($reason). The change has been undone." -> "The server refused to delete {count|# message|# messages} ({reason}). The change has been undone.",
     i18n"$count new emails" -> "{count|# new email|# new emails}",
+    i18n"$count unread emails" -> "{count|# unread email|# unread emails}",
     i18n"$count results for “$query”" -> "{count|# result|# results} for “{query}”",
     i18n"$count messages in the outbox have not been sent yet. They will be lost." -> "{count|# message in the outbox has not been sent yet. It|# messages in the outbox have not been sent yet. They} will be lost."
   )

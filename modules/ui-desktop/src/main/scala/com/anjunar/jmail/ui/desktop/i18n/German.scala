@@ -66,6 +66,7 @@ object German extends Translation:
     i18n"(no sender)" -> "(kein Absender)",
     i18n"(no subject)" -> "(kein Betreff)",
     i18n"$count new emails" -> "{count|# neue E-Mail|# neue E-Mails}",
+    i18n"$count unread emails" -> "{count|# ungelesene E-Mail|# ungelesene E-Mails}",
     i18n"From $names" -> "Von {names}",
     i18n"From $names and $count more" -> "Von {names} und {count|einem weiteren|# weiteren}",
     i18nc"Ctrl"("key") -> "Strg",

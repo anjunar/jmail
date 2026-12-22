@@ -46,6 +46,9 @@ final class WorkspaceModel(
   val newMail: NewMailModel = NewMailModel(accounts, navigation, folders, notifier, tasks, appThread,
     () => state.settings.get.notifications.get.enabled.get && !secondInstance)
 
+  /** How many messages in the inboxes are unread, for the icon of the taskbar. */
+  val unread: UnreadModel = UnreadModel(accounts, mail, tasks, appThread, log)
+
   /** The accounts to manage: look, change, remove. */
   val accountsModel: AccountsModel = AccountsModel(accounts, store, mail, tasks, appThread, log, change => renewing(change()))
 
@@ -161,6 +164,7 @@ final class WorkspaceModel(
     subscriptions.foreach(_.close())
     subscriptions = Vector.empty
     newMail.close()
+    unread.close()
     fetching.close()
     inspect.close()
     reader.close()

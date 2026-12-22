@@ -1,5 +1,6 @@
 package com.anjunar.jmail.ui.desktop
 
+import javafx.animation.PauseTransition
 import javafx.application.Platform
 import javafx.collections.{ListChangeListener, ObservableList}
 import javafx.css.PseudoClass
@@ -10,6 +11,7 @@ import javafx.scene.input.{KeyCode, KeyCombination, MouseButton}
 import javafx.scene.layout.{BorderPane, FlowPane, HBox, Priority, Region, StackPane, VBox}
 import javafx.scene.shape.Circle
 import javafx.stage.Stage
+import javafx.util.Duration
 
 import com.anjunar.jmail.browser.BrowserHost
 import com.anjunar.jmail.core.AccountStatus
@@ -282,7 +284,12 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   // New mail on the desktop (10.7). Whoever comes back to the window has seen it.
   workspace.newMail.announce(Texts.newMail)(() => raise())
-  stage.focusedProperty().addListener((_, _, focused) => if focused then workspace.newMail.seen())
+  // The number of unread messages on the button in the taskbar.
+  private val badge = UnreadBadge(stage)
+  subscriptions :+= workspace.unread.count.observe(badge.show)
+  stage.focusedProperty().addListener((_, _, focused) => if focused then
+    workspace.newMail.seen()
+    badge.refresh())
 
   private def fetchLabel(): Unit =
     fetchButton.setText(if workspace.fetching.running.get then i18n"Fetching…".now else i18n"Fetch".now)
@@ -295,6 +302,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     readerError.setText(workspace.reader.error.get.fold("")(Texts.of))
     senderBar.show(workspace.inspect.doubts.get)
     web.relabel()
+    badge.refresh()
     showNotices()
     accountsChanged()
     folderList.refresh()
@@ -311,6 +319,10 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     showNotices()
     accountsChanged()
     stage.show()
+    // Windows takes the number only once the button is there, a moment after the window.
+    val settled = PauseTransition(Duration.seconds(2))
+    settled.setOnFinished(_ => badge.refresh())
+    settled.play()
     // The first start asks for an account, once the sessions of the state are known (14.7: they open after the window).
     Platform.runLater { () =>
       if workspace.folders.rows.isEmpty then addAccount()

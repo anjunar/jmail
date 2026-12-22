@@ -762,6 +762,8 @@ Echtes Push auf Mobilgeräten geht nur über die Dienste von Apple und Google, u
 
 **Anzeige auf dem Desktop.** Neu ist, was nach dem ersten Abgleich eines Ordners ankommt (`ChangeBatch.arrived`), im Eingang liegt und weder gelesen noch gelöscht noch Entwurf ist. `NewMailModel` sammelt anderthalb Sekunden und macht daraus eine Benachrichtigung: bei einer Nachricht Absender und Betreff, bei mehreren Anzahl und Absender. Ein Klick holt das Fenster nach vorn und öffnet die Nachricht oder den Eingang. Wer ins Fenster zurückkehrt, hat sie gesehen; dann verschwindet sie. `notifications.enabled` schaltet alles ab, und eine zweite Instanz schweigt. Bis JMail im Infobereich weiterläuft (Phase 6), gibt es Benachrichtigungen nur bei laufendem Programm.
 
+**Zahl am Symbol der Taskleiste.** `UnreadModel` zählt, was in den Eingängen aller Konten ungelesen, nicht gelöscht und kein Entwurf ist, und zwar im lokalen Speicher: Die Zahl steht auch ohne Netz und folgt jeder Änderung, ob hier oder auf dem Server. Ältere Post, die noch nicht abgeglichen ist, fehlt darin. `UnreadBadge` zeichnet sie, `TaskbarButton` setzt sie über FFM mit `ITaskbarList3::SetOverlayIcon`; ohne Ungelesenes ist nichts zu sehen, ab 100 steht dort „99+“. Der Schalter für Benachrichtigungen gilt dafür nicht. Windows vergisst das Bild, wenn der Explorer neu startet; beim nächsten Wechsel ins Fenster oder der nächsten Änderung ist es wieder da.
+
 ### 10.8 Unterhaltungen und Suche
 
 Unterhaltungen bildet `Conversations` beim Eintreffen der Kopfdaten: über die Thread-Kennung des Servers, sonst über `References` und `In-Reply-To`. Sortiert und gruppiert wird lokal, damit es ohne Netz und über Konten hinweg gleich aussieht.
@@ -1233,7 +1235,7 @@ Eine C++20-Bibliothek mit reiner C-ABI, nach JCommanders sechs Regeln (doc): ver
 | **SQLite** | Der Quelltext von SQLite mit FTS5, in die Bibliothek gebaut. Gebunden wird die C-API von SQLite selbst (`sqlite3_open_v2`, `sqlite3_prepare_v2`, `sqlite3_bind_*`, `sqlite3_step`, `sqlite3_column_*`), nicht eine eigene Hülle: Unter Linux und macOS zeigen dieselben Bindungen auf die Bibliothek des Systems |
 | **Geheimnisse** | Anmeldeinformationsverwaltung; Werte, die deren Größengrenze überschreiten, liegen mit dem Datenschutz des Systems (DPAPI) verschlüsselt als Datei (k) |
 | **Vertrauen** | Prüfung einer Zertifikatskette gegen den Speicher des Systems |
-| **Benachrichtigungen** | Benachrichtigungen des Systems mit Aktionen; Klicks kommen als Ereignisse zurück. Bis dahin zeigt `WindowsNotifier` sie über FFM und `Shell_NotifyIconW`, ohne Aktionen und ohne Zähler |
+| **Benachrichtigungen** | Benachrichtigungen des Systems mit Aktionen; Klicks kommen als Ereignisse zurück. Bis dahin zeigt `WindowsNotifier` sie über FFM und `Shell_NotifyIconW`, ohne Aktionen; die Zahl am Symbol der Taskleiste setzt bis dahin `TaskbarButton` in `ui-desktop` |
 | **Infobereich** | Symbol, Zähler, Menü |
 | **Fenster** | Den Fenstergriff des JavaFX-Fensters im eigenen Prozess finden, ihn für Kindfenster vorbereiten, Skalierung je Bildschirm |
 | **System** | Netzstatus, Öffnen mit dem Standardprogramm, Herkunftsmarke an gespeicherten Anhängen, Einzelinstanz und Weitergabe von `mailto:` an die laufende Instanz |

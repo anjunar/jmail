@@ -154,6 +154,20 @@ final class NewMailSpec extends AnyFunSuite:
         assert(notifier.told.size == 3)
         ws.settings.notifications.get.enabled.set(true)
 
+        // The number on the icon: the unread mail of both inboxes, told or not. Of the 505 that came unread, "eins" was open
+        // long enough to be read; what came read or was sent does not count.
+        ws.folders.select(FolderKey.AllInboxes)
+        app.runAll()
+        def row(subject: String) = ws.messages.rows.snapshot.find(_.subject == subject).get
+        assert(row("eins").seen && !row("vier").seen)
+        assert(ws.unread.count.get == 504)
+        ws.messages.markRead(Seq(row("vier").id), read = true)
+        app.runAll()
+        assert(ws.unread.count.get == 503)
+        ws.messages.delete(Seq(row("drei").id))
+        app.runAll()
+        assert(ws.unread.count.get == 502)
+
         // Closed, what is shown goes, and a late click does nothing.
         work.deliver("INBOX", mail("spaet"))
         fetch()

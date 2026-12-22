@@ -64,6 +64,7 @@ object Dutch extends Translation:
     i18n"(no sender)" -> "(geen afzender)",
     i18n"(no subject)" -> "(geen onderwerp)",
     i18n"$count new emails" -> "{count|# nieuwe e-mail|# nieuwe e-mails}",
+    i18n"$count unread emails" -> "{count|# ongelezen e-mail|# ongelezen e-mails}",
     i18n"From $names" -> "Van {names}",
     i18n"From $names and $count more" -> "Van {names} en nog {count}",
     i18nc"Ctrl"("key") -> "Ctrl",

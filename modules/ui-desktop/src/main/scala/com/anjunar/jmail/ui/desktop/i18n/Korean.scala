@@ -64,6 +64,7 @@ object Korean extends Translation:
     i18n"(no sender)" -> "(보낸 사람 없음)",
     i18n"(no subject)" -> "(제목 없음)",
     i18n"$count new emails" -> "새 이메일 {count}개",
+    i18n"$count unread emails" -> "읽지 않은 이메일 {count}개",
     i18n"From $names" -> "보낸 사람: {names}",
     i18n"From $names and $count more" -> "보낸 사람: {names} 외 {count}명",
     i18nc"Ctrl"("key") -> "Ctrl",

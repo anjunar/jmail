@@ -232,7 +232,11 @@ Ablegen der Entwürfe auf dem Server von selbst (12.6), eigene Bilder im Text (X
   (`presentation`); Regeln in ARCHITECTURE.md 10.7. Abschalten: Menü „Ansicht“, „Bei neuer E-Mail benachrichtigen“. Neue
   Windows-Aufrufe brauchen ihren Eintrag in `reachability-metadata.json`, der Rückruf unter `upcalls`. Tests: `NewMailSpec`,
   `TextsSpec`, `DesktopPortsSpec`, Schritt „notifications“ im Rauchtest; von Hand: `DemoMain --arrive` bekommt zehn Sekunden nach
-  dem Start eine Nachricht. Grenzen: nur solange JMail läuft, keine Aktionen, kein Zähler.
+  dem Start eine Nachricht. Grenzen: nur solange JMail läuft, keine Aktionen.
+* **Zahl am Symbol der Taskleiste** (2026-12-22, vom Eigentümer gewünscht). `UnreadModel` (`presentation`) zählt das Ungelesene der Eingänge aller Konten im
+  lokalen Speicher (`MailIndex.unread`), `UnreadBadge` zeichnet die Zahl, `TaskbarButton` (`ui-desktop`) setzt sie über COM; Regeln in
+  ARCHITECTURE.md 10.7. Tests: `NewMailSpec`, `UnreadBadgeSpec`, Schritt „unread number“ im Rauchtest; von Hand: `DemoMain --arrive`. Grenzen: Ältere,
+  noch nicht abgeglichene Post zählt nicht mit; nach einem Neustart des Explorers kommt die Zahl erst mit dem nächsten Wechsel ins Fenster.
 * **Sprache einstellen** (2026-12-20, vom Eigentümer gewünscht: wie JCommander, mit dem i18n-Makro). Die Oberfläche war fest deutsch, `general.locale`
   las niemand. Jetzt 16 Sprachen und das Menü „Ansicht“, „Sprache“ (ARCHITECTURE.md 12.9). Ein neuer Text ist ein `i18n"…"` auf Englisch und
   braucht seinen Eintrag in jeder Datei unter `ui/desktop/i18n`; eine neue Sprache kommt in `Languages.all`, `QuoteWords.all` und

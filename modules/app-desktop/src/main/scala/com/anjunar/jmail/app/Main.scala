@@ -12,7 +12,7 @@ import com.anjunar.jmail.platform.desktop.{DesktopLocations, WindowsNotifier}
 import com.anjunar.jmail.presentation.ComposeKind
 import com.anjunar.jmail.state.{AccountState, Identity, PasswordAuth, Security, ServerSettings, StateStore}
 import com.anjunar.jmail.store.{DraftFile, LocalDraft, LocalDrafts, Outbox}
-import com.anjunar.jmail.ui.desktop.{ComposerTrial, Texts, Theme}
+import com.anjunar.jmail.ui.desktop.{ComposerTrial, Texts, Theme, UnreadBadge}
 import com.anjunar.jmail.ui.desktop.i18n.Languages
 import com.anjunar.scalaee.cdi.se.SeContainerInitializer
 import com.anjunar.scalaee.orm.sql
@@ -22,7 +22,8 @@ import com.anjunar.scalaee.ui.i18n.I18nRuntime
   * then JavaFX. Handing the arguments to a running instance, `mailto:` and `.eml` come with phase 3; a second instance
   * today opens read-only (the lock of the state store). `--smoke-test <folder>` checks the delivered program without a
   * main window (14.5): container, state, the local store with its schema, the theme's resources, the composer with its
-  * editor up to the outbox, the way back from a notification and the browser host.
+  * editor up to the outbox, the way back from a notification, the number on the button in the taskbar
+  * and the browser host.
   */
 object Main:
   def main(args: Array[String]): Unit =
@@ -99,6 +100,15 @@ object SmokeTest:
           val clicked = CountDownLatch(1)
           WindowsNotifier(beans.tasks, beans.log).probe(() => clicked.countDown())
           require(clicked.await(10, TimeUnit.SECONDS), "a click on a notification does not arrive")
+        }
+        step("unread number") {
+          val tried = CompletableFuture[Unit]()
+          Platform.runLater { () =>
+            try { UnreadBadge.probe(); val _ = tried.complete(()) }
+            catch case e: Throwable => { val _ = tried.completeExceptionally(e) }
+          }
+          try tried.get(20, TimeUnit.SECONDS)
+          catch case e: ExecutionException => throw e.getCause
         }
         step("browser host") {
           val host = BrowserHost(BrowserHostProcess.launcher(JMailApp.hostExecutable()), beans.tasks, beans.appThread,

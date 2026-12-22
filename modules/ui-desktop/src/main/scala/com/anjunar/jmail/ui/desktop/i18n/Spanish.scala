@@ -64,6 +64,7 @@ object Spanish extends Translation:
     i18n"(no sender)" -> "(sin remitente)",
     i18n"(no subject)" -> "(sin asunto)",
     i18n"$count new emails" -> "{count|# correo nuevo|# correos nuevos}",
+    i18n"$count unread emails" -> "{count|# correo no leído|# correos no leídos}",
     i18n"From $names" -> "De {names}",
     i18n"From $names and $count more" -> "De {names} y {count} más",
     i18nc"Ctrl"("key") -> "Ctrl",

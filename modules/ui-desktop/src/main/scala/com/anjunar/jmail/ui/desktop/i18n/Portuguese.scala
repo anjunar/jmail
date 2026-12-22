@@ -64,6 +64,7 @@ object Portuguese extends Translation:
     i18n"(no sender)" -> "(sem remetente)",
     i18n"(no subject)" -> "(sem assunto)",
     i18n"$count new emails" -> "{count|# novo e-mail|# novos e-mails}",
+    i18n"$count unread emails" -> "{count|# e-mail não lido|# e-mails não lidos}",
     i18n"From $names" -> "De {names}",
     i18n"From $names and $count more" -> "De {names} e mais {count}",
     i18nc"Ctrl"("key") -> "Ctrl",

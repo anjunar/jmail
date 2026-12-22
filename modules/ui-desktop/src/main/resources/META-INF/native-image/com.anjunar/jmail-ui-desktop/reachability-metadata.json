@@ -2,7 +2,11 @@
   "foreign": {
     "downcalls": [
       { "returnType": "void*", "parameterTypes": ["void*", "void*"] },
-      { "returnType": "jint",  "parameterTypes": ["void*", "void*"] }
+      { "returnType": "jint",  "parameterTypes": ["void*", "void*"] },
+      { "returnType": "jint",  "parameterTypes": ["void*", "void*", "jint", "void*", "void*"] },
+      { "returnType": "jint",  "parameterTypes": ["void*"] },
+      { "returnType": "jint",  "parameterTypes": ["void*", "void*", "void*", "void*"] },
+      { "returnType": "void*", "parameterTypes": ["void*", "jint", "jint", "jint", "jint", "jint", "jint"] }
     ]
   }
 }
