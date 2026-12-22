@@ -62,7 +62,7 @@ The design and its decisions are described in [ARCHITECTURE.md](ARCHITECTURE.md)
 
 Every system builds its own program and installer.
 
-**Windows** needs GraalVM 25, sbt, Visual Studio with the C++ tools for x64 and CMake; the installer also needs WiX Toolset 7. Build the browser process first. In Git Bash, `native/browser/fetch-cef.sh target/native-tools` downloads the CEF distribution, checks it and prints its path:
+**Windows** needs GraalVM 25.3 (25.0 is not enough), sbt, Visual Studio with the C++ tools for x64 and CMake; the installer also needs WiX Toolset 7. Build the browser process first. In Git Bash, `native/browser/fetch-cef.sh target/native-tools` downloads the CEF distribution, checks it and prints its path:
 
 ```powershell
 cmake -S native/browser -B target/native/browser -G "Visual Studio 17 2022" -A x64 "-DCEF_ROOT=<path to the CEF distribution>"

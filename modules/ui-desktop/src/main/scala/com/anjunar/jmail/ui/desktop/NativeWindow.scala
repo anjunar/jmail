@@ -12,22 +12,20 @@ import javafx.stage.Stage
   * another process can go into this one.
   */
 object NativeWindow:
-  private val system  = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT)
-  private val windows = system.startsWith("windows")
-  private val linux   = system.startsWith("linux")
+  private val linux = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("linux")
 
   /** Whether this system can show the browser inside JMail's window. */
-  val embeds: Boolean = windows || linux
+  val embeds: Boolean = OnWindows.YES || linux
 
   def handle(stage: Stage): Long =
     if !stage.isShowing then 0L
     else if linux then Option(com.sun.javafx.stage.WindowHelper.getPeer(stage)).fold(0L)(_.getRawHandle)
-    else if !windows then 0L
-    else
+    else if OnWindows.YES then
       val title  = stage.getTitle
       val unique = s"jmail-${ProcessHandle.current().pid()}-${System.nanoTime()}"
       stage.setTitle(unique)
       try find(unique) finally stage.setTitle(title)
+    else 0L
 
   private def find(title: String): Long =
     val user32 = SymbolLookup.libraryLookup("user32", Arena.global())

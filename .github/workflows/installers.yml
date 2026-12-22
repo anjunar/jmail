@@ -94,9 +94,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Not "25": GraalVM 25.0.x cannot compile the calls into Windows' libraries, whose handles are made while the image is built.
       - uses: graalvm/setup-graalvm@v1
         with:
-          java-version: "25"
+          version: "25.3"
           distribution: graalvm
 
       - uses: sbt/setup-sbt@v1
