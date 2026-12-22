@@ -258,6 +258,11 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   // --- bindings -----------------------------------------------------------------------------------------------------
 
+  // The end of the list asks for older messages (12.4). A layout comes with every scroll and every change, none while idle.
+  private val listEnd = ListEnd(messageList)
+  scene.addPostLayoutPulseListener(() =>
+    if listEnd.reached(workspace.messages.more.get && !workspace.messages.loading.get) then
+      Platform.runLater(() => workspace.messages.loadMore()))
   subscriptions :+= workspace.reader.header.observe(showHeader)
   subscriptions :+= workspace.reader.conversation.onChange(_ => thread.show(workspace.reader.conversation.snapshot))
   subscriptions :+= workspace.reader.error.observe(e => readerError.setText(e.fold("")(Texts.of)))
@@ -745,6 +750,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   // --- cells --------------------------------------------------------------------------------------------------------
 
   private final class FolderCell extends ListCell[FolderRow]:
+    ListRows.fit(this)
     private val chevron = StackPane()
     chevron.setMinWidth(16)
     chevron.setPrefWidth(16)
@@ -825,6 +831,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       l
 
   private final class MessageCell extends ListCell[MessageRow]:
+    ListRows.fit(this)
     private val dot    = Circle(4)
     dot.getStyleClass.add("unread-dot")
     private val gutter = StackPane(dot)
@@ -892,9 +899,6 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
         marks.getChildren.setAll(shown*)
         pseudoClassStateChanged(MailWindow.Unread, !row.seen)
         setGraphic(box)
-        // the end of the list asks for older messages (12.4)
-        if getIndex == getListView.getItems.size - 1 && workspace.messages.more.get && !workspace.messages.loading.get then
-          Platform.runLater(() => workspace.messages.loadMore())
 
 object MailWindow:
   /** The offset of the system's zone at a moment, in minutes (the composer's Date, 8.7). */

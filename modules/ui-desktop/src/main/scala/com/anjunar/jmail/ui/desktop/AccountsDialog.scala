@@ -103,6 +103,7 @@ final class AccountsDialog(owner: Stage, theme: Theme, workspace: WorkspaceModel
     Seq(edit, remove).foreach(_.setDisable(!model.editable || selected.isEmpty))
 
   private final class AccountCell extends ListCell[FolderRow.Account]:
+    ListRows.fit(this)
     setText(null)
     setOnMouseClicked(e => if !isEmpty && e.getButton == MouseButton.PRIMARY && e.getClickCount == 2 then edit.fire())
 
