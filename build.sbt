@@ -14,7 +14,7 @@ val ormV             = "1.1.0" // scala-ee-orm with SQLite (XR-M8)
   * formats for them; a test of uiDesktop keeps the two together.
   */
 val nativeImageLocales = Seq("en", "de", "es", "fr", "it", "nl", "pl", "pt", "sv", "tr", "cs", "ru", "uk", "ja", "ko", "zh")
-val emberV           = "3.5.0-SNAPSHOT" // the owner's editor (11.9, XR-M6), from the local Ivy repository
+val emberV           = "3.5.0" // the owner's editor (11.9, XR-M6)
 
 ThisBuild / scalaVersion := scalaV
 ThisBuild / organization := "com.anjunar"
