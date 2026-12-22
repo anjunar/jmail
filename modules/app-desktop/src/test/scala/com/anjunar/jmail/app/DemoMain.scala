@@ -20,7 +20,7 @@ import com.anjunar.jmail.sasl.{LoginMechanism, PlainMechanism, ScramSha256Mechan
 import com.anjunar.jmail.spi.{Endpoint, SecretStore, TlsInfo, Timeouts, Transport, TransportConnector, TransportSecurity}
 import com.anjunar.jmail.spi.testkit.{MemoryImapServer, MemorySecretStore}
 import com.anjunar.jmail.state.{DefaultStateStore, JsonStateCodec}
-import com.anjunar.jmail.ui.desktop.FxAppThread
+import com.anjunar.jmail.ui.desktop.{FxAppThread, WindowFrame}
 import com.anjunar.scalaee.cdi.testkit.CdiTestKit
 import com.anjunar.scalaee.reflection.Reflection
 
@@ -56,6 +56,7 @@ object DemoMain:
     val secrets = MemorySecretStore()
     secrets.secrets("jmail/a1") = server.password
     // The beans of the application by name: default discovery would also find the test kit's own extension.
+    WindowFrame.enable()
     JMailApp.launch(() =>
       val kit = CdiTestKit
         .of(

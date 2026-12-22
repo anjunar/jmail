@@ -25,6 +25,7 @@ import com.anjunar.jmail.ui.desktop.i18n.RuntimeTexts.now
 import com.anjunar.scalaee.property.Subscription
 import com.anjunar.scalaee.property.javafx.*
 import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n, i18nc}
+import com.anjunar.scalaee.ui.javafx.stage.WindowHeaderBar
 
 /** The window of 12.7 in phase 1, dressed after DESIGN.md (section 7, as far as 13.1 reaches without the controls of
   * phase 6): on the canvas the bar on top, the folder tree and the status line; the list and the right area are cards.
@@ -218,12 +219,15 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   private val brand = StackPane(Glyphs("mail", 16))
   brand.getStyleClass.add("brand")
   private val fetchButton = quiet("sync", Texts.withKeys(i18n"Fetch mail from all accounts".now, "F5"))(workspace.fetching.fetch())
-  private val topBar = HBox(brand, menus(), grow(),
+  // In place of the system's title bar where JMail draws its own (WindowFrame), an ordinary bar elsewhere.
+  private val topBar = WindowHeaderBar()
+  topBar.getStyleClass.add("app-header")
+  topBar.start.getChildren.addAll(brand, menus())
+  topBar.end.getChildren.addAll(
     quiet("compose", Texts.withKeys(i18n"New message".now, Texts.ctrl("N")))(compose(ComposeKind.New)),
     fetchButton,
     quiet("plus", i18n"Add account…".now)(addAccount()),
     quiet("user", i18n"Manage accounts…".now)(manageAccounts()))
-  topBar.getStyleClass.add("top-bar")
 
   private val split = SplitPane(folderPane, listCard, reader)
   split.getStyleClass.add("layout-split")
@@ -244,6 +248,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   workspace.reader.setDark(theme.dark.get)
   theme.dark.addListener((_, _, now) => workspace.reader.setDark(now))
 
+  stage.initStyle(WindowHeaderBar.stageStyle)
   stage.setTitle("JMail")
   stage.getIcons.setAll(Seq(16, 32, 48, 64, 256).flatMap(n =>
     Option(classOf[MailWindow].getResource(s"jmail-$n.png")).map(u => javafx.scene.image.Image(u.toExternalForm)))*)

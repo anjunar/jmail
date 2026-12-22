@@ -109,9 +109,12 @@ object Texts:
   /** A command with its keys, as a tooltip shows it: "Reply (Ctrl+R)". */
   def withKeys(name: String, keys: String): String = s"$name ($keys)"
 
-  /** "Ctrl+R", "Ctrl+Shift+R", with the names this language's keyboards print. */
+  private val mac = System.getProperty("os.name", "").startsWith("Mac")
+
+  /** "Ctrl+R", "Ctrl+Shift+R", with the names this language's keyboards print; "⇧⌘R" on macOS. */
   def ctrl(key: String, shift: Boolean = false)(using I18nRuntime): String =
-    (Seq(i18nc"Ctrl"("key").now) ++ Option.when(shift)(i18nc"Shift"("key").now) :+ key).mkString("+")
+    if mac then (if shift then "⇧⌘" else "⌘") + key
+    else (Seq(i18nc"Ctrl"("key").now) ++ Option.when(shift)(i18nc"Shift"("key").now) :+ key).mkString("+")
 
   def enterKey(using I18nRuntime): String = i18nc"Enter"("key").now
 

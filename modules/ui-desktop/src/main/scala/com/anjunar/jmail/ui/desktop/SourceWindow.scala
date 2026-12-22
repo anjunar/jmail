@@ -49,9 +49,9 @@ final class SourceWindow(owner: Stage, source: MessageSource, theme: Theme)(usin
   private val bar = HBox(8, parts, note, gap, copy, save)
   bar.setAlignment(Pos.CENTER_LEFT)
 
-  private val root = VBox(8, bar, text)
-  root.getStyleClass.add("source")
-  private val scene = Scene(root, 860, 640)
+  private val area = VBox(8, bar, text)
+  area.getStyleClass.add("source")
+  private val scene = Scene(WindowFrame.titled(stage, area), 860, 640)
   scene.addEventFilter(KeyEvent.KEY_PRESSED, e => if e.getCode == KeyCode.ESCAPE then stage.close())
   theme.dress(scene)
 

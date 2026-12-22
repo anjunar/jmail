@@ -12,7 +12,7 @@ import com.anjunar.jmail.platform.desktop.{DesktopLocations, WindowsNotifier}
 import com.anjunar.jmail.presentation.ComposeKind
 import com.anjunar.jmail.state.{AccountState, Identity, PasswordAuth, Security, ServerSettings, StateStore}
 import com.anjunar.jmail.store.{DraftFile, LocalDraft, LocalDrafts, Outbox}
-import com.anjunar.jmail.ui.desktop.{ComposerTrial, Texts, Theme, UnreadBadge}
+import com.anjunar.jmail.ui.desktop.{ComposerTrial, Texts, Theme, UnreadBadge, WindowFrame}
 import com.anjunar.jmail.ui.desktop.i18n.Languages
 import com.anjunar.scalaee.cdi.se.SeContainerInitializer
 import com.anjunar.scalaee.orm.sql
@@ -34,6 +34,7 @@ object Main:
         System.exit(2)
       case Right(arguments) =>
         arguments.profile.orElse(arguments.smokeTest).foreach(p => System.setProperty(DesktopLocations.ProfileProperty, p))
+        WindowFrame.enable()
         if arguments.smokeTest.isDefined then System.exit(SmokeTest.run())
         else
           JMailApp.launch(() =>

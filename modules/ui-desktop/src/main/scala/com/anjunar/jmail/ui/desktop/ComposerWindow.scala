@@ -160,8 +160,9 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   problem.getStyleClass.add("composer-problem")
   private val card = BorderPane(content, null, null, bar, null)
   card.getStyleClass.addAll("card", "composer-card")
-  private val root = StackPane(card)
-  root.getStyleClass.add("composer")
+  private val area = StackPane(card)
+  area.getStyleClass.add("composer")
+  private val root = WindowFrame.titled(stage, area)
   // Files dropped anywhere are attached, over the text too: before the editor sees them, which takes no files itself.
   root.addEventFilter(DragEvent.DRAG_OVER, (e: DragEvent) =>
     if e.getDragboard.hasFiles then
@@ -295,7 +296,7 @@ final class ComposerWindow(owner: Stage, model: ComposerModel, theme: Theme, que
   private def confirmClose(): Boolean =
     val dialog = Alert(Alert.AlertType.CONFIRMATION)
     dialog.initOwner(stage)
-    theme.dress(dialog.getDialogPane.getScene)
+    Dialogs.dress(dialog, theme)
     dialog.setTitle(i18n"Compose".now)
     dialog.setHeaderText(i18n"The message has not been sent.".now)
     dialog.setContentText(i18n"Save it as a draft?".now)

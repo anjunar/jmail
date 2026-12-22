@@ -121,7 +121,13 @@
 
 .workspace { -fx-background-color: -jm-canvas; }
 
-.top-bar { -fx-min-height: 40; -fx-pref-height: 40; -fx-padding: 0 8 0 8; -fx-spacing: 6; -fx-alignment: center-left; }
+/* the header in place of the title bar (7.2); its min-height gives the system's buttons their height */
+.window-header { -fx-min-height: 40; -fx-background-color: -jm-canvas; }
+.app-header .window-header-start { -fx-padding: 0 0 0 8; -fx-spacing: 6; }
+.app-header .window-header-end { -fx-padding: 0 8 0 0; -fx-spacing: 6; }
+.title-header .window-header-start, .title-header .window-header-center { -fx-padding: 0 12 0 16; }
+.window-title { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 13px; }
+.titled { -fx-background-color: -jm-canvas; }
 .brand { -fx-background-color: -jm-accent; -fx-background-radius: 6; -fx-min-width: 24; -fx-min-height: 24; -fx-max-width: 24; -fx-max-height: 24; }
 .brand .glyph .glyph-stroke { -fx-stroke: -jm-on-accent; }
 
@@ -218,6 +224,7 @@
 /* --- composer (7.7): a card on the canvas; rows of 38 with hairlines, the strip, the text, the footer ------------ */
 
 .composer { -fx-background-color: -jm-canvas; -fx-padding: 8; }
+.titled > .composer { -fx-padding: 0 8 8 8; }
 .composer-card { -fx-background-color: -jm-edge, -jm-panel; }
 .composer-row {
   -fx-min-height: 38; -fx-pref-height: 38; -fx-padding: 0 16 0 20; -fx-spacing: 0;
@@ -354,6 +361,7 @@
 
 /* the source of a message, in a window of its own */
 .source { -fx-background-color: -jm-canvas; -fx-padding: 8; }
+.titled > .source { -fx-padding: 0 8 8 8; }
 .text-area.source-text { -fx-font-family: "Monospaced"; -fx-font-size: 12px; }
 .text-area.source-text .content { -fx-padding: 10 12 10 12; }
 
@@ -369,6 +377,10 @@
 /* --- dialogs (7.11) ----------------------------------------------------------------------------------------------- */
 
 .dialog-pane { -fx-background-color: -jm-panel; -fx-padding: 0; }
+.dialog-header { -fx-background-color: -jm-panel; }
+.dialog-header .window-header-start, .dialog-header .window-header-center { -fx-padding: 0 18 0 18; }
+.dialog-header .window-title { -fx-font-size: 15px; }
+.dialog-heading { -fx-padding: 4 18 2 18; }
 .dialog-pane > .header-panel {
   -fx-background-color: -jm-panel; -fx-padding: 16 18 4 18; -fx-border-color: transparent;
 }

@@ -391,12 +391,15 @@ lazy val uiDesktop = project
   .settings(
     moduleName := "jmail-ui-desktop",
     testSettings,
-    libraryDependencies ++= openJfxDependencies ++ Seq("scala-ee-property-javafx", "scala-ee-ui-core").map(m => "com.anjunar" %% m % familyV),
+    libraryDependencies ++= openJfxDependencies ++
+      Seq("scala-ee-property-javafx", "scala-ee-ui-core", "scala-ee-ui-javafx", "scala-ee-ui-javafx-controls").map(m => "com.anjunar" %% m % familyV),
     libraryDependencies ++= Seq("fx-document-control", "fx-ribbon", "actions", "icons", "document-formats", "languages")
       .map(m => "com.anjunar" %% s"scala-ee-ui-ember-$m" % emberV),
     // The suites of the composer start the JavaFX toolkit: never in the sbt server.
     Test / fork := true,
     Test / javaOptions ++= Seq("--enable-native-access=ALL-UNNAMED", s"-Djmail.nativeImageLocales=${nativeImageLocales.mkString(",")}"),
+    // With the window header, as the program turns it on on Windows and macOS (WindowFrame).
+    Test / javaOptions ++= Seq("-Djavafx.enablePreview=true", "-Djavafx.suppressPreviewWarning=true"),
     // The colour tokens, the glyphs and the window icon come from the design (DESIGN.md, appendix B), as generated there: one source.
     Compile / resourceGenerators += Def.task {
       val design = (ThisBuild / baseDirectory).value / "docs" / "design"

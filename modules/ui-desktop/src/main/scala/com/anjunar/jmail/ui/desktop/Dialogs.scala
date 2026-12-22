@@ -180,8 +180,11 @@ object Dialogs:
       dialog.showAndWait()
       false
 
-  /** A dialog is a window of its own in the theme of JMail (7.11); it follows a change of the theme while open. */
+  /** A dialog is a window of its own in the frame and the theme of JMail (7.11); it follows a change of the theme while
+    * open. Before it is shown.
+    */
   private[desktop] def dress(dialog: Dialog[?], theme: Theme): Unit =
+    WindowFrame.install(dialog)
     val pane = dialog.getDialogPane
     def onScene(scene: javafx.scene.Scene): Unit =
       if scene != null then
