@@ -1,18 +1,18 @@
 # JMail
 
-An email client for the Windows desktop, written in Scala 3 and JavaFX. It reads and sends mail over IMAP and SMTP, shows HTML mail in a separate, sandboxed Chromium process and ships as a native program without a Java runtime.
+An email client for the desktop, written in Scala 3 and JavaFX. It reads and sends mail over IMAP and SMTP, shows HTML mail in a separate, sandboxed Chromium process and ships as a native program without a Java runtime.
 
 ![JMail: folders, message list and an HTML message with an attachment](docs/screenshots/inbox-light.png)
 
-JMail is in early development (0.1.0). There is no release to download yet.
+JMail is in early development (0.1.0). There is no release to download yet. It is developed and used on Windows; the Linux and macOS versions are new and hardly tried.
 
 ## Features
 
-**Accounts.** Several IMAP accounts side by side, each with its own SMTP server. Accounts can be added, changed and removed in the program. Passwords are kept in the Windows Credential Manager.
+**Accounts.** Several IMAP accounts side by side, each with its own SMTP server. Accounts can be added, changed and removed in the program. Passwords are kept in the Windows Credential Manager, in the key ring of the Linux desktop (Secret Service) or in the macOS keychain.
 
 **Local first.** Messages are stored in a local SQLite database with a full-text index. The window reads from there, and changes such as read marks, flags, archiving and deleting take effect at once and go to the server afterwards.
 
-**Safe HTML mail.** HTML messages are shown by Chromium (through the Chromium Embedded Framework) in a process of its own. Scripts do not run, and external images stay blocked until you show them once or trust the sender.
+**Safe HTML mail.** HTML messages are shown by Chromium (through the Chromium Embedded Framework) in a process of its own. Scripts do not run, and external images stay blocked until you show them once or trust the sender. On macOS, JMail shows the text of the messages only.
 
 ![JMail blocks the external images of a newsletter](docs/screenshots/external-images-blocked.png)
 
@@ -29,7 +29,7 @@ JMail is in early development (0.1.0). There is no release to download yet.
 ### Not there yet
 
 - Signing in with OAuth 2.0. Providers that no longer accept a password or an app password for IMAP do not work yet.
-- Linux, macOS, Android and iOS. They are planned; [ARCHITECTURE.md](ARCHITECTURE.md) describes the way there.
+- HTML mail on macOS, Android and iOS. They are planned; [ARCHITECTURE.md](ARCHITECTURE.md) describes the way there.
 
 ## Keyboard
 
@@ -53,18 +53,16 @@ IMAP, SMTP, MIME and SASL are modules of their own in plain Scala, without Jakar
 | `modules/domain`, `core`, `presentation` | Domain, accounts and synchronization, view models |
 | `modules/protocol-*`, `mime` | IMAP, SMTP, SASL and MIME |
 | `modules/store`, `state` | Mail database, settings |
-| `modules/ui-desktop`, `app-desktop`, `platform-desktop` | JavaFX window, application, Windows integration |
+| `modules/ui-desktop`, `app-desktop`, `platform-desktop` | JavaFX window, application, integration into Windows, Linux and macOS |
 | `modules/browser-host`, `native/browser` | The Chromium process and the connection to it |
 
 The design and its decisions are described in [ARCHITECTURE.md](ARCHITECTURE.md) and [DESIGN.md](DESIGN.md) (both in German).
 
 ## Building
 
-> **Note:** JMail cannot be built from a fresh clone at the moment. It needs version `3.5.0-SNAPSHOT` of the Ember editor, which is not published.
+Every system builds its own program and installer.
 
-Building needs Windows x64, GraalVM 25, sbt, Visual Studio with the C++ tools for x64, CMake and a CEF binary distribution. The installer also needs WiX Toolset 7.
-
-Build the browser process first:
+**Windows** needs GraalVM 25, sbt, Visual Studio with the C++ tools for x64 and CMake; the installer also needs WiX Toolset 7. Build the browser process first. In Git Bash, `native/browser/fetch-cef.sh target/native-tools` downloads the CEF distribution, checks it and prints its path:
 
 ```powershell
 cmake -S native/browser -B target/native/browser -G "Visual Studio 17 2022" -A x64 "-DCEF_ROOT=<path to the CEF distribution>"
@@ -75,7 +73,18 @@ cmake --build target/native/browser --config Release
 | --- | --- |
 | `sbt --server "appDesktop/run"` | Starts JMail on the JVM |
 | `sbt --server "appDesktop/nativeImage"` | Executable and libraries in `target/jmail-image` |
-| `sbt --server "appDesktop/installer"` | Native image, smoke test and MSI in `target/installer` |
+| `sbt --server "appDesktop/installer"` | Native image, smoke test and installer in `target/installer` |
+
+**Linux** (DEB, RPM and tar.gz) needs only Docker, on any system. The container builds the browser process too:
+
+```sh
+docker build -t jmail-linux-build packaging/linux
+docker run --rm -v "$PWD:/src:ro" -v jmail-linux-cache:/root/.cache -v "$PWD/target/linux:/out" jmail-linux-build
+```
+
+**macOS** (DMG) needs GraalVM 25, sbt and the Xcode command line tools. There is no browser process; `sbt --server "appDesktop/installer"` is enough.
+
+The workflow [Installers](.github/workflows/installers.yml) builds all of them on GitHub when it is started by hand or a version tag is pushed.
 
 ## License
 

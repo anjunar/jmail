@@ -1,6 +1,6 @@
 # Handover: Ember im Verfasser von JMail
 
-Stand: 2026-12-20, wird nach jedem Schritt, Commit und Befund nachgeführt.
+Stand: 2026-12-22, wird nach jedem Schritt, Commit und Befund nachgeführt.
 
 ## 1. Auftrag
 
@@ -16,7 +16,7 @@ E4 als Nächstes) hat der Eigentümer am 2026-12-18 geantwortet: „zu allem ein
 | Was | Wo |
 | --- | --- |
 | JMail | `C:\Users\Patrick\IdeaProjects\jmail`, `master`; der Branch `ember` (E0 bis E2) ist seit dem 2026-12-18 lokal übernommen |
-| Ember | `C:\Users\Patrick\IdeaProjects\scala-ee\scala-ee-ui-ember`, `master` `69cc754`, Version `3.5.0-SNAPSHOT`, Quellen unverändert |
+| Ember | `C:\Users\Patrick\IdeaProjects\scala-ee\scala-ee-ui-ember`, `master` `69cc754`, damals Version `3.5.0-SNAPSHOT`, Quellen unverändert. Seit dem 2026-12-22 nimmt JMail das Release `3.5.0` von Maven Central; das lokale Ivy ist nicht mehr nötig |
 | Embers Farben | Worktree `C:\Users\Patrick\IdeaProjects\scala-ee\scala-ee-ui-ember-fx-theme`, Branch `fx-theme-colors` `cb6853c` (von `69cc754`): nicht in Embers `master`, nicht gepusht |
 | Ember in Ivy | `~/.ivy2/local/com.anjunar/scala-ee-ui-ember-*_3/3.5.0-SNAPSHOT`: 51 JVM-Module, am 2026-12-18 gegen 08:01 aus dem Branch `fx-theme-colors` veröffentlicht (`publishLocalJVM`); `ember-fx-handles` noch vom ersten Mal |
 | Vorlage | `ember-fx-demo/src/main/scala-3/ember/editor/fxdemo/MailView.scala` in Ember (Verfasser mit Mail-Menüband) |
@@ -157,12 +157,6 @@ git -C C:\Users\Patrick\IdeaProjects\jmail status -sb
 git -C C:\Users\Patrick\IdeaProjects\jmail log --oneline 0bd4876..master
 ```
 
-Liegt Ember im lokalen Ivy? Die Ausgabe muss `True` sein:
-
-```powershell
-Test-Path "$env:USERPROFILE\.ivy2\local\com.anjunar\scala-ee-ui-ember-fx-ribbon_3\3.5.0-SNAPSHOT\jars\scala-ee-ui-ember-fx-ribbon_3.jar"
-```
-
 Läuft schon ein sbt? Nur weitermachen, wenn kein Lauf aktiv ist:
 
 ```powershell
@@ -255,3 +249,18 @@ Ablegen der Entwürfe auf dem Server von selbst (12.6), eigene Bilder im Text (X
 * Immer nur ein sbt-Lauf auf dem Rechner, mit `sbt --server`.
 * Das MSI installiert der Eigentümer selbst.
 * `C:\Users\Patrick\IdeaProjects\Mail.txt` nicht öffnen, nutzen oder zitieren.
+
+## 10. Drei Systeme und eigene Titelleisten (2026-12-22)
+
+Auftrag des Eigentümers: JMail „genauso fertig machen wie JCommander", für Windows, Linux und macOS mit Paketierung, und
+die Titelleisten des Systems durch eigene ersetzen. Branch `claude/project-thread-pknyiy`, Worktree `.worktrees/desktop`.
+
+* **Titelleisten:** `WindowFrame` (DESIGN.md 7.2). `WindowFrame.enable()` muss vor dem Start von JavaFX laufen, weil
+  `HeaderBar` in JavaFX 26 noch eine Vorschau ist.
+* **Systeme:** Backends in `platform-desktop` (ARCHITECTURE.md 13.1), Host für Linux (11.5, 14.3), Textansicht ohne Browser.
+* **Paketierung:** ARCHITECTURE.md 14.5, README „Building".
+* **Gelaufen** ist alles nur unter Windows. Für Linux und macOS sind auf diesem Rechner nur die Teile geprüft, die überall
+  laufen (Ordner, Eingaben an die Programme des Systems, D-Bus gegen einen Bus im Test). Der erste Lauf von
+  `installers.yml` steht aus: Er braucht einen Push und damit das Wort des Eigentümers.
+* **Offen:** HTML-Mail unter macOS (Off-Screen-Weg), Klick auf eine Benachrichtigung und Zahl im Dock unter macOS, WinGet,
+  Scoop und Homebrew (in JCommander `packages.yml`) nach dem ersten Release.

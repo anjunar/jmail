@@ -867,9 +867,11 @@ JCommander hat diese Möglichkeit schon vorgesehen: Sein Abfrage-Protokoll ist s
 | **Wie** | Der Host erzeugt den Browser als Kindfenster des JavaFX-Fensters; Chromium zeichnet selbst, mit der Grafikkarte | Chromium zeichnet in einen Puffer; JMail zeigt ihn als Bild in der Szene und reicht jede Eingabe weiter |
 | **Stärken** | Volle Geschwindigkeit; Eingabemethoden, Bedienungshilfen, Ziehen und Ablegen funktionieren von selbst | Teil der Szene: Überlagern, Beschneiden und Animieren wie bei jedem Knoten; überall gleich |
 | **Schwächen** | JavaFX kann nichts darüber zeichnen; Fokus und Tastatur sind abzustimmen | Maus, Tastatur, Eingabemethoden, Mauszeiger, Aufklapplisten, Ziehen und Ablegen sind nachzubauen; Bedienungshilfen fehlen zunächst; jedes Bild wird kopiert |
-| **Wo** | Windows; Linux unter X11 **[A]** | macOS, wo ein Fenster eines fremden Prozesses nicht einzuhängen ist (k); Linux unter Wayland |
+| **Wo** | Windows; Linux über X11, auch unter Wayland, weil JavaFX dort über XWayland zeichnet **[A]** | macOS, wo ein Fenster eines fremden Prozesses nicht einzuhängen ist (k) |
 
 **Empfehlung** **[P]**: Kindfenster unter Windows, Off-Screen als zweiter Weg im selben Protokoll. Beide brauchen in CEF den Alloy-Stil, den es seit M125 auch unter dem Chrome-Startcode gibt, für fremde Elternfenster und für fensterlose Browser (web). Der Durchstich D0.1 entscheidet mit Messwerten.
+
+Stand (2026-12-22): Den Host gibt es für Windows und Linux (`native/browser`); der für Linux ist geschrieben, aber noch nicht gelaufen. Unter macOS fehlt der Off-Screen-Weg. Wo kein Browser laufen kann, zeigt der Lesebereich den Text der Nachricht (`MailWebPane`, `MailDocument.text`): unter macOS immer, sonst nach dem letzten vergeblichen Start. Fremdes HTML läuft nie ohne Sandbox.
 
 Regeln für das Kindfenster:
 
@@ -1148,6 +1150,16 @@ Alles, was der Kern von einer Plattform braucht, ist ein Trait in `jmail-spi`. D
 | `Log` | Protokollieren (18.6) | Datei, rollierend | Systemprotokoll und Datei | Systemprotokoll und Datei |
 | `Clock` | Zeit; im Test gestellt | System | System | System |
 
+Gebaut auf dem Desktop (2026-12-22), je Port eine Bean, die das Backend des Systems wählt (`DesktopSecretStore`, `DesktopNotifier` in `platform-desktop`):
+
+| | Windows | Linux | macOS |
+| --- | --- | --- | --- |
+| Geheimnisse | Anmeldeinformationsverwaltung über FFM | Secret Service über `secret-tool` | Schlüsselbund über `security` |
+| Benachrichtigung | Infobereich über FFM, mit Klick | `org.freedesktop.Notifications` über D-Bus (`SessionBus`, ohne Bibliothek), mit Klick | `osascript`, ohne Klick und ohne Zurückziehen |
+| Zahl der ungelesenen | Bild auf dem Knopf der Taskleiste (`UnreadBadge`) | `com.canonical.Unity.LauncherEntry` über D-Bus | fehlt |
+
+Lehnt der Schlüsselspeicher unter Linux oder macOS ab, bleibt das Passwort bis zum Ende des Programms im Speicher und kommt in keine Datei.
+
 Die Web-Engine ist kein Port in `jmail-spi`: Sie ist ein Widget und gehört ins View-Modul, gebunden an den Vertrag `WebContent` (11.3).
 
 ### 13.2 Der Transport
@@ -1273,6 +1285,8 @@ Der Browser-Host ist ein eigenes kleines C++-Projekt auf der Binärdistribution 
 | `jmail-browser.dll` | Der Client: exportiert den Einstieg, den das Startprogramm aufruft (`RunWinMain`) (web), liest die Pipe und steuert CEF |
 | `libcef.dll` und Beigaben | Chromium: Ressourcenpakete, ICU-Daten, Sprachdateien, Grafikbibliotheken (k) |
 
+Unter Linux ist der Host ein eigenes Programm `jmail-browser` aus denselben Quellen, mit `libcef.so` und `chrome-sandbox` daneben. Seine Sandbox braucht offene User-Namespaces oder `chrome-sandbox` mit dem Eigentümer root und dem setuid-Bit; DEB und RPM installieren es so. Fehlt beides, beendet Chromium sich selbst. `native/browser/fetch-cef.sh` lädt die festgeschriebene Fassung von CEF und prüft ihren Hash.
+
 Der Client besteht aus den Handlern, die CEF vorsieht (k): je Profil ein Anfragekontext (für `mail` nur im Arbeitsspeicher, für `web` mit Verzeichnis); die Schema-Fabrik für `jmail-msg://`; Handler für Anfragen, Navigation, neue Fenster, Anzeige, Ladezustand, Tastatur, Fokus, Kontextmenü, Downloads und Berechtigungen; für den Off-Screen-Weg der Render-Handler. Ein Profil `app` mit Nachrichten-Router braucht der Desktop nicht, weil der Verfasser in JavaFX läuft (11.9). JSON liest und schreibt er mit den Funktionen von CEF, ohne weitere Bibliothek.
 
 Jeder Handler ist dünn: Er übersetzt einen Rückruf von CEF in eine Nachricht des Protokolls und eine Antwort zurück (Anhang A). Regeln stehen keine darin (11.6).
@@ -1300,11 +1314,11 @@ C:\Program Files\JMail\
   config.json, config.json.bak, config.json.lock
 ```
 
-Unter Linux gelten die XDG-Verzeichnisse, unter macOS `~/Library/Application Support/JMail` und `~/Library/Caches/JMail`. `--profile <Ordner>` legt alles in einen Ordner: für Tests, für eine zweite Instanz, für den Rauchtest.
+Unter Linux gelten die XDG-Verzeichnisse (`~/.config/jmail`, `~/.local/share/jmail`, `~/.cache/jmail`, Protokolle in `~/.local/state/jmail`), unter macOS `~/Library/Application Support/JMail`, `~/Library/Caches/JMail` und `~/Library/Logs/JMail`. `--profile <Ordner>` legt alles in einen Ordner: für Tests, für eine zweite Instanz, für den Rauchtest.
 
 ### 14.5 Installer und Aktualisierung
 
-* **Installer.** `sbt installer` führt erst den Rauchtest aus und baut dann den Installer des Systems, wie bei JCommander: unter Windows ein MSI mit dem WiX Toolset, später DMG sowie DEB und RPM (doc). Zusätzlich meldet er JMail als Programm für `mailto:` und `.eml` an; zum Standardprogramm macht es der Nutzer in den Einstellungen des Systems. Der Startmenü-Eintrag trägt die Kennung, die Benachrichtigungen einer klassischen Anwendung brauchen (k).
+* **Installer.** `sbt installer` führt erst den Rauchtest aus und baut dann den Installer des Systems, wie bei JCommander (`project/Installers.scala`): unter Windows ein MSI mit dem WiX Toolset, unter macOS ein DMG, unter Linux DEB, RPM und ein tar.gz. Linux wird in einem Container gebaut (`packaging/linux`), damit das Programm auch auf älteren Systemen läuft (glibc 2.34). `.github/workflows/installers.yml` baut alle auf GitHub, von Hand gestartet oder durch ein Versions-Tag, und legt mit JReleaser einen Entwurf des Releases an. Zusätzlich meldet er JMail als Programm für `mailto:` und `.eml` an; zum Standardprogramm macht es der Nutzer in den Einstellungen des Systems. Der Startmenü-Eintrag trägt die Kennung, die Benachrichtigungen einer klassischen Anwendung brauchen (k).
 * **Signatur.** Installer, Programme und Bibliotheken werden signiert, sobald es einen Schlüssel gibt. Signiert wird vom Eigentümer, nie von einem Agenten (3.4).
 * **Aktualisierung von JMail.** Zunächst von Hand: neuer Installer. Später derselbe Mechanismus wie für den Browser.
 * **Aktualisierung des Browsers** (11.7, Q-M11). Der Aktualisierer lädt ein signiertes Manifest und das Paket, prüft Signatur und Hash je Datei, entpackt nach `%LOCALAPPDATA%\JMail\browser\<version>\` und schaltet beim nächsten Start um. Die Fassung aus dem Installer bleibt als Rückfall. Zwei Fassungen bleiben liegen, ältere werden entfernt.
@@ -1324,6 +1338,8 @@ Unter Linux gelten die XDG-Verzeichnisse, unter macOS `~/Library/Application Sup
 8. Der Verfasser öffnet sich mit dem Editor (11.9), bekommt ein fettes Wort, eine Liste und eine Tabelle, wird im hellen und im dunklen Thema gezeichnet (Blatt und Text in den Farben der Marken) und sendet; im Postausgang liegt die Nachricht als `multipart/alternative` mit dem Geschriebenen in Text und HTML. Sein Konto liegt im Ordner des Rauchtests, sein Server ist keiner.
 
 Dazu kommt der Rückweg einer Benachrichtigung: Ein gestellter Klick muss über das versteckte Fenster ankommen. Angezeigt wird dabei nichts.
+
+Klick und Zahl prüft der Test nur unter Windows, die Verbindung zum Session-Bus nur unter Linux, den Browser-Host überall außer unter macOS. `JMAIL_SMOKE_WITHOUT=browser` lässt ihn im Container aus, wo Chromium als root nicht startet; der Workflow prüft ihn danach mit dem installierten DEB.
 
 Unter Windows muss SQLite aus `jmail_native` kommen und der Browser-Host mit Sandbox laufen, sonst schlägt der Test fehl. `sbt nativeImageSmoke` baut und prüft; auf der JVM läuft dasselbe als `SmokeTestSpec`.
 

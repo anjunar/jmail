@@ -31,170 +31,192 @@ final class DemoTour(started: Started, out: File):
   def run(): Unit =
     try
       started.host.watch(s => hostState = s)
-      waitFor("browser host running", 30)(hostState.isInstanceOf[HostState.Running])
+      def without = hostState match { case HostState.Failed(_, retry) => !retry; case _ => false }
+      waitFor("browser host running, or given up", 45)(hostState.isInstanceOf[HostState.Running] || without)
       say(s"host: $hostState")
       window = onFx(NativeWindow.handle(stage))
       onFx(workspace.settings.general.get.locale.set("de")) // the tour presses buttons by their German names
       theme("light")
       waitFor("inbox listed", 30)(onFx(workspace.messages.rows.size > 0 && !workspace.messages.loading.get))
-      say(s"inbox: ${onFx(workspace.messages.rows.size)} rows, more=${onFx(workspace.messages.more.get)}")
-      pause(1500)
-      capture("01-inbox")
-
-      open("Quartalsbericht mit Grafik")
-      capture("02-html-cid-image-attachment")
-
-      open("Neuigkeiten im Dezember")
-      say(s"remote blocked: ${onFx(workspace.reader.remoteBlocked.get)}")
-      capture("03-external-images-blocked")
-      onFx(workspace.reader.showRemoteOnce())
-      pause(2000)
-      say(s"remote blocked after release: ${onFx(workspace.reader.remoteBlocked.get)}")
-      capture("04-external-images-once")
-
-      // once is over with the next message; a trusted sender stays
-      open("Re: Wie geht's?")
-      open("Neuigkeiten im Dezember")
-      say(s"remote blocked when opened again: ${onFx(workspace.reader.remoteBlocked.get)}")
-      onFx(press("Absender vertrauen"))
-      pause(1500)
-      say(s"remote blocked after trust: ${onFx(workspace.reader.remoteBlocked.get)}")
-      capture("04-external-images-trusted")
-      open("Re: Wie geht's?")
-      open("Neuigkeiten im Dezember")
-      say(s"remote blocked from a trusted sender: ${onFx(workspace.reader.remoteBlocked.get)}")
-
-      open("Bitte Konto bestätigen")
-      capture("05-script-form-frame-inert")
-
-      open("Re: Wie geht's?")
-      capture("06-plain-flowed-quote")
-
-      val before = onFx(workspace.messages.rows.size)
-      onFx(workspace.messages.loadMore())
-      waitFor("older messages", 20)(onFx(!workspace.messages.loading.get && workspace.messages.rows.size > before))
-      say(s"after load more: ${onFx(workspace.messages.rows.size)} rows, more=${onFx(workspace.messages.more.get)}")
-
-      onFx {
-        workspace.folders.rows.snapshot.collectFirst { case f: FolderRow.Folder if f.name == "Archiv" => f }
-          .foreach(workspace.folders.toggle)
-      }
-      pause(300)
-      onFx {
-        workspace.folders.rows.snapshot.collectFirst { case f: FolderRow.Folder if f.name == "2025" => f }
-          .foreach(workspace.folders.select)
-      }
-      waitFor("archive listed", 20)(onFx(workspace.messages.rows.size > 0 && !workspace.messages.loading.get))
-      pause(800)
-      capture("07-archive-subfolder")
-      say(s"folders: ${onFx(workspace.folders.rows.snapshot.map(rowText).mkString(" | "))}")
-
-      // the dark theme (DESIGN.md): the same window in graphite, text mail dark, HTML mail dimmed paper
-      theme("dark")
-      capture("08-dark-archive")
-      folder(FolderRole.Inbox)
-      open("Re: Wie geht's?")
-      capture("09-dark-plain")
-      open("Quartalsbericht mit Grafik")
-      capture("10-dark-html-dimmed")
-      theme("light")
-
-      // a draft of another program, written on in the composer (11.9)
-      folder(FolderRole.Drafts)
-      open("Re: Angebot")
-      capture("11-draft")
-      for look <- Seq("light", "dark") do
-        theme(look)
-        onFx(press("Bearbeiten"))
-        waitFor("composer", 20)(onFx(composer.isDefined))
-        pause(1500)
-        val shown = onFx(composer.get)
-        capture(s"12-draft-in-composer-$look", onFx(NativeWindow.handle(shown)))
-        onFx(shown.close())
-      theme("light")
-
-      // a long conversation: folded, unfolded (the store knows the sent messages once their folder was open)
-      folder(FolderRole.Sent)
-      folder(FolderRole.Inbox)
-      open("Anfrage zum Vertrag")
-      say(s"conversation: ${onFx(workspace.reader.conversation.size)} messages")
-      require(onFx(workspace.reader.conversation.size) == 22, "the conversation is not together")
-      capture("17-conversation-folded")
-      onFx(press("Alle 22 Nachrichten anzeigen"))
-      pause(800)
-      capture("18-conversation-unfolded")
-      theme("dark")
-      capture("18-conversation-unfolded-dark")
-      onFx(press("Weniger anzeigen"))
-      theme("light")
-
-      // a forged sender, and the source of the message
-      open("Ihr Konto wurde eingeschränkt")
-      say(s"doubts: ${onFx(workspace.inspect.doubts.get)}")
-      for look <- Seq("light", "dark") do
-        theme(look)
-        capture(s"21-forged-sender-$look")
-        onFx(press("Quelltext anzeigen"))
-        waitFor("source", 20)(onFx(composer.isDefined))
-        pause(800)
-        val shown = onFx(composer.get)
-        capture(s"22-source-$look", onFx(NativeWindow.handle(shown)))
-        onFx(shown.close())
-      theme("light")
-
-      // the accounts: the list, the form, the question before one goes
-      onFx(workspace.addAccount(com.anjunar.jmail.presentation.AccountForm("Arbeit", "ada@work.example", "imap.work.example", 993,
-        com.anjunar.jmail.state.Security.Implicit, "ada", "falsch".toCharArray)))
-      waitFor("the login of the second account", 20)(onFx(dialogs.nonEmpty))
-      onFx(dialogs.last.close())
-      for look <- Seq("light", "dark") do
-        theme(look)
-        Platform.runLater(() => menu("Konten verwalten …"))
-        waitFor("accounts", 20)(onFx(dialogs.size == 1))
-        pause(800)
-        capture(s"13-accounts-$look", onFx(NativeWindow.handle(dialogs.last)))
-        for (button, name) <- Seq("Bearbeiten …" -> "14-account-form", "Entfernen …" -> "15-account-remove") do
-          Platform.runLater(() => pressIn(dialogs.last, button))
-          waitFor(button, 20)(onFx(dialogs.size == 2))
-          pause(800)
-          capture(s"$name-$look", onFx(NativeWindow.handle(dialogs.last)))
-          onFx(dialogs.last.close())
-          waitFor(s"$button closed", 20)(onFx(dialogs.size == 1))
-        onFx(dialogs.last.close())
-        waitFor("accounts closed", 20)(onFx(dialogs.isEmpty))
-      theme("light")
-      onFx(workspace.accountsModel.remove("a2"))
-
-      // the trusted senders: the list, and one more
-      onFx(workspace.trustedSenders.add("shop@example.org, verein@example.org"))
-      for look <- Seq("light", "dark") do
-        theme(look)
-        Platform.runLater(() => menu("Vertraute Adressen …"))
-        waitFor("trusted senders", 20)(onFx(dialogs.size == 1))
-        pause(800)
-        capture(s"19-trusted-senders-$look", onFx(NativeWindow.handle(dialogs.last)))
-        onFx(dialogs.last.close())
-        waitFor("trusted senders closed", 20)(onFx(dialogs.isEmpty))
-      theme("light")
-      pause(1500)
-      say(s"after removing: ${onFx(workspace.folders.rows.snapshot.map(rowText).mkString(" | "))}")
-      capture("16-account-removed")
-
-      // another language, at once
-      for code <- Seq("en", "pl", "ja", "de") do
-        onFx(workspace.settings.general.get.locale.set(code))
-        pause(800)
-        capture(s"23-language-$code")
-      pause(1500)
-      val config = java.nio.file.Files.readString(
-        java.nio.file.Path.of(System.getProperty(com.anjunar.jmail.platform.desktop.DesktopLocations.ProfileProperty), "config.json"))
-      say(s"the language is saved at once: ${config.linesIterator.find(_.contains("\"locale\"")).map(_.trim)}")
+      // -Djmail.browser.host=<nothing>: a JMail without a browser shows the text of the messages, and that is the tour
+      if without then textOnly() else everything()
       say("tour done")
     catch case e: Throwable => say(s"tour failed: $e")
     finally
       java.nio.file.Files.writeString(File(out, "tour.txt").toPath, lines.mkString("", "\n", "\n"))
       pause(500)
       Platform.runLater(() => Platform.exit())
+
+  private def textOnly(): Unit =
+    for look <- Seq("light", "dark") do
+      theme(look)
+      open("Quartalsbericht mit Grafik")
+      capture(s"30-text-of-html-$look")
+      open("Re: Wie geht's?")
+      capture(s"31-text-of-plain-$look")
+
+  private def everything(): Unit =
+    say(s"inbox: ${onFx(workspace.messages.rows.size)} rows, more=${onFx(workspace.messages.more.get)}")
+    pause(1500)
+    capture("01-inbox")
+
+    open("Quartalsbericht mit Grafik")
+    capture("02-html-cid-image-attachment")
+
+    // the header of JMail's own at the edges of the screen, the browser under it
+    onFx(stage.setMaximized(true))
+    pause(1500)
+    say(s"maximised: ${onFx(s"${stage.getX} ${stage.getY} ${stage.getWidth}x${stage.getHeight}")}, screen ${javafx.stage.Screen.getPrimary.getVisualBounds}")
+    capture("02-maximised")
+    onFx(stage.setMaximized(false))
+    pause(1500)
+    capture("02-restored")
+
+    open("Neuigkeiten im Dezember")
+    say(s"remote blocked: ${onFx(workspace.reader.remoteBlocked.get)}")
+    capture("03-external-images-blocked")
+    onFx(workspace.reader.showRemoteOnce())
+    pause(2000)
+    say(s"remote blocked after release: ${onFx(workspace.reader.remoteBlocked.get)}")
+    capture("04-external-images-once")
+
+    // once is over with the next message; a trusted sender stays
+    open("Re: Wie geht's?")
+    open("Neuigkeiten im Dezember")
+    say(s"remote blocked when opened again: ${onFx(workspace.reader.remoteBlocked.get)}")
+    onFx(press("Absender vertrauen"))
+    pause(1500)
+    say(s"remote blocked after trust: ${onFx(workspace.reader.remoteBlocked.get)}")
+    capture("04-external-images-trusted")
+    open("Re: Wie geht's?")
+    open("Neuigkeiten im Dezember")
+    say(s"remote blocked from a trusted sender: ${onFx(workspace.reader.remoteBlocked.get)}")
+
+    open("Bitte Konto bestätigen")
+    capture("05-script-form-frame-inert")
+
+    open("Re: Wie geht's?")
+    capture("06-plain-flowed-quote")
+
+    val before = onFx(workspace.messages.rows.size)
+    onFx(workspace.messages.loadMore())
+    waitFor("older messages", 20)(onFx(!workspace.messages.loading.get && workspace.messages.rows.size > before))
+    say(s"after load more: ${onFx(workspace.messages.rows.size)} rows, more=${onFx(workspace.messages.more.get)}")
+
+    onFx {
+      workspace.folders.rows.snapshot.collectFirst { case f: FolderRow.Folder if f.name == "Archiv" => f }
+        .foreach(workspace.folders.toggle)
+    }
+    pause(300)
+    onFx {
+      workspace.folders.rows.snapshot.collectFirst { case f: FolderRow.Folder if f.name == "2025" => f }
+        .foreach(workspace.folders.select)
+    }
+    waitFor("archive listed", 20)(onFx(workspace.messages.rows.size > 0 && !workspace.messages.loading.get))
+    pause(800)
+    capture("07-archive-subfolder")
+    say(s"folders: ${onFx(workspace.folders.rows.snapshot.map(rowText).mkString(" | "))}")
+
+    // the dark theme (DESIGN.md): the same window in graphite, text mail dark, HTML mail dimmed paper
+    theme("dark")
+    capture("08-dark-archive")
+    folder(FolderRole.Inbox)
+    open("Re: Wie geht's?")
+    capture("09-dark-plain")
+    open("Quartalsbericht mit Grafik")
+    capture("10-dark-html-dimmed")
+    theme("light")
+
+    // a draft of another program, written on in the composer (11.9)
+    folder(FolderRole.Drafts)
+    open("Re: Angebot")
+    capture("11-draft")
+    for look <- Seq("light", "dark") do
+      theme(look)
+      onFx(press("Bearbeiten"))
+      waitFor("composer", 20)(onFx(composer.isDefined))
+      pause(1500)
+      val shown = onFx(composer.get)
+      capture(s"12-draft-in-composer-$look", onFx(NativeWindow.handle(shown)))
+      onFx(shown.close())
+    theme("light")
+
+    // a long conversation: folded, unfolded (the store knows the sent messages once their folder was open)
+    folder(FolderRole.Sent)
+    folder(FolderRole.Inbox)
+    open("Anfrage zum Vertrag")
+    say(s"conversation: ${onFx(workspace.reader.conversation.size)} messages")
+    require(onFx(workspace.reader.conversation.size) == 22, "the conversation is not together")
+    capture("17-conversation-folded")
+    onFx(press("Alle 22 Nachrichten anzeigen"))
+    pause(800)
+    capture("18-conversation-unfolded")
+    theme("dark")
+    capture("18-conversation-unfolded-dark")
+    onFx(press("Weniger anzeigen"))
+    theme("light")
+
+    // a forged sender, and the source of the message
+    open("Ihr Konto wurde eingeschränkt")
+    say(s"doubts: ${onFx(workspace.inspect.doubts.get)}")
+    for look <- Seq("light", "dark") do
+      theme(look)
+      capture(s"21-forged-sender-$look")
+      onFx(press("Quelltext anzeigen"))
+      waitFor("source", 20)(onFx(composer.isDefined))
+      pause(800)
+      val shown = onFx(composer.get)
+      capture(s"22-source-$look", onFx(NativeWindow.handle(shown)))
+      onFx(shown.close())
+    theme("light")
+
+    // the accounts: the list, the form, the question before one goes
+    onFx(workspace.addAccount(com.anjunar.jmail.presentation.AccountForm("Arbeit", "ada@work.example", "imap.work.example", 993,
+      com.anjunar.jmail.state.Security.Implicit, "ada", "falsch".toCharArray)))
+    waitFor("the login of the second account", 20)(onFx(dialogs.nonEmpty))
+    onFx(dialogs.last.close())
+    for look <- Seq("light", "dark") do
+      theme(look)
+      Platform.runLater(() => menu("Konten verwalten …"))
+      waitFor("accounts", 20)(onFx(dialogs.size == 1))
+      pause(800)
+      capture(s"13-accounts-$look", onFx(NativeWindow.handle(dialogs.last)))
+      for (button, name) <- Seq("Bearbeiten …" -> "14-account-form", "Entfernen …" -> "15-account-remove") do
+        Platform.runLater(() => pressIn(dialogs.last, button))
+        waitFor(button, 20)(onFx(dialogs.size == 2))
+        pause(800)
+        capture(s"$name-$look", onFx(NativeWindow.handle(dialogs.last)))
+        onFx(dialogs.last.close())
+        waitFor(s"$button closed", 20)(onFx(dialogs.size == 1))
+      onFx(dialogs.last.close())
+      waitFor("accounts closed", 20)(onFx(dialogs.isEmpty))
+    theme("light")
+    onFx(workspace.accountsModel.remove("a2"))
+
+    // the trusted senders: the list, and one more
+    onFx(workspace.trustedSenders.add("shop@example.org, verein@example.org"))
+    for look <- Seq("light", "dark") do
+      theme(look)
+      Platform.runLater(() => menu("Vertraute Adressen …"))
+      waitFor("trusted senders", 20)(onFx(dialogs.size == 1))
+      pause(800)
+      capture(s"19-trusted-senders-$look", onFx(NativeWindow.handle(dialogs.last)))
+      onFx(dialogs.last.close())
+      waitFor("trusted senders closed", 20)(onFx(dialogs.isEmpty))
+    theme("light")
+    pause(1500)
+    say(s"after removing: ${onFx(workspace.folders.rows.snapshot.map(rowText).mkString(" | "))}")
+    capture("16-account-removed")
+
+    // another language, at once
+    for code <- Seq("en", "pl", "ja", "de") do
+      onFx(workspace.settings.general.get.locale.set(code))
+      pause(800)
+      capture(s"23-language-$code")
+    pause(1500)
+    val config = java.nio.file.Files.readString(
+      java.nio.file.Path.of(System.getProperty(com.anjunar.jmail.platform.desktop.DesktopLocations.ProfileProperty), "config.json"))
+    say(s"the language is saved at once: ${config.linesIterator.find(_.contains("\"locale\"")).map(_.trim)}")
 
   private def theme(value: String): Unit =
     onFx(workspace.settings.general.get.theme.set(value))

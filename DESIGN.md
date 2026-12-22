@@ -298,6 +298,8 @@ Der Fenstergrund ist `canvas`. Darauf liegen Kopfleiste, Ordnerbaum und Statusze
 
 Die Kopfleiste ersetzt die Titelleiste (`windowHeader` von Scala EE UI, doc). Von links: das Zeichen von JMail, die Menüleiste, das Suchfeld, rechts Abgleich, Einstellungen und der Knopf der Konten, danach die Fensterknöpfe des Systems.
 
+Gebaut (2026-12-22): Unter Windows und macOS haben alle Fenster ihre eigene Kopfleiste (`HeaderBar` von JavaFX über Scala EE UI, in JMail `WindowFrame`). Im Hauptfenster stehen darin Menüs und Aktionen, im Verfasser, beim Quelltext und in den Dialogen der Titel. Unter Linux behält der Fenstermanager seine Titelleiste, und die Kopfleiste des Hauptfensters liegt als gewöhnliche Leiste darunter, wie in JCommander.
+
 * **Die Menüleiste** trägt alle Befehle mit ihren Tasten: Datei, Bearbeiten, Ansicht, Gehe zu, Nachricht, Extras, Hilfe. Sie ist leise gesetzt (`subtle`), wie in JCommander (Q-D3).
 * **Das Suchfeld** steht in der Mitte, 28 hoch, höchstens 460 breit, mit der Tastenkappe `Strg+K`. Es sucht in allen Konten; der Bereich lässt sich in der Trefferliste einengen (7.9).
 * **Der Knopf der Konten** zeigt die Initialen des Nutzers. Sein Popover nennt jedes Konto mit Zustand und bietet „Konto hinzufügen“, „Offline arbeiten“, „Alle Konten abgleichen“ und „Einstellungen“. Braucht ein Konto eine Anmeldung, steht dort die Schaltfläche „Anmelden“ in Gelb; ein Dialog öffnet sich nicht von selbst.
