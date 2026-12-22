@@ -7,10 +7,12 @@ import scala.sys.process.Process
   *   - Windows: an MSI with WiX Toolset 7 (`wix build`) from `packaging/windows/JMail.wxs`: the whole folder of the
   *     native image (JMail.exe, the browser host jmail-browser.exe with CEF and its locales, 11.3) and the Visual C++
   *     runtime beside it. The installer grants the folder to the sandboxed renderers (D0.1, finding 3).
-  * Only Windows is built and tried so far (Windows first); macOS and Linux follow JCommander and still lack the host.
-  *   - macOS: `JMail.app` in a DMG (`hdiutil`), signed ad hoc where `codesign` exists.
+  *   - macOS: `JMail.app` in a DMG (`hdiutil`), signed ad hoc where `codesign` exists. Without the browser host: JMail
+  *     shows the text of the messages there (11.5).
   *   - Linux: a DEB (`dpkg-deb`) and/or an RPM (`rpmbuild`), as the system's tools allow, into `/opt/jmail` with a
-  *     menu entry and the icon in the hicolor theme.
+  *     menu entry and the icon in the hicolor theme; and always a tar.gz to unpack anywhere, with a script that adds the
+  *     menu entry for the current user. All with the browser host; DEB and RPM install Chromium's sandbox helper with
+  *     the setuid bit, which it needs where user namespaces are closed (Ubuntu).
   * The icon is `packaging/icons` in each system's format.
   */
 object Installers {
@@ -40,8 +42,10 @@ object Installers {
   def packageVersion(version: String): String =
     sys.props.getOrElse("jmail.packageVersion", version.takeWhile(c => c.isDigit || c == '.').stripSuffix("."))
 
-  /** Builds the installer of the host system from `image`, the folder of the native image, into `dest`. */
-  def build(base: File, image: File, version: String, dest: File, log: Logger): Seq[File] = {
+  /** Builds the installer of the host system from `image`, the folder of the native image, into `dest`.
+    * `linuxWindowClass` is the WM_CLASS of the windows on Linux.
+    */
+  def build(base: File, image: File, version: String, linuxWindowClass: String, dest: File, log: Logger): Seq[File] = {
     val os    = Os.host
     val stage = base / "target" / "installer-stage"
     IO.delete(Seq(dest, stage))
@@ -52,11 +56,11 @@ object Installers {
       case Os.MacOs   => Seq(macDmg(base, image, v, stage, dest, log))
       case Os.Linux =>
         val built = Seq(
-          Option.when(onPath("dpkg-deb"))(linuxDeb(linuxTree(base, image, stage / "deb"), v, stage, dest, log)),
-          Option.when(onPath("rpmbuild"))(linuxRpm(linuxTree(base, image, stage / "rpm-root"), v, stage, dest, log))
+          Option.when(onPath("dpkg-deb"))(linuxDeb(linuxTree(base, image, linuxWindowClass, stage / "deb"), v, stage, dest, log)),
+          Option.when(onPath("rpmbuild"))(linuxRpm(linuxTree(base, image, linuxWindowClass, stage / "rpm-root"), v, stage, dest, log))
         ).flatten
         if (built.isEmpty) sys.error("Neither dpkg-deb nor rpmbuild is installed: no Linux package can be built.")
-        built
+        built :+ linuxTarball(base, image, v, linuxWindowClass, stage, dest, log)
     }
   }
 
@@ -69,23 +73,12 @@ object Installers {
     if (exit != 0) sys.error(s"${command.head} exited with code $exit")
   }
 
-  /** The files of the native image that are shipped: the executable and the libraries beside it. */
-  private def shipped(image: File, os: Os): Seq[File] = {
-    val files = Option(image.listFiles()).toSeq.flatten.filter(_.isFile)
-    files.filter { file =>
-      val name = file.getName
-      os match {
-        case Os.Windows => name.endsWith(".exe") || name.endsWith(".dll")
-        case Os.MacOs   => name == "JMail" || name.endsWith(".dylib")
-        case Os.Linux   => name == "JMail" || name.endsWith(".so") || name.contains(".so.")
-      }
-    }
+  /** Everything below `image`, with its folders; what can be executed stays so. */
+  def copyTree(image: File, dir: File): Unit = {
+    val files = Path.allSubpaths(image).filter(_._1.isFile).map { case (file, relative) => file -> dir / relative }.toSeq
+    IO.copy(files, CopyOptions().withOverwrite(true))
+    files.foreach { case (file, copy) => if (file.canExecute) copy.setExecutable(true, false) }
   }
-
-  /** Everything below `image`, with its folders. */
-  private def copyTree(image: File, dir: File): Unit =
-    IO.copy(Path.allSubpaths(image).filter(_._1.isFile).map { case (file, relative) => file -> dir / relative }.toSeq,
-      CopyOptions().withOverwrite(true))
 
   private def copyInto(files: Seq[File], dir: File): Unit = {
     IO.createDirectory(dir)
@@ -158,13 +151,15 @@ object Installers {
     val volume   = stage / "dmg"
     val bundle   = volume / "JMail.app"
     val contents = bundle / "Contents"
-    copyInto(shipped(image, Os.MacOs), contents / "MacOS")
+    copyTree(image, contents / "MacOS")
     IO.copyFile(icon(base, Os.MacOs), contents / "Resources" / "jmail.icns")
     IO.write(contents / "Info.plist", infoPlist(version))
     IO.write(contents / "PkgInfo", "APPL????")
     if (onPath("codesign")) run(Seq("codesign", "--force", "--deep", "--sign", "-", bundle.getAbsolutePath), stage, log)
     Files.createSymbolicLink((volume / "Applications").toPath, Paths.get("/Applications"))
-    val dmg = dest / s"JMail-$version.dmg"
+    // Apple Silicon and Intel are built separately and lie side by side in a release.
+    val arch = if (machine == "aarch64") "arm64" else "x64"
+    val dmg  = dest / s"JMail-$version-$arch.dmg"
     run(
       Seq("hdiutil", "create", "-volname", "JMail", "-srcfolder", volume.getAbsolutePath, "-ov", "-format", "UDZO", dmg.getAbsolutePath),
       stage,
@@ -198,8 +193,12 @@ object Installers {
   // --- Linux ---
 
   /** The installed tree: the program in /opt/jmail, `jmail` on the PATH, a menu entry and the icons. */
-  private def linuxTree(base: File, image: File, root: File): File = {
-    copyInto(shipped(image, Os.Linux), root / "opt" / "jmail")
+  private def linuxTree(base: File, image: File, windowClass: String, root: File): File = {
+    copyTree(image, root / "opt" / "jmail")
+    // Chromium's sandbox helper runs as root: the packages own their files as root (see linuxDeb and linuxRpm).
+    val helper = root / "opt" / "jmail" / SandboxHelper
+    if (!helper.isFile) sys.error(s"No $SandboxHelper in $image: the browser host would run without its sandbox helper.")
+    run(Seq("chmod", "4755", helper.getAbsolutePath), root, sbt.util.Logger.Null)
     IO.createDirectory(root / "usr" / "bin")
     Files.createSymbolicLink((root / "usr" / "bin" / "jmail").toPath, Paths.get("/opt/jmail/JMail"))
     IO.write(
@@ -210,6 +209,7 @@ object Installers {
          |Comment=$Description
          |Exec=/opt/jmail/JMail
          |Icon=jmail
+         |StartupWMClass=$windowClass
          |Terminal=false
          |Categories=Network;Email;Office;
          |""".stripMargin
@@ -220,8 +220,90 @@ object Installers {
         root / "usr" / "share" / "icons" / "hicolor" / s"${size}x$size" / "apps" / "jmail.png"
       )
     }
+    IO.copyFile(
+      base / "packaging" / "icons" / "jmail.svg",
+      root / "usr" / "share" / "icons" / "hicolor" / "scalable" / "apps" / "jmail.svg"
+    )
     root
   }
+
+  private val SandboxHelper = "chrome-sandbox"
+
+  /** `jmail-<version>-linux-<machine>.tar.gz`: the program in one folder that runs where it is unpacked, the
+    * icons, and `install-desktop-entry.sh`, which adds the menu entry and the icons to the current user's
+    * `~/.local/share` (`--remove` takes them away again).
+    */
+  private def linuxTarball(base: File, image: File, version: String, windowClass: String, stage: File, dest: File, log: Logger): File = {
+    val name = s"jmail-$version-linux-$machine"
+    val dir  = stage / "tar" / name
+    copyTree(image, dir)
+    Seq(16, 24, 32, 48, 64, 128, 256, 512).foreach { size =>
+      IO.copyFile(base / "packaging" / "icons" / "png" / s"jmail-$size.png", dir / "icons" / s"jmail-$size.png")
+    }
+    IO.copyFile(base / "packaging" / "icons" / "jmail.svg", dir / "icons" / "jmail.svg")
+    val script = dir / "install-desktop-entry.sh"
+    IO.write(script, linuxDesktopEntryScript(windowClass))
+    script.setExecutable(true, false)
+    IO.write(
+      dir / "README.txt",
+      s"""JMail $version for Linux ($machine)
+         |
+         |Run ./JMail from this folder; it needs no installation and no Java.
+         |./install-desktop-entry.sh adds it to your application menu; ./install-desktop-entry.sh --remove undoes that.
+         |
+         |Needed from the system: GTK 3, OpenGL (libGL), libXtst, libXxf86vm, FreeType and Fontconfig, which JavaFX uses,
+         |and NSS, ATK, CUPS, libdrm, GBM, ALSA and libxkbcommon for the browser that shows the mails. Passwords go into the key
+         |ring through secret-tool (libsecret); without it JMail keeps them only until it ends.
+         |
+         |The mails are shown in Chromium's sandbox. Where the system closes user namespaces to programs (Ubuntu 23.10 and
+         |newer), JMail shows only their text until the sandbox helper may do its work:
+         |  sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
+         |The DEB and the RPM do that by themselves.
+         |""".stripMargin
+    )
+    val tarball = dest / s"$name.tar.gz"
+    run(Seq("tar", "--owner=0", "--group=0", "-czf", tarball.getAbsolutePath, "-C", (stage / "tar").getAbsolutePath, name), stage, log)
+    tarball
+  }
+
+  /** The script of the tar.gz that writes the menu entry for the folder it stands in. */
+  private def linuxDesktopEntryScript(windowClass: String): String = {
+    val sizes = "16 24 32 48 64 128 256 512"
+    Seq(
+      "#!/bin/sh",
+      "# Adds JMail to the application menu of the current user, for the program in this folder.",
+      "# Run it again after moving the folder; --remove takes the entry and the icons away.",
+      "set -eu",
+      "here=$(cd \"$(dirname \"$0\")\" && pwd)",
+      "data=${XDG_DATA_HOME:-$HOME/.local/share}",
+      "entry=\"$data/applications/jmail.desktop\"",
+      "if [ \"${1:-}\" = \"--remove\" ]; then",
+      "  rm -f \"$entry\" \"$data/icons/hicolor/scalable/apps/jmail.svg\"",
+      s"  for size in $sizes; do rm -f " + "\"$data/icons/hicolor/${size}x${size}/apps/jmail.png\"; done",
+      "else",
+      s"  for size in $sizes; do",
+      "    mkdir -p \"$data/icons/hicolor/${size}x${size}/apps\"",
+      "    cp \"$here/icons/jmail-$size.png\" \"$data/icons/hicolor/${size}x${size}/apps/jmail.png\"",
+      "  done",
+      "  mkdir -p \"$data/icons/hicolor/scalable/apps\" \"$data/applications\"",
+      "  cp \"$here/icons/jmail.svg\" \"$data/icons/hicolor/scalable/apps/jmail.svg\"",
+      "  cat > \"$entry\" <<EOF",
+      "[Desktop Entry]",
+      "Type=Application",
+      "Name=JMail",
+      s"Comment=$Description",
+      "Exec=\"$here/JMail\"",
+      "Icon=jmail",
+      s"StartupWMClass=$windowClass",
+      "Terminal=false",
+      "Categories=Network;Email;Office;",
+      "EOF",
+      "fi",
+      "if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database \"$data/applications\" || true; fi",
+      ""
+    ).mkString("\n")
+  }
+
 
   private def machine: String = sys.props("os.arch") match {
     case "amd64" | "x86_64"  => "x86_64"
@@ -245,7 +327,8 @@ object Installers {
          |Architecture: $arch
          |Maintainer: Anjunar
          |Installed-Size: $sizeKb
-         |Depends: libgtk-3-0t64 | libgtk-3-0, libgl1, libxtst6, libxxf86vm1, libfreetype6, libfontconfig1
+         |Depends: libgtk-3-0t64 | libgtk-3-0, libgl1, libxtst6, libxxf86vm1, libfreetype6, libfontconfig1, libnss3, libnspr4, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libatspi2.0-0t64 | libatspi2.0-0, libcups2t64 | libcups2, libdrm2, libgbm1, libasound2t64 | libasound2, libxkbcommon0, libxcomposite1, libxdamage1, libxrandr2, libxfixes3, libpango-1.0-0, libcairo2, libdbus-1-3, libexpat1, libudev1, libstdc++6
+         |Recommends: libsecret-tools
          |Description: $Description
          | JMail is a mail client, delivered as a native executable.
          |""".stripMargin
@@ -264,10 +347,11 @@ object Installers {
          |Version: $version
          |Release: 1
          |Summary: $Description
-         |License: Proprietary
+         |License: MIT
          |BuildArch: $machine
          |AutoReqProv: no
-         |Requires: gtk3, mesa-libGL, libXtst, libXxf86vm, freetype, fontconfig
+         |Requires: gtk3, mesa-libGL, libXtst, libXxf86vm, freetype, fontconfig, nss, nspr, atk, at-spi2-atk, at-spi2-core, cups-libs, libdrm, mesa-libgbm, alsa-lib, libxkbcommon, libXcomposite, libXdamage, libXrandr, libXfixes, pango, cairo, dbus-libs, expat, libstdc++
+         |Recommends: libsecret
          |%global debug_package %{nil}
          |%global __os_install_post %{nil}
          |
@@ -278,10 +362,13 @@ object Installers {
          |cp -a ${root.getAbsolutePath}/. %{buildroot}/
          |
          |%files
+         |%defattr(-,root,root,-)
          |/opt/jmail
+         |%attr(4755,root,root) /opt/jmail/$SandboxHelper
          |/usr/bin/jmail
          |/usr/share/applications/jmail.desktop
          |/usr/share/icons/hicolor/*/apps/jmail.png
+         |/usr/share/icons/hicolor/scalable/apps/jmail.svg
          |""".stripMargin
     )
     run(

@@ -1,0 +1,324 @@
+# The installers of all systems (ARCHITECTURE.md 14.5): browser host (Windows and Linux), native image, its smoke test, then
+# MSI, DEB/RPM and DMG.
+# JReleaser (jreleaser.yml) puts them into a draft of a GitHub release, with a changelog and checksums, in two ways:
+# - Run workflow with "release" ticked: the version comes from build.sbt, and the release job creates the tag
+#   v<version> on the commit that was built. No tag has to be pushed by hand.
+# - Pushing a version tag (v1.2.3): the version comes from the tag.
+# If a DMG failed, "Re-run failed jobs" builds it again and adds it and its checksum to the draft.
+# Publishing a draft is done by hand. A tag whose release is already published builds nothing.
+# The macOS runners are the fragile ones: the draft is made without a DMG if its job fails.
+name: Installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: System to build for
+        type: choice
+        options: [all, windows, linux, macos, macos-intel]
+        default: all
+      release:
+        description: Draft a GitHub release of the version in build.sbt (tag v<version>, needs system "all")
+        type: boolean
+        default: false
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Release not published yet
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.release.outputs.build }}
+      release: ${{ steps.release.outputs.release }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: build.sbt
+          sparse-checkout-cone-mode: false
+
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+          SYSTEM: ${{ inputs.system }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="${GITHUB_REF_NAME#v}"
+            release=true
+            # A published release is not built again. Its draft is, and gets the new installers.
+            if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::Release $GITHUB_REF_NAME is already published, nothing to build."
+              exit 0
+            fi
+          else
+            version="$(sed -n 's/^ThisBuild \/ version *:= *"\(.*\)".*/\1/p' build.sbt)"
+            version="${version%-SNAPSHOT}"
+            release="${RELEASE:-false}"
+            if [ "$release" = true ]; then
+              if [ "$SYSTEM" != all ]; then
+                echo "::error::A release needs the installers of all systems: choose system \"all\"."
+                exit 1
+              fi
+              # A run that is repeated finds the tag it made itself, on the same commit.
+              tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/refs%2Ftags%2Fv$version" --jq .sha 2>/dev/null)" || tagged=
+              draft="$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" || draft=
+              if [ "$draft" = false ] || { [ -n "$tagged" ] && [ "$tagged" != "$GITHUB_SHA" ]; }; then
+                echo "::error::Version $version is released or tagged already. Raise the version in build.sbt."
+                exit 1
+              fi
+            fi
+          fi
+          echo "Version $version, release $release"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "build=true" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Windows x64 (MSI)
+    needs: check
+    if: needs.check.outputs.build == 'true' && (github.event_name == 'push' || inputs.system == 'all' || inputs.system == 'windows')
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      WIX_VERSION: "7.0.1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: "25"
+          distribution: graalvm
+
+      - uses: sbt/setup-sbt@v1
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/AppData/Local/Coursier/Cache
+            ~/.sbt/boot
+          key: windows-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties') }}
+          restore-keys: windows-
+
+      # The runner has WiX 3 only. WiX 7 builds nothing before its license (OSMF EULA) is accepted.
+      - name: Install WiX 7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet tool install --global wix --version $env:WIX_VERSION
+          wix eula accept wix7
+          wix extension add --global "WixToolset.UI.wixext/$env:WIX_VERSION"
+          wix extension add --global "WixToolset.Util.wixext/$env:WIX_VERSION"
+          wix --version
+
+      - name: Browser host
+        shell: bash
+        run: |
+          cef="$(bash native/browser/fetch-cef.sh target/native-tools)"
+          cmake -S native/browser -B target/native/browser -A x64 -DCEF_ROOT="$(cygpath -m "$PWD/$cef")"
+          cmake --build target/native/browser --config Release --parallel
+
+      - name: Package version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: echo "SBT_OPTS=-Djmail.packageVersion=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Native image, smoke test and MSI
+        shell: pwsh
+        run: sbt --server installer
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jmail-windows-x64
+          path: target/installer/*.msi
+          if-no-files-found: error
+
+  linux:
+    name: Linux x64 (DEB, RPM)
+    needs: check
+    if: needs.check.outputs.build == 'true' && (github.event_name == 'push' || inputs.system == 'all' || inputs.system == 'linux')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      - name: Build image
+        run: docker build -t jmail-linux-build packaging/linux
+
+      - name: Package version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "SBT_OPTS=-Djmail.packageVersion=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Browser host, native image, smoke test, DEB, RPM and tar.gz
+        run: |
+          mkdir -p target/linux
+          docker run --rm -e SBT_OPTS -v "$PWD:/src:ro" -v "$PWD/target/linux:/out" jmail-linux-build
+
+      # The delivered package on a system of its own, with the browser in its sandbox: the container could not try that.
+      - name: Install the DEB and run its smoke test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb dbus-x11 ./target/linux/installer/*.deb
+          stat -c '%U %a %n' /opt/jmail/chrome-sandbox
+          xvfb-run -a dbus-run-session -- jmail --smoke-test "$RUNNER_TEMP/smoke"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jmail-linux-x64
+          path: |
+            target/linux/installer/**/*.deb
+            target/linux/installer/**/*.rpm
+            target/linux/installer/**/*.tar.gz
+          if-no-files-found: error
+
+  macos:
+    name: macOS ${{ matrix.runner == 'macos-26-intel' && 'Intel' || 'Apple Silicon' }} (DMG)
+    needs: check
+    if: needs.check.outputs.build == 'true' && (github.event_name == 'push' || inputs.system == 'all' || startsWith(inputs.system, 'macos'))
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.system == 'macos' && '["macos-26"]' || inputs.system == 'macos-intel' && '["macos-26-intel"]' || '["macos-26", "macos-26-intel"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    env:
+      # The Apple Silicon runner has 7 GB of memory. With compact object headers a heap of 6 GB is enough, and sbt is not
+      # running meanwhile. The Intel runner has 14 GB.
+      NATIVE_IMAGE_OPTIONS: ${{ matrix.runner == 'macos-26-intel' && '-J-Xmx10g' || '-J-Xmx6g -J-XX:+UseCompactObjectHeaders --parallelism=3' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # 25.0.1 is the last GraalVM 25 for macOS on Intel.
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: ${{ matrix.runner == 'macos-26-intel' && '25.0.1' || '25' }}
+          distribution: graalvm
+
+      - uses: sbt/setup-sbt@v1
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/Coursier
+            ~/.sbt/boot
+          key: ${{ matrix.runner }}-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties') }}
+          restore-keys: ${{ matrix.runner }}-
+
+      - name: Package version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "SBT_OPTS=-Djmail.packageVersion=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      # Minutes instead of most of an hour when something is wrong on macOS.
+      - name: Tests and smoke test on the JVM
+        timeout-minutes: 20
+        run: |
+          sbt --server "platformDesktop/test" "appDesktop/runMain com.anjunar.jmail.app.Main --smoke-test $RUNNER_TEMP/smoke"
+
+      - name: Native image
+        run: |
+          sbt --server appDesktop/nativeImageArguments
+          sudo mdutil -a -i off || true
+          pkill -f sbt-launch || true
+          sysctl hw.memsize hw.ncpu
+          top -l 1 -o mem -n 10 -stats command,mem
+          "$GRAALVM_HOME/bin/native-image" @target/jmail-image-build/native-image.args
+
+      - name: Smoke test and DMG
+        run: |
+          sbt --server -Djmail.prebuiltNativeImage=true installer
+          ls -la target/installer target/jmail-image
+
+      - name: Memory
+        if: always()
+        run: |
+          sysctl vm.swapusage
+          df -h /
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jmail-macos-${{ matrix.runner == 'macos-26-intel' && 'x64' || 'arm64' }}
+          path: target/installer/*.dmg
+          if-no-files-found: error
+
+  release:
+    name: GitHub release (JReleaser)
+    # The DMGs may be missing: the macOS runners are the fragile ones, and the draft is made without them then.
+    if: "!cancelled() && needs.check.outputs.release == 'true' && needs.windows.result == 'success' && needs.linux.result == 'success'"
+    needs: [check, windows, linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # The whole history: JReleaser writes the changelog from the commits since the previous tag.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          pattern: jmail-*
+
+      # A draft alone has no tag: GitHub would create it on publishing, on whatever the branch has become by then.
+      # JReleaser does not find drafts and would make a second one, so an existing draft only gets new files below.
+      - name: Tag, and look for a draft
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.check.outputs.version }}
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Draft the release, or only the checksums for an existing draft
+        uses: jreleaser/release-action@v2
+        with:
+          version: "1.27.0"
+          arguments: ${{ steps.draft.outputs.exists == 'true' && 'checksum' || 'release' }}
+        env:
+          JRELEASER_PROJECT_VERSION: ${{ needs.check.outputs.version }}
+          JRELEASER_GITHUB_TOKEN: ${{ github.token }}
+          JRELEASER_BRANCH: ${{ github.ref_type == 'tag' && github.event.repository.default_branch || github.ref_name }}
+
+      - name: Add the installers to the existing draft
+        if: steps.draft.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.check.outputs.version }}
+        run: |
+          find installers out/jreleaser/checksums -type f \
+            \( -name '*.msi' -o -name '*.deb' -o -name '*.rpm' -o -name '*.tar.gz' -o -name '*.dmg' -o -name checksums_sha256.txt \) -print0 |
+            xargs -0 gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: JReleaser output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jreleaser
+          overwrite: true
+          path: |
+            out/jreleaser/trace.log
+            out/jreleaser/output.properties
+            out/jreleaser/release/CHANGELOG.md
+          if-no-files-found: ignore

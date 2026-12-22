@@ -31,7 +31,19 @@ lazy val NativeImageSupport = config("nativeImageSupport").hide
 lazy val nativeImage = taskKey[File]("Build the GraalVM native executable of a spike into target/native-image")
 lazy val nativeImageLean = taskKey[File]("The same executable without -H:+AddAllCharsets, to measure what they cost (A-M6)")
 lazy val nativeImageSmoke = taskKey[Unit]("Build the native image of JMail and run its smoke test (14.5)")
-lazy val installer = taskKey[Seq[File]]("Build the installer of this system from the native image of JMail: MSI with WiX 7 (14.5)")
+lazy val installer = taskKey[Seq[File]]("Build the installer of this system from the native image of JMail: MSI (WiX 7), DMG, or DEB/RPM and tar.gz (14.5)")
+lazy val nativeImageArguments = taskKey[File]("Prepare the native image of JMail: its folder, and the argument file for native-image")
+
+/** The name JavaFX gives the windows on Linux (WM_CLASS): the application class. The menu entry names it
+  * (StartupWMClass), or the dock shows a running JMail without its icon.
+  */
+lazy val linuxWindowClass = "com.anjunar.jmail.app.JMailApp"
+
+/** File names on Linux are UTF-8. A native image keeps the encoding of the locale it was built in, and a container has
+  * none: without this, umlauts in names are lost.
+  */
+lazy val utf8Locale: Seq[(String, String)] =
+  if (Installers.Os.host == Installers.Os.Linux) Seq("LC_ALL" -> "C.UTF-8") else Nil
 
 /** A tool of the JDK that runs sbt (`native-image`), with the Windows suffix if needed (as in JCommander). */
 def jdkTool(javaHome: Option[File], name: String): String = {
@@ -376,7 +388,8 @@ lazy val platformDesktop = project
 
 /** The browser host of this build, for running from sbt; the installed one lies beside JMail.exe (14.4). */
 lazy val devBrowserHost: Def.Initialize[String] = Def.setting {
-  ((ThisBuild / baseDirectory).value / "target" / "native" / "browser" / "out" / "jmail-browser.exe").getAbsolutePath
+  val name = if (Installers.Os.host == Installers.Os.Windows) "jmail-browser.exe" else "jmail-browser"
+  ((ThisBuild / baseDirectory).value / "target" / "native" / "browser" / "out" / name).getAbsolutePath
 }
 
 /** The desktop view (12.7): plain JavaFX controls on the view models through the bridge of scala-ee-property, the web
@@ -417,12 +430,15 @@ lazy val uiDesktop = project
     }.taskValue
   )
 
+def jmailExecutable(base: File): File =
+  base / "target" / "jmail-image" / (if (Installers.Os.host == Installers.Os.Windows) "JMail.exe" else "JMail")
+
 /** The smoke test of 14.5: the delivered program with `--smoke-test <empty folder>` must end with code 0. */
 def smokeTest(executable: File): Unit = {
   val folder = IO.createTemporaryDirectory
   try {
     val exit = scala.sys.process.Process(Seq(executable.getAbsolutePath, "--smoke-test", folder.getAbsolutePath),
-      executable.getParentFile).!
+      executable.getParentFile, utf8Locale*).!
     if (exit != 0) sys.error(s"The smoke test of $executable failed with code $exit")
   } finally IO.delete(folder)
 }
@@ -440,8 +456,10 @@ lazy val appDesktop = project
     ),
     // 14.5 "Native Image", as JCommander: target/jmail-image holds exactly what is shipped. JMail.exe is a GUI program
     // (no console window) with the application icon; the browser host (target/native/browser/out, built by CMake, D0.1)
-    // lies beside it, where JMailApp.hostExecutable looks, and the folder is granted to the sandboxed renderers.
-    nativeImage := Def.uncached {
+    // lies beside it, where JMailApp.hostExecutable looks, and the folder is granted to the sandboxed renderers. macOS has
+    // no browser host (11.5).
+    nativeImageArguments := Def.uncached {
+      val _         = cdiValidate.value
       val converter = fileConverter.value
       val staticFx  = update.value.matching(configurationFilter(NativeImageSupport.name))
       val classpath = ((Runtime / fullClasspath).value.map(entry => converter.toPath(entry.data).toFile) ++ staticFx).distinct
@@ -450,12 +468,13 @@ lazy val appDesktop = project
       val output  = base / "target" / "jmail-image"
       val work    = base / "target" / "jmail-image-build"
       val browser = file(devBrowserHost.value).getParentFile
-      if (!(browser / "jmail-browser.exe").isFile) sys.error(s"No browser host in $browser: build native/browser first (D0.1)")
+      val windows = Installers.Os.host == Installers.Os.Windows
+      val hosted  = Installers.Os.host != Installers.Os.MacOs
+      if (hosted && !file(devBrowserHost.value).isFile) sys.error(s"No browser host in $browser: build native/browser first (README.md)")
       IO.delete(output)
       IO.createDirectory(output)
       IO.createDirectory(work)
-      IO.copyDirectory(browser, output, CopyOptions().withOverwrite(true))
-      val windows = Installers.Os.host == Installers.Os.Windows
+      if (hosted) Installers.copyTree(browser, output)
       val windowsOptions =
         if (!windows) Nil
         else {
@@ -479,14 +498,30 @@ lazy val appDesktop = project
           "-o", "\"" + (output / "JMail").getAbsolutePath.replace(java.io.File.separatorChar, '/') + "\"",
           (Compile / mainClass).value.get)
       )
-      val exit = scala.sys.process.Process(Seq(jdkTool(javaHome.value, "native-image"), "@" + arguments.getAbsolutePath), base).!
+      arguments
+    },
+    // A build machine short of memory runs nativeImageArguments and native-image itself, without sbt beside it, and then
+    // sbt with -Djmail.prebuiltNativeImage=true (the macOS job of GitHub Actions).
+    if (sys.props.get("jmail.prebuiltNativeImage").contains("true"))
+      nativeImage := Def.uncached {
+        val executable = jmailExecutable((ThisBuild / baseDirectory).value)
+        if (!executable.isFile) sys.error(s"No native image at $executable")
+        executable
+      }
+    else nativeImage := Def.uncached {
+      val arguments  = nativeImageArguments.value
+      val base       = (ThisBuild / baseDirectory).value
+      val executable = jmailExecutable(base)
+      val output     = executable.getParentFile
+      val windows    = Installers.Os.host == Installers.Os.Windows
+      val exit = scala.sys.process.Process(Seq(jdkTool(javaHome.value, "native-image"), "@" + arguments.getAbsolutePath), base, utf8Locale*).!
       if (exit != 0) sys.error(s"Native Image exited with code $exit")
       // the renderers of the browser run in an AppContainer and must read this folder (D0.1, finding 3)
       if (windows) {
         val grant = scala.sys.process.Process(Seq("icacls", output.getAbsolutePath, "/grant", "*S-1-15-2-2:(OI)(CI)(RX)", "/T", "/C", "/Q")).!
         if (grant != 0) sys.error(s"icacls exited with code $grant")
       }
-      output / (if (windows) "JMail.exe" else "JMail")
+      executable
     },
     // Resources the native image must carry: the styles and glyphs of the design, the window icon and the metadata of
     // the scala-ee family. Class files stay out: only these extensions count.
@@ -513,7 +548,7 @@ lazy val appDesktop = project
     installer := Def.uncached {
       val _          = nativeImageSmoke.value
       val executable = nativeImage.value
-      Installers.build((ThisBuild / baseDirectory).value, executable.getParentFile, version.value,
+      Installers.build((ThisBuild / baseDirectory).value, executable.getParentFile, version.value, linuxWindowClass,
         (ThisBuild / baseDirectory).value / "target" / "installer", streams.value.log)
     },
 
