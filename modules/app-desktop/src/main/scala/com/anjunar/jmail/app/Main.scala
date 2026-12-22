@@ -3,7 +3,8 @@ package com.anjunar.jmail.app
 import java.util.Locale
 import java.util.concurrent.{CompletableFuture, CountDownLatch, ExecutionException, TimeUnit}
 
-import javafx.application.Platform
+import javafx.application.{Application, Platform}
+import javafx.stage.Stage
 
 import com.anjunar.jmail.browser.{BrowserHost, BrowserHostProcess, HostState}
 import com.anjunar.jmail.domain.Timestamp
@@ -59,7 +60,31 @@ object Arguments:
 
 /** The smoke test of 14.5, run by `sbt nativeImageSmoke` before the installer is built. Exit code 0 when it passed. */
 object SmokeTest:
+  private val result = CompletableFuture[Int]()
+
+  /** JavaFX starts as for JMail itself, on the first thread of the process: macOS wants that, and a native image has no
+    * other way there (Platform.startup). The steps run beside it.
+    */
   def run(): Int =
+    try
+      Application.launch(classOf[SmokeApp])
+      result.getNow(1)
+    catch
+      case e: Throwable =>
+        System.err.println(s"smoke: failed: $e")
+        e.printStackTrace()
+        1
+
+  /** JavaFX is there: the steps on a thread of their own, then its end. */
+  private[app] def started(): Unit =
+    // The composer's window is the only one, and JavaFX must outlive it.
+    Platform.setImplicitExit(false)
+    val _ = Thread.ofPlatform().daemon().name("smoke").start { () =>
+      try { val _ = result.complete(steps()) }
+      finally Platform.exit()
+    }
+
+  private def steps(): Int =
     def step(name: String)(body: => Unit): Unit =
       body
       System.out.println(s"smoke: $name ok")
@@ -77,13 +102,6 @@ object SmokeTest:
           require(beans.mail.read(LocalDrafts.all) == Vector(draft), "a draft kept on this computer does not come back")
           beans.mail.write(LocalDrafts.remove(draft.key))
         }
-        val started = CountDownLatch(1)
-        Platform.startup { () =>
-          // The composer's window is the only one, and JavaFX must outlive it.
-          Platform.setImplicitExit(false)
-          started.countDown()
-        }
-        require(started.await(20, TimeUnit.SECONDS), "JavaFX did not start")
         step("theme") {
           for name <- Seq("jmail.css", "jmail-tokens-light.css", "jmail-tokens-dark.css", "icons.json") do
             require(classOf[Theme].getResource(name) != null, s"missing resource $name")
@@ -137,7 +155,6 @@ object SmokeTest:
         beans.mail.close()
         beans.store.close()
         beans.close()
-        Platform.exit()
     catch
       case e: Throwable =>
         System.err.println(s"smoke: failed: $e")
@@ -178,3 +195,6 @@ object SmokeTest:
 
   private final val TrialAccount = "probe"
 
+/** The JavaFX application of the smoke test: no window of its own. */
+final class SmokeApp extends Application:
+  override def start(stage: Stage): Unit = SmokeTest.started()
