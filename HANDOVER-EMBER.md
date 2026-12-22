@@ -259,8 +259,11 @@ die Titelleisten des Systems durch eigene ersetzen. Branch `claude/project-threa
   `HeaderBar` in JavaFX 26 noch eine Vorschau ist.
 * **Systeme:** Backends in `platform-desktop` (ARCHITECTURE.md 13.1), Host für Linux (11.5, 14.3), Textansicht ohne Browser.
 * **Paketierung:** ARCHITECTURE.md 14.5, README „Building".
-* **Gelaufen** ist alles nur unter Windows. Für Linux und macOS sind auf diesem Rechner nur die Teile geprüft, die überall
-  laufen (Ordner, Eingaben an die Programme des Systems, D-Bus gegen einen Bus im Test). Der erste Lauf von
-  `installers.yml` steht aus: Er braucht einen Push und damit das Wort des Eigentümers.
+* **Gelaufen** ist auf GitHub (`installers.yml`): MSI, DEB, RPM, tar.gz und DMG, jeweils mit dem Rauchtest des fertigen Programms;
+  das DEB dazu installiert auf Ubuntu, mit Chromium in der Sandbox. Mit einem Fenster vor Augen hat JMail unter Linux und
+  macOS noch niemand bedient.
+* **GraalVM:** Windows braucht 25.3; 25.0 übersetzt Aufrufe nach C nicht, deren Handles beim Bau des Images entstehen. Unter
+  Linux und macOS entstehen sie erst zur Laufzeit (`downcallsAtBuildTime` in `build.sbt`).
+* **macOS:** JavaFX startet im Image nur über `Application.launch` auf dem ersten Thread, nicht über `Platform.startup`.
 * **Offen:** HTML-Mail unter macOS (Off-Screen-Weg), Klick auf eine Benachrichtigung und Zahl im Dock unter macOS, WinGet,
   Scoop und Homebrew (in JCommander `packages.yml`) nach dem ersten Release.

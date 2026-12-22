@@ -871,7 +871,7 @@ JCommander hat diese Möglichkeit schon vorgesehen: Sein Abfrage-Protokoll ist s
 
 **Empfehlung** **[P]**: Kindfenster unter Windows, Off-Screen als zweiter Weg im selben Protokoll. Beide brauchen in CEF den Alloy-Stil, den es seit M125 auch unter dem Chrome-Startcode gibt, für fremde Elternfenster und für fensterlose Browser (web). Der Durchstich D0.1 entscheidet mit Messwerten.
 
-Stand (2026-12-22): Den Host gibt es für Windows und Linux (`native/browser`); der für Linux ist geschrieben, aber noch nicht gelaufen. Unter macOS fehlt der Off-Screen-Weg. Wo kein Browser laufen kann, zeigt der Lesebereich den Text der Nachricht (`MailWebPane`, `MailDocument.text`): unter macOS immer, sonst nach dem letzten vergeblichen Start. Fremdes HTML läuft nie ohne Sandbox.
+Stand (2026-12-22): Den Host gibt es für Windows und Linux (`native/browser`); der für Linux startet auf Ubuntu mit Sandbox (Rauchtest des installierten DEB auf GitHub), im Fenster gesehen hat ihn dort noch niemand. Unter macOS fehlt der Off-Screen-Weg. Wo kein Browser laufen kann, zeigt der Lesebereich den Text der Nachricht (`MailWebPane`, `MailDocument.text`): unter macOS immer, sonst nach dem letzten vergeblichen Start. Fremdes HTML läuft nie ohne Sandbox.
 
 Regeln für das Kindfenster:
 
