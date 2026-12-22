@@ -41,10 +41,13 @@ final class FfmSqliteDriver(library: SymbolLookup) extends SqliteDriver:
     finally arena.close()
 
 object FfmSqliteDriver:
-  /** The system's own library: `winsqlite3` under Windows, `sqlite3` elsewhere. */
+  /** The system's own library. Only Windows completes a name: `dlopen` wants the file. */
   def system(): FfmSqliteDriver =
-    val windows = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).startsWith("windows")
-    FfmSqliteDriver(SymbolLookup.libraryLookup(if windows then "winsqlite3" else "sqlite3", Arena.global()))
+    val name = Desktop.current match
+      case Desktop.Windows => "winsqlite3"
+      case Desktop.MacOs   => "/usr/lib/libsqlite3.dylib"
+      case Desktop.Linux   => "libsqlite3.so.0"
+    FfmSqliteDriver(SymbolLookup.libraryLookup(name, Arena.global()))
 
   def library(path: java.nio.file.Path): FfmSqliteDriver = FfmSqliteDriver(SymbolLookup.libraryLookup(path, Arena.global()))
 
