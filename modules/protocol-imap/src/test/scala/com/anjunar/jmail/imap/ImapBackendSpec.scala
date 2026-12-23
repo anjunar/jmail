@@ -251,6 +251,52 @@ class ImapBackendSpec extends AnyFunSuite:
     assert(intercept[MailException](b.content(f, RemoteId("99"), PartPath.whole, sink, Cancel.none)).error.isInstanceOf[MailError.MessageGone])
   }
 
+  test("content on a connection the server closed while nobody read comes over a new one, once") {
+    val s    = server(MemoryImapServer.Full, 2)
+    var open = Vector.empty[Lost]
+    var down = false
+    val connector = new TransportConnector:
+      def connect(endpoint: Endpoint, security: TransportSecurity, timeouts: Timeouts, cancel: Cancel): Transport =
+        if down then MailException.raise(MailError.Unreachable("no network"))
+        open :+= Lost(s.connector.connect(endpoint, security, timeouts, cancel))
+        open.last
+    val b = ImapBackend(account, Credentials("secret"), connector, MimeCharsets.builtin, Seq(PlainMechanism()), ImapSettings())
+    val f = inbox(b)
+    def read(): String =
+      val out = java.io.ByteArrayOutputStream()
+      b.content(f, RemoteId("1"), PartPath("2"), (bytes, offset, length) => out.write(bytes, offset, length), Cancel.none)
+      String(out.toByteArray, UTF_8).trim
+    assert(read() == "JVBERi0=" && open.size == 1)
+
+    for error <- Seq(None, Some(MailError.Io("SocketException: Connection reset"))) do
+      val before = open.size
+      open.last.lost = Some(error)
+      assert(read() == "JVBERi0=" && open.size == before + 1, error)
+
+    // Without a network the one new try fails, and that is the answer; no message gone is asked for twice.
+    open.last.lost = Some(None)
+    down = true
+    assert(intercept[MailException](read()).error.isInstanceOf[MailError.Unreachable])
+    down = false
+    assert(read() == "JVBERi0=")
+    val connections = open.size
+    assert(intercept[MailException](b.content(f, RemoteId("99"), PartPath.whole, (_, _, _) => (), Cancel.none)).error.isInstanceOf[MailError.MessageGone])
+    assert(open.size == connections)
+  }
+
+  /** A connection that is found dead at the next read: closed by the server, or with an error. */
+  private final class Lost(inner: Transport) extends Transport:
+    var lost = Option.empty[Option[MailError]]
+    def read(buffer: Array[Byte], offset: Int, length: Int): Int = lost match
+      case None              => inner.read(buffer, offset, length)
+      case Some(None)        => -1
+      case Some(Some(error)) => MailException.raise(error)
+    def write(buffer: Array[Byte], offset: Int, length: Int): Unit = if lost.isEmpty then inner.write(buffer, offset, length)
+    def flush(): Unit        = inner.flush()
+    def startTls(): TlsInfo  = inner.startTls()
+    def tls: Option[TlsInfo] = inner.tls
+    def close(): Unit        = inner.close()
+
   test("login: AUTHENTICATE PLAIN where offered, IMAP LOGIN otherwise; a refused password is reported, not retried") {
     val withSasl = server(MemoryImapServer.Full, 0)
     backend(withSasl).folders(Cancel.none)

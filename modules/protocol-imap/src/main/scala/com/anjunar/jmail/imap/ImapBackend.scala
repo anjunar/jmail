@@ -115,6 +115,14 @@ final class ImapBackend(
           case _ => drop()
         throw e
 
+  /** For what only reads: a connection that was open before may be dead by now, for servers close one nobody used for
+    * a while, and only the next command finds out. Then `body` runs once more, over a new connection.
+    */
+  private def renewed[A](body: => A): A =
+    val before = session
+    try guarded(body)
+    catch case e: MailException if before.isDefined && ImapBackend.lost(e.error) => guarded(body)
+
   private def drop(): Unit =
     session.foreach(_.close())
     session = None
@@ -298,17 +306,20 @@ final class ImapBackend(
       uids.flatMap(byUid.get).map(envelope)
     }
 
-  def content(folder: RemoteFolder, id: RemoteId, part: PartPath, sink: ByteSink, cancel: Cancel): Unit = guarded {
+  def content(folder: RemoteFolder, id: RemoteId, part: PartPath, sink: ByteSink, cancel: Cancel): Unit =
+    val bytes = renewed(section(folder, id, part, cancel))
+    sink.write(bytes, 0, bytes.length)
+
+  private def section(folder: RemoteFolder, id: RemoteId, part: PartPath, cancel: Cancel): Array[Byte] =
     val uid   = id.value.toLongOption.getOrElse(MailException.raise(MailError.MessageGone(s"no message ${id.value}")))
     val s     = connection(cancel)
     select(s, folder, fresh = false, cancel)
     val items = s.uidFetchChanged(uid.toString, s"BODY.PEEK[${part.value}]", "", cancel)._1
     val item  = items.find(_.uid.contains(uid)).getOrElse(MailException.raise(MailError.MessageGone(s"message ${id.value}")))
     item.items.collectFirst { case (k, v) if k.startsWith("BODY[") => v } match
-      case Some(Str(bytes, _)) => sink.write(bytes, 0, bytes.length)
+      case Some(Str(bytes, _)) => bytes
       case Some(NilV) | None   => MailException.raise(MailError.MessageGone(s"part ${part.value} of message ${id.value}"))
       case Some(other)         => MailException.raise(MailError.ProtocolViolation(s"body section as $other"))
-  }
 
   /** The operations in order (10.5). A refusal of the server fails the one operation; a failure of the connection
     * ends the call, and what was not done stays queued in the core.
@@ -556,6 +567,11 @@ object ImapBackend:
   def refusal(error: MailError): Boolean = error match
     case MailError.Rejected(_) | MailError.MessageGone(_) | MailError.FolderNotFound(_) | MailError.QuotaExceeded(_) => true
     case _                                                                                                          => false
+
+  /** Errors of the connection itself, which a new one may cure. */
+  def lost(error: MailError): Boolean = error match
+    case MailError.Unreachable(_) | MailError.Timeout(_) | MailError.Io(_) => true
+    case _                                                                 => false
 
   def isEmpty(flags: Flags): Boolean = flags.system == 0 && flags.keywords.isEmpty
 

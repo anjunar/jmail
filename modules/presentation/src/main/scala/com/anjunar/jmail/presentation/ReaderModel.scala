@@ -4,7 +4,7 @@ import java.util.Locale
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.collection.mutable
 
-import com.anjunar.jmail.core.{AccountSession, Accounts}
+import com.anjunar.jmail.core.{AccountSession, AccountStatus, Accounts}
 import com.anjunar.jmail.domain.{Address, Cancel, Flags, FolderRole, MailError, Message, SystemFlag, Timestamp}
 import com.anjunar.jmail.mime.{Flowed, MimeCharsets, OutgoingAttachment, TransferEncoding}
 import com.anjunar.jmail.spi.{AppThread, ByteSink, PartPath, RemoteEnvelope, RemoteFolder, RemoteId, RemotePart, Scheduled, Tasks}
@@ -114,6 +114,8 @@ final class ReaderModel(
   private var generation = 0
   private var allowOnce  = false
   private var markTimer  = Option.empty[Scheduled]
+  /** While the open message could not be loaded: waits for its account to be connected again. */
+  private var contact    = Option.empty[Subscription]
 
   /** Read on the resolver's thread: the message whose parts may be served. */
   @volatile private var parts = Option.empty[Parts]
@@ -155,6 +157,7 @@ final class ReaderModel(
 
   def close(): Unit =
     markTimer.foreach(_.cancel())
+    forgetContact()
     follow.close()
     darkMail.close()
     trust.close()
@@ -166,6 +169,7 @@ final class ReaderModel(
     allowOnce = false
     markTimer.foreach(_.cancel())
     markTimer = None
+    forgetContact()
     current = None
     parts = None
     errorOf.set(None)
@@ -209,22 +213,36 @@ final class ReaderModel(
           case None =>
             current = Some(Current(token, envelope, Some(MailDocument.Body.Plain(""))))
             render()
-          case Some(part) =>
-            loadingOf.set(true)
-            val mine = generation
-            val sink = Collect()
-            session.content(folder, envelope.id, part.path, sink) { result =>
-              if mine == generation then
-                loadingOf.set(false)
-                result match
-                  case Right(()) =>
-                    current = Some(Current(token, envelope, Some(decodeText(part, sink.bytes, charsets))))
-                    render()
-                  case Left(error) =>
-                    errorOf.set(Some(Message("reader.failed", Seq(MessageListModel.kindOf(error)))))
-                    documentOf.set(WebDocument.Blank)
-            }
+          case Some(part) => load(token, envelope, part, folder, session)
     }
+
+  /** The text of the open message. Without a connection it says so, and loads again by itself once there is one. */
+  private def load(token: String, envelope: RemoteEnvelope, part: RemotePart, folder: RemoteFolder, session: AccountSession): Unit =
+    loadingOf.set(true)
+    val mine = generation
+    val sink = Collect()
+    session.content(folder, envelope.id, part.path, sink) { result =>
+      if mine == generation then
+        loadingOf.set(false)
+        result match
+          case Right(()) =>
+            errorOf.set(None)
+            current = Some(Current(token, envelope, Some(decodeText(part, sink.bytes, charsets))))
+            render()
+          case Left(error) =>
+            errorOf.set(Some(Message("reader.failed", Seq(MessageListModel.kindOf(error)))))
+            documentOf.set(WebDocument.Blank)
+            if session.status.get != AccountStatus.Connected then
+              contact = Some(session.status.onChange { (_, now) =>
+                if mine == generation && contact.isDefined && now == AccountStatus.Connected then
+                  forgetContact()
+                  load(token, envelope, part, folder, session)
+              })
+    }
+
+  private def forgetContact(): Unit =
+    contact.foreach(_.close())
+    contact = None
 
   /** An unread message counts as read after `reading.markReadAfter` seconds open (-1: never by itself). */
   private def markLater(entry: String, envelope: RemoteEnvelope, folder: RemoteFolder, session: AccountSession): Unit =

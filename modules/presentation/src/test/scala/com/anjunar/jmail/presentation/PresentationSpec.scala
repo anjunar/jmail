@@ -382,7 +382,13 @@ final class PresentationSpec extends AnyFunSuite:
         // A message never opened has no text without a network.
         ws.messages.open(ws.messages.rows.snapshot.find(_.subject == "Re: Frage").get)
         app.runAll()
-        assert(ws.reader.error.get.nonEmpty)
+        assert(ws.reader.error.get.nonEmpty && ws.reader.content.document.get == WebDocument.Blank)
+        // It comes by itself once the account is connected again; nobody has to open another message first.
+        offline = false
+        tasks.advance(5000)
+        app.runAll()
+        assert(ws.reader.error.get.isEmpty, log.lines)
+        assert(page(ws).html.contains("Gut, danke."))
 
         ws.close()
         accounts.close()

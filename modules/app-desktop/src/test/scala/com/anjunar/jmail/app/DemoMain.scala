@@ -28,8 +28,9 @@ import com.anjunar.scalaee.reflection.Reflection
   * browser host included, except the connector, which talks to an IMAP server in memory with a fixture mailbox, and
   * the secret store, which holds the fixture's password. The profile is a fresh folder unless one is given.
   *
-  * `appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain [--tour | --arrive] [profile folder]`: with `--tour` the window goes
-  * through [[DemoTour]], captures itself into `target/demo/` and closes; with `--arrive` a message comes a few seconds
+  * `appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain [--tour | --first | --arrive] [profile folder]`: with `--tour` the window goes
+  * through [[DemoTour]], captures itself into `target/demo/` and closes; with `--first` it only opens a message before the
+  * browser host is up (use a profile folder twice: its list is there at once); with `--arrive` a message comes a few seconds
   * after the start, for the notification of the system.
   */
 object DemoMain:
@@ -37,10 +38,14 @@ object DemoMain:
     val tour    = args.contains("--tour")
     val profile = args.filterNot(_.startsWith("--")).headOption.map(Path.of(_)).getOrElse(Files.createTempDirectory("jmail-demo"))
     Files.createDirectories(profile)
-    if tour then
+    val first   = args.contains("--first")
+    if tour || first then
       val out = java.io.File("target/demo").getAbsoluteFile
       out.mkdirs()
-      JMailApp.afterStart = Some(started => Thread.ofPlatform().name("demo-tour").start(() => DemoTour(started, out).run()))
+      JMailApp.afterStart = Some(started => Thread.ofPlatform().name("demo-tour").start(() => {
+        val script = DemoTour(started, out)
+        if first then script.first() else script.run()
+      }))
     System.setProperty(DesktopLocations.ProfileProperty, profile.toString)
     val config = profile.resolve("config.json")
     if !Files.exists(config) then Files.writeString(config, DemoMailbox.config, StandardCharsets.UTF_8)

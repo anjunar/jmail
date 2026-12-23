@@ -47,6 +47,35 @@ final class DemoTour(started: Started, out: File):
       pause(500)
       Platform.runLater(() => Platform.exit())
 
+  /** The first message of a start, opened as soon as the list shows, before the browser host is up; then another one and
+    * the first again, which must look the same.
+    */
+  def first(): Unit =
+    try
+      started.host.watch(s => hostState = s)
+      waitFor("window", 30) { window = onFx(NativeWindow.handle(stage)); window != 0 }
+      waitFor("inbox listed", 30, 5)(onFx(workspace.messages.rows.size > 0))
+      say(s"host when the first message opens: $hostState")
+      open("Quartalsbericht mit Grafik")
+      waitFor("browser host running", 45)(hostState.isInstanceOf[HostState.Running])
+      pause(3000)
+      capture("40-first-message")
+      // Every renderer dies, as Windows ends them when memory is short: the page comes again by itself.
+      val renderers = ProcessHandle.current().descendants().toList.toArray.toVector.collect { case p: ProcessHandle => p }
+        .filter(p => DemoTour.commandLine(p.pid).contains("--type=renderer"))
+      renderers.foreach(_.destroyForcibly())
+      say(s"renderers ended: ${renderers.size}")
+      pause(4000)
+      capture("41-after-renderer-gone")
+      open("Re: Wie geht's?")
+      open("Quartalsbericht mit Grafik")
+      capture("42-first-message-again")
+      say("tour done")
+    catch case e: Throwable => say(s"tour failed: $e")
+    finally
+      java.nio.file.Files.writeString(File(out, "first.txt").toPath, lines.mkString("", "\n", "\n"))
+      Platform.runLater(() => Platform.exit())
+
   private def textOnly(): Unit =
     for look <- Seq("light", "dark") do
       theme(look)
@@ -271,11 +300,11 @@ final class DemoTour(started: Started, out: File):
           ImageIO.write(i, "png", File(out, s"$name.png"))
           say(s"captured $name (${i.getWidth}x${i.getHeight})")
 
-  private def waitFor(what: String, seconds: Int)(condition: => Boolean): Unit =
+  private def waitFor(what: String, seconds: Int, step: Long = 200)(condition: => Boolean): Unit =
     val end = System.nanoTime() + seconds * 1000000000L
     while !condition do
       if System.nanoTime() > end then throw IllegalStateException(s"timed out: $what")
-      pause(200)
+      pause(step)
 
   private def pause(millis: Long): Unit = Thread.sleep(millis)
 
@@ -307,6 +336,12 @@ object DemoTour:
     call(gdi32, "GetDIBits", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT))
   private val deleteObject  = call(gdi32, "DeleteObject", FunctionDescriptor.of(JAVA_INT, ADDRESS))
   private val deleteDC      = call(gdi32, "DeleteDC", FunctionDescriptor.of(JAVA_INT, ADDRESS))
+
+  /** What Windows says a process was started with; Java does not tell it there. */
+  private def commandLine(pid: Long): String =
+    val p = ProcessBuilder("powershell", "-NoProfile", "-Command", s"(Get-CimInstance Win32_Process -Filter 'ProcessId=$pid').CommandLine")
+      .redirectErrorStream(true).start()
+    String(p.getInputStream.readAllBytes())
 
   /** PW_CLIENTONLY | PW_RENDERFULLCONTENT: the client area as the compositor has it, child windows included. */
   private val ClientFullContent = 3

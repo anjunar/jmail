@@ -47,6 +47,9 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
   // before the document is followed: showing one asks for it
   private var hostState = Option.empty[HostState]
 
+  /** The page that was loaded again after its renderer had gone; once each, for a page may be what ends it. */
+  private var reloaded = 0
+
   /** The page the host may load, read on the host's workers. */
   @volatile private var page = Option.empty[LoadedPage]
 
@@ -67,7 +70,9 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
       content.events.loadState(error.fold(LoadState.Done)(LoadState.Failed(_)))
     override def navigation(url: String, gesture: Boolean, newWindow: Boolean): Unit =
       if gesture then content.events.linkActivated(url) // a refresh or a form without a click goes nowhere (11.8)
-    override def rendererGone(): Unit = content.events.loadState(LoadState.Failed("renderer"))
+    override def rendererGone(): Unit =
+      content.events.loadState(LoadState.Failed("renderer"))
+      reload()
     // While the page has the focus the keys go to Chromium; what it leaves goes to the window's shortcuts (11.5).
     override def keyUnhandled(key: UnhandledKey): Unit = shortcut(key)
 
@@ -173,6 +178,17 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
       readAsText()
       view.foreach(_.load("about:blank")) // the last message leaves the renderer
     case WebDocument.Address(_) => () // the profile `web` comes with phase 5
+
+  /** The renderer of the page is gone, and the area with it: the page comes again in a new one (11.7). */
+  private def reload(): Unit =
+    for
+      p <- page
+      v <- view
+      if reloaded != sequence
+    do
+      reloaded = sequence
+      v.load(p.url)
+      refresh()
 
   private def place(): Unit =
     view.foreach { v =>
