@@ -133,6 +133,12 @@ object Italian extends Translation:
     i18n"Archive" -> "Archivia",
     i18n"Delete" -> "Elimina",
     i18n"Show source" -> "Mostra sorgente",
+    i18n"Mark as read" -> "Segna come letto",
+    i18n"Mark as unread" -> "Segna come non letto",
+    i18n"Add flag" -> "Aggiungi contrassegno",
+    i18n"Remove flag" -> "Rimuovi contrassegno",
+    i18n"Move to" -> "Sposta in",
+    i18n"Copy link" -> "Copia link",
     i18n"Edit account…" -> "Modifica account…",
     i18n"Remove account…" -> "Rimuovi account…",
 

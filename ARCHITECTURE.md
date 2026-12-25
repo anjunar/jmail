@@ -1908,6 +1908,7 @@ Skizze der Fassung 1. Zwei Byteströme zwischen `JMail.exe` und `jmail-browser.e
 | `createBrowser` | Kennung, Profil, Elternfenster und Lage oder „ohne Fenster", Skalierung |
 | `setBounds`, `setVisible`, `focus` | Lage, Sichtbarkeit, Fokus eines Browsers |
 | `loadDocument` | Profil `mail` und `app`: die Kennung eines Dokuments; alles Weitere fragt der Host als Ressource an |
+| `copy` | Die Auswahl der Seite in die Zwischenablage |
 | `loadUrl`, `goBack`, `goForward`, `reload`, `stop` | Nur im Profil `web` |
 | `resourceResponse`, `resourceDenied` | Antwort auf `resourceRequest`: Status, Typ, Kopfzeilen und ein Strom, oder die Ablehnung |
 | `navigationDecision`, `downloadDecision`, `permissionDecision` | Antworten auf die Fragen des Hosts |
@@ -1925,8 +1926,8 @@ Skizze der Fassung 1. Zwei Byteströme zwischen `JMail.exe` und `jmail-browser.e
 | `loadState`, `titleChanged`, `urlChanged` | Ladezustand mit Fehler, Vor und Zurück; Titel; Adresse |
 | `resourceRequest` | Kennung, Browser, Adresse, Methode, Art der Ressource. Ohne Antwort in der Frist gilt die Anfrage als abgelehnt |
 | `navigationRequest` | Adresse, Nutzergeste, neues Fenster. Im Profil `mail` bricht der Host immer ab und meldet nur |
-| `contextMenu` | Ort, Link, Bild, Auswahl, bearbeitbar. Das Menü zeichnet JMail |
-| `keyUnhandled`, `focusLeft` | Tasten, die die Seite nicht verbraucht hat; Fokus verlässt die Seite vorwärts oder rückwärts |
+| `contextMenu` | Ort, Link, ob etwas gewählt ist (Bild und bearbeitbar folgen mit dem Profil `web`). Das Menü zeichnet JMail, der Host zeigt keines |
+| `keyUnhandled`, `focusLeft`, `mousePressed` | Tasten, die die Seite nicht verbraucht hat; Fokus verlässt die Seite vorwärts oder rückwärts; ein Klick in die Seite, von dem das Fenster nichts merkt: ein offenes Menü von JMail schließt sich |
 | `pageMessage` | Ein JSON-Dokument der Seite an JMail; nur im Profil `app` |
 | `downloadRequest`, `downloadProgress`, `downloadDone` | Downloads; das Ziel nennt JMail |
 | `permissionRequest` | Herkunft und Art der Berechtigung |

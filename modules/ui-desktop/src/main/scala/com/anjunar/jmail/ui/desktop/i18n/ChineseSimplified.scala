@@ -133,6 +133,12 @@ object ChineseSimplified extends Translation:
     i18n"Archive" -> "归档",
     i18n"Delete" -> "删除",
     i18n"Show source" -> "显示源代码",
+    i18n"Mark as read" -> "标为已读",
+    i18n"Mark as unread" -> "标为未读",
+    i18n"Add flag" -> "添加标记",
+    i18n"Remove flag" -> "取消标记",
+    i18n"Move to" -> "移动到",
+    i18n"Copy link" -> "复制链接",
     i18n"Edit account…" -> "编辑帐户…",
     i18n"Remove account…" -> "移除帐户…",
 

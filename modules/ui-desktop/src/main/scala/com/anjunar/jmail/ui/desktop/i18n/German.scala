@@ -135,6 +135,12 @@ object German extends Translation:
     i18n"Archive" -> "Archivieren",
     i18n"Delete" -> "Löschen",
     i18n"Show source" -> "Quelltext anzeigen",
+    i18n"Mark as read" -> "Als gelesen markieren",
+    i18n"Mark as unread" -> "Als ungelesen markieren",
+    i18n"Add flag" -> "Markierung hinzufügen",
+    i18n"Remove flag" -> "Markierung entfernen",
+    i18n"Move to" -> "Verschieben nach",
+    i18n"Copy link" -> "Link kopieren",
     i18n"Edit account…" -> "Konto bearbeiten …",
     i18n"Remove account…" -> "Konto entfernen …",
 

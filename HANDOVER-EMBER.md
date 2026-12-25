@@ -267,3 +267,11 @@ die Titelleisten des Systems durch eigene ersetzen. Branch `claude/project-threa
 * **macOS:** JavaFX startet im Image nur über `Application.launch` auf dem ersten Thread, nicht über `Platform.startup`.
 * **Offen:** HTML-Mail unter macOS (Off-Screen-Weg), Klick auf eine Benachrichtigung und Zahl im Dock unter macOS, WinGet,
   Scoop und Homebrew (in JCommander `packages.yml`) nach dem ersten Release.
+
+## 11. Kontextmenü der Nachrichten (2026-12-25)
+
+Auftrag des Eigentümers: „Context Menüs für die Emails". Branch `claude/project-thread-oq7jkm`, lokal; Verhalten in DESIGN.md 7.4.
+
+* `MessageMenu` (Einträge), `MessageCommands` (Befehle auf eine Nachricht, auch außerhalb der Liste), `ReaderModel.whenLoaded` (antworten, sobald der Text da ist).
+* Im Mailtext meldet der Host `contextMenu` und `mousePressed`; dafür `host.cc` neu bauen, sonst zeigt Chromium sein eigenes Menü.
+* Prüfen: `DemoMain --menus`. „Kopieren" im Mailtext ist nicht bis zur Zwischenablage geprüft, um die des Eigentümers nicht zu überschreiben.

@@ -5,6 +5,7 @@ import javax.imageio.ImageIO
 
 import javafx.scene.Scene
 import javafx.scene.control.{Button, ScrollPane}
+import javafx.scene.input.ContextMenuEvent
 import javafx.scene.layout.{Region, VBox}
 
 import org.scalatest.funsuite.AnyFunSuite
@@ -27,7 +28,8 @@ final class ThreadListSpec extends AnyFunSuite:
 
   private final class Shown:
     var opened = Vector.empty[String]
-    val list   = ThreadList(r => opened :+= r.key.id)
+    var asked  = Vector.empty[(String, Double)]
+    val list   = ThreadList(r => opened :+= r.key.id, (r, x, _) => asked :+= (r.key.id, x))
     val root   = VBox(list)
     val scene  = Scene(root, 700, 600)
     scene.getStylesheets.setAll(Seq("jmail-tokens-light.css", "jmail.css").map(n => classOf[MailWindow].getResource(n).toExternalForm)*)
@@ -53,6 +55,8 @@ final class ThreadListSpec extends AnyFunSuite:
       val s = Shown()
       s.show(talk("m", 4, 3))
       assert(s.lines == 4 && s.toggle == null && s.list.isVisible)
+      s.list.getChildren.get(1).fireEvent(ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 1, 1, 200, 300, false, null))
+      assert(s.asked == Vector("m1" -> 200.0) && s.opened.isEmpty, "a right click asks for the menu and opens nothing")
       s.show(Nil)
       assert(!s.list.isVisible && !s.list.isManaged)
     }

@@ -37,6 +37,11 @@ enum HostState:
 /** A key the page did not consume (11.5): the host's event type, DOM code and modifiers, for the keymap. */
 final case class UnhandledKey(event: Int, code: Int, modifiers: Int)
 
+/** A right click on the page, or the menu key (appendix A): the place in the browser, in units of the view, the link under it
+  * and whether text is selected. JMail draws the menu; the host shows none.
+  */
+final case class PageMenu(x: Int, y: Int, link: Option[String], selection: Boolean)
+
 /** What one browser reports. `resource` runs on a worker and may block; everything else runs on the app thread. */
 trait BrowserListener:
   def resource(request: ResourceRequest, cancel: Cancel): ResourceAnswer = ResourceAnswer.Deny
@@ -46,6 +51,9 @@ trait BrowserListener:
   def navigation(url: String, gesture: Boolean, newWindow: Boolean): Unit = ()
   def keyUnhandled(key: UnhandledKey): Unit                            = ()
   def focusLeft(forward: Boolean): Unit                                = ()
+  /** A mouse button went down on the page; a menu it opens comes after. */
+  def mousePressed(): Unit                                             = ()
+  def contextMenu(menu: PageMenu): Unit                                = ()
   /** The renderer died, or the whole host; after a restart the view loads again by itself. */
   def rendererGone(): Unit                                             = ()
 
@@ -70,6 +78,8 @@ final class BrowserView private[browser] (
   def setVisible(v: Boolean): Unit    =
     host.update(this)(_.visible = v)(Seq(BrowserHost.command("setVisible", id, "visible" -> Json.Bool(v))))
   def focus(): Unit                   = host.update(this)(_ => ())(Seq(BrowserHost.command("focus", id)))
+  /** The selected text of the page into the clipboard. */
+  def copy(): Unit                    = host.update(this)(_ => ())(Seq(BrowserHost.command("copy", id)))
   def close(): Unit                   = host.close(this)
 
 /** The browser-host service (11.4, 11.7): starts the host, speaks the protocol of appendix A, answers its questions
@@ -316,6 +326,11 @@ final class BrowserHost(launcher: HostLauncher, tasks: Tasks, appThread: AppThre
         val key = UnhandledKey(int(m, "event").getOrElse(0), int(m, "code").getOrElse(0), int(m, "modifiers").getOrElse(0))
         appThread.execute(() => l.keyUnhandled(key))
       case "focusLeft"         => appThread.execute(() => l.focusLeft(m.get("forward").contains(Json.Bool(true))))
+      case "mousePressed"      => appThread.execute(() => l.mousePressed())
+      case "contextMenu" =>
+        val menu = PageMenu(int(m, "x").getOrElse(0), int(m, "y").getOrElse(0),
+          str(m, "link").filter(u => u.nonEmpty && u.length <= MaxUrl), m.get("selection").contains(Json.Bool(true)))
+        appThread.execute(() => l.contextMenu(menu))
       case "renderProcessGone" => appThread.execute(() => l.rendererGone())
       case "permissionRequest" =>
         log.log(LogLevel.Info, "browser", s"permission refused: ${str(m, "origin").getOrElse("").take(200)}")

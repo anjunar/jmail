@@ -133,6 +133,12 @@ object Dutch extends Translation:
     i18n"Archive" -> "Archiveren",
     i18n"Delete" -> "Verwijderen",
     i18n"Show source" -> "Bron tonen",
+    i18n"Mark as read" -> "Markeren als gelezen",
+    i18n"Mark as unread" -> "Markeren als ongelezen",
+    i18n"Add flag" -> "Markering toevoegen",
+    i18n"Remove flag" -> "Markering verwijderen",
+    i18n"Move to" -> "Verplaatsen naar",
+    i18n"Copy link" -> "Link kopiëren",
     i18n"Edit account…" -> "Account bewerken…",
     i18n"Remove account…" -> "Account verwijderen…",
 

@@ -117,6 +117,9 @@ class BrowserHostSpec extends AnyFunSuite:
     say("navigationRequest", "url" -> Json.Str("https://example.org/"), "gesture" -> Json.Bool(true), "newWindow" -> Json.Bool(false))
     say("keyUnhandled", "event" -> Json.Num(2), "code" -> Json.Num(65), "modifiers" -> Json.Num(4))
     say("focusLeft", "forward" -> Json.Bool(true))
+    say("mousePressed")
+    say("contextMenu", "x" -> Json.Num(12), "y" -> Json.Num(34), "link" -> Json.Str(""), "selection" -> Json.Bool(true))
+    say("contextMenu", "x" -> Json.Num(1), "y" -> Json.Num(2), "link" -> Json.Str("https://example.org/"), "selection" -> Json.Str("x"))
     say("renderProcessGone")
     say("somethingNewer", "x" -> Json.Num(1))
     assert(r.events.isEmpty, "not on the reader thread")
@@ -128,7 +131,13 @@ class BrowserHostSpec extends AnyFunSuite:
       "navigation https://example.org/ true false",
       "key UnhandledKey(2,65,4)",
       "focus true",
+      "pressed",
+      "menu PageMenu(12,34,None,true)",
+      "menu PageMenu(1,2,Some(https://example.org/),false)",
       "gone"))
+    f.launcher.clear()
+    view.copy()
+    assert(f.launcher.messages.map(typeOf) == Seq("copy"))
   }
 
   test("a crashed host is started again and the views come back with their document") {
@@ -228,6 +237,8 @@ object BrowserHostSpec:
     override def navigation(url: String, gesture: Boolean, newWindow: Boolean): Unit = events += s"navigation $url $gesture $newWindow"
     override def keyUnhandled(key: UnhandledKey): Unit = events += s"key $key"
     override def focusLeft(forward: Boolean): Unit = events += s"focus $forward"
+    override def mousePressed(): Unit = events += "pressed"
+    override def contextMenu(menu: PageMenu): Unit = events += s"menu $menu"
     override def rendererGone(): Unit = events += "gone"
 
   /** A host that says what the test tells it, and records what JMail sends. */

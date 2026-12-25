@@ -133,6 +133,12 @@ object Russian extends Translation:
     i18n"Archive" -> "Архивировать",
     i18n"Delete" -> "Удалить",
     i18n"Show source" -> "Показать исходный текст",
+    i18n"Mark as read" -> "Пометить как прочитанное",
+    i18n"Mark as unread" -> "Пометить как непрочитанное",
+    i18n"Add flag" -> "Поставить флажок",
+    i18n"Remove flag" -> "Снять флажок",
+    i18n"Move to" -> "Переместить в",
+    i18n"Copy link" -> "Копировать ссылку",
     i18n"Edit account…" -> "Изменить учётную запись…",
     i18n"Remove account…" -> "Удалить учётную запись…",
 

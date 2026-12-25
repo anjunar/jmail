@@ -133,6 +133,12 @@ object Ukrainian extends Translation:
     i18n"Archive" -> "Архівувати",
     i18n"Delete" -> "Видалити",
     i18n"Show source" -> "Показати вихідний текст",
+    i18n"Mark as read" -> "Позначити як прочитане",
+    i18n"Mark as unread" -> "Позначити як непрочитане",
+    i18n"Add flag" -> "Додати прапорець",
+    i18n"Remove flag" -> "Зняти прапорець",
+    i18n"Move to" -> "Перемістити до",
+    i18n"Copy link" -> "Копіювати посилання",
     i18n"Edit account…" -> "Змінити обліковий запис…",
     i18n"Remove account…" -> "Вилучити обліковий запис…",
 

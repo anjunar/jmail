@@ -7,7 +7,7 @@ import javafx.css.PseudoClass
 import javafx.geometry.{Insets, Orientation, Pos}
 import javafx.scene.{Node, Scene}
 import javafx.scene.control.*
-import javafx.scene.input.{KeyCode, KeyCombination, MouseButton}
+import javafx.scene.input.{Clipboard, ClipboardContent, KeyCode, KeyCombination, MouseButton}
 import javafx.scene.layout.{BorderPane, FlowPane, HBox, Priority, Region, StackPane, VBox}
 import javafx.scene.shape.Circle
 import javafx.stage.Stage
@@ -16,8 +16,8 @@ import javafx.util.Duration
 import com.anjunar.jmail.browser.BrowserHost
 import com.anjunar.jmail.core.AccountStatus
 import com.anjunar.jmail.domain.FolderRole
-import com.anjunar.jmail.presentation.{AttachmentRow, ComposeKind, ComposerModel, ComposerState, FetchResult, FolderRow, MessageRow,
-  QuoteWords, ReaderHeader, WorkspaceModel}
+import com.anjunar.jmail.presentation.{AttachmentRow, ComposeKind, ComposerModel, ComposerState, FetchResult, FolderRow, MessageKey,
+  MessageRow, MessageState, QuoteWords, ReaderHeader, WorkspaceModel}
 import com.anjunar.jmail.spi.AppThread
 import com.anjunar.jmail.state.GeneralSettings
 import com.anjunar.jmail.ui.desktop.i18n.Languages
@@ -100,6 +100,16 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
       case _                        => ()
   }
   messageList.setOnMouseClicked(e => if e.getButton == MouseButton.PRIMARY && e.getClickCount == 2 && isDraft then resumeDraft())
+  // The menu key and Shift+F10 ask at the list, a right click at the row (MessageCell).
+  messageList.setOnContextMenuRequested { e =>
+    if e.isKeyboardTrigger then
+      e.consume()
+      selected().foreach { row =>
+        val cell = messageList.lookupAll(".list-cell").toArray.collectFirst { case c: MessageCell if !c.isEmpty && c.getItem.key == row.key => c }
+        val at   = cell.map(c => c.localToScreen(26, c.getHeight))
+        messageMenu(workspace.commands.state(row), at.fold(e.getScreenX)(_.getX), at.fold(e.getScreenY)(_.getY))
+      }
+  }
   // A draft is opened to be written on.
   private def isDraft: Boolean = workspace.reader.header.get.exists(_.draft)
 
@@ -156,7 +166,8 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   readerError.managedProperty().bind(readerError.textProperty().isNotEmpty)
   readerError.visibleProperty().bind(readerError.managedProperty())
   // The conversation above the message (11.8); a long one is folded, so that the message keeps the room.
-  private val thread = ThreadList(workspace.reader.openInConversation)
+  private val thread = ThreadList(workspace.reader.openInConversation,
+    (row, x, y) => messageMenu(workspace.commands.state(row), x, y))
   // Answer and pass on, beside the subject (7.6); a draft is written on.
   private val resume = button(i18n"Edit".now)(resumeDraft())
   words(resume.setTooltip(Tooltip(i18n"Continue writing the draft".now)))
@@ -171,6 +182,7 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   HBox.setHgrow(subject, Priority.SOMETIMES)
   private val head = VBox(subjectLine, thread, sender, files, readerError)
   head.getStyleClass.add("reader-head")
+  head.setOnContextMenuRequested(e => workspace.commands.openMessage.foreach(messageMenu(_, e.getScreenX, e.getScreenY)))
 
   private val remoteBar = HBox(Glyphs("shield", 16, "warn"),
     label(i18n"External content was blocked.".now),
@@ -185,6 +197,8 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
   private val senderBar = SenderBar(() => showSource())
 
   private val web = MailWebPane(workspace.reader.content, host, appThread)
+  web.onMenu = pageMenu
+  web.onPress = () => openMenu.foreach(_.hide())
   private val table = StackPane(web)
   table.getStyleClass.add("table")
   VBox.setVgrow(table, Priority.ALWAYS)
@@ -471,10 +485,13 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
 
   /** The open message as it came, in a window of its own. */
   private def showSource(): Unit =
-    if !sourceComing && workspace.reader.header.get.isDefined then
+    if workspace.reader.header.get.isDefined then workspace.navigation.message.get.foreach(showSource)
+
+  private def showSource(key: MessageKey): Unit =
+    if !sourceComing then
       sourceComing = true
       val of = workspace.navigation.message.get
-      workspace.inspect.source { result =>
+      workspace.inspect.source(key) { result =>
         sourceComing = false
         result match
           case Right(source) => SourceWindow(stage, source, theme).show()
@@ -686,6 +703,40 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     Seq(edit, remove).foreach(_.setDisable(!model.editable))
     ContextMenu(edit, remove, SeparatorMenuItem(), item(i18n"Manage accounts…".now)(manageAccounts()))
 
+  // --- the menu on a message ----------------------------------------------------------------------------------------
+
+  private var openMenu = Option.empty[ContextMenu]
+
+  /** The menu on a message at a place of the screen; `before` comes first in it. */
+  private def messageMenu(of: MessageState, x: Double, y: Double, before: Seq[MenuItem] = Nil): Unit =
+    val commands = workspace.commands
+    val items    = MessageMenu.items(of, commands.targets(of.key), commands.canArchive(of.key)) {
+      case MessageCommand.Edit        => workspace.reader.whenLoaded(of.key)(() => resumeDraft())
+      case MessageCommand.Write(kind) => workspace.reader.whenLoaded(of.key)(() => compose(kind))
+      case MessageCommand.Read(on)    => commands.markRead(of.key, on)
+      case MessageCommand.Flag(on)    => commands.markFlagged(of.key, on)
+      case MessageCommand.Archive     => commands.archive(of.key)
+      case MessageCommand.Move(to)    => commands.move(of.key, to)
+      case MessageCommand.Delete      => commands.delete(of.key)
+      case MessageCommand.Source      => showSource(of.key)
+    }
+    openMenu.foreach(_.hide())
+    val menu = ContextMenu((if before.isEmpty then items else before ++ (SeparatorMenuItem() +: items))*)
+    openMenu = Some(menu)
+    menu.show(stage, x, y)
+
+  /** On the text of the message: what is selected or linked there, then the message. */
+  private def pageMenu(x: Double, y: Double, link: Option[String], copy: Option[() => Unit]): Unit =
+    val before = copy.map(c => MessageMenu.item(i18n"Copy".now)(c())).toSeq ++ link.map(url =>
+      MessageMenu.item(i18n"Copy link".now) {
+        val content = ClipboardContent()
+        content.putString(url)
+        val _ = Clipboard.getSystemClipboard.setContent(content)
+      })
+    // The click gave the browser the keyboard: the menu closes with Esc and a click elsewhere only if the window has it.
+    stage.requestFocus()
+    workspace.commands.openMessage.foreach(messageMenu(_, x, y, before))
+
   /** A click on a link in a message opens nothing by itself (11.8): JMail asks, then the system's browser opens it. */
   private def askLink(url: String): Unit =
     Platform.runLater { () =>
@@ -870,6 +921,12 @@ final class MailWindow(stage: Stage, workspace: WorkspaceModel, host: BrowserHos
     group.managedProperty().bind(group.visibleProperty())
     private val box    = VBox(group, line)
     setText(null)
+    // The press before has chosen the row.
+    setOnContextMenuRequested { e =>
+      if !e.isKeyboardTrigger then
+        e.consume()
+        if !isEmpty && getItem != null then messageMenu(workspace.commands.state(getItem), e.getScreenX, e.getScreenY)
+    }
 
     override def updateItem(row: MessageRow, empty: Boolean): Unit =
       super.updateItem(row, empty)

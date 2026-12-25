@@ -133,6 +133,12 @@ object Czech extends Translation:
     i18n"Archive" -> "Archivovat",
     i18n"Delete" -> "Smazat",
     i18n"Show source" -> "Zobrazit zdrojový kód",
+    i18n"Mark as read" -> "Označit jako přečtené",
+    i18n"Mark as unread" -> "Označit jako nepřečtené",
+    i18n"Add flag" -> "Přidat příznak",
+    i18n"Remove flag" -> "Odebrat příznak",
+    i18n"Move to" -> "Přesunout do",
+    i18n"Copy link" -> "Kopírovat odkaz",
     i18n"Edit account…" -> "Upravit účet…",
     i18n"Remove account…" -> "Odebrat účet…",
 

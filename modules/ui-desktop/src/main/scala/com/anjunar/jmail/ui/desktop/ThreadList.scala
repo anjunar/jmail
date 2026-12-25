@@ -4,6 +4,7 @@ import javafx.css.PseudoClass
 import javafx.geometry.Pos
 import javafx.scene.Node
 import javafx.scene.control.{Button, Label, ScrollPane}
+import javafx.scene.input.MouseButton
 import javafx.scene.layout.{HBox, Priority, Region, VBox}
 
 import com.anjunar.jmail.presentation.{ConversationRow, MessageKey}
@@ -15,7 +16,7 @@ import com.anjunar.scalaee.ui.i18n.{I18nRuntime, i18n}
   * Unfolded, the list scrolls within [[ThreadList.OpenRows]] lines. It stays unfolded while one goes through the
   * conversation and folds with the next one.
   */
-final class ThreadList(open: ConversationRow => Unit)(using I18nRuntime) extends VBox(2):
+final class ThreadList(open: ConversationRow => Unit, menu: (ConversationRow, Double, Double) => Unit = (_, _, _) => ())(using I18nRuntime) extends VBox(2):
   import ThreadList.*
 
   private var rows     = Vector.empty[ConversationRow]
@@ -96,7 +97,11 @@ final class ThreadList(open: ConversationRow => Unit)(using I18nRuntime) extends
     box.getStyleClass.add("thread-item")
     box.pseudoClassStateChanged(Current, r.current)
     box.pseudoClassStateChanged(Unread, !r.seen)
-    box.setOnMouseClicked(_ => open(r))
+    box.setOnMouseClicked(e => if e == null || e.getButton == MouseButton.PRIMARY then open(r))
+    box.setOnContextMenuRequested { e =>
+      e.consume()
+      menu(r, e.getScreenX, e.getScreenY)
+    }
     box
 
 object ThreadList:

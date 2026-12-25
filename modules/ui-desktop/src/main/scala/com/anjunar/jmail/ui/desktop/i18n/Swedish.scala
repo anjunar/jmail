@@ -133,6 +133,12 @@ object Swedish extends Translation:
     i18n"Archive" -> "Arkivera",
     i18n"Delete" -> "Ta bort",
     i18n"Show source" -> "Visa källkod",
+    i18n"Mark as read" -> "Markera som läst",
+    i18n"Mark as unread" -> "Markera som oläst",
+    i18n"Add flag" -> "Lägg till flagga",
+    i18n"Remove flag" -> "Ta bort flagga",
+    i18n"Move to" -> "Flytta till",
+    i18n"Copy link" -> "Kopiera länk",
     i18n"Edit account…" -> "Redigera konto…",
     i18n"Remove account…" -> "Ta bort konto…",
 

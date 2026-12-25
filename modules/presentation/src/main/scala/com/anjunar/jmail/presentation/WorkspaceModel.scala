@@ -35,6 +35,9 @@ final class WorkspaceModel(
   val reader: ReaderModel         =
     ReaderModel(accounts, navigation, messages, state.settings.get.reading.get, state.trustedSenders, charsets, tasks, appThread)
 
+  /** The commands on one message, for its menu. */
+  val commands: MessageCommands = MessageCommands(accounts, navigation, messages, reader)
+
   /** Whether the open message's sender seems forged, and its source. */
   val inspect: InspectModel = InspectModel(accounts, navigation, messages, charsets,
     () => state.accounts.snapshot.flatMap(_.identities.snapshot.map(_.address)), () => state.trustedSenders.snapshot)

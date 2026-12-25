@@ -62,8 +62,19 @@ final class InspectModel(
   /** The source of the open message, in full from the server; `done` on the app thread. */
   def source(done: Either[MailError, MessageSource] => Unit): Unit = current match
     case None    => done(Left(MailError.Unsupported("no open message")))
-    case Some(o) =>
-      load(o, PartPath.whole)(r => done(r.map(MessageSource.of(o.envelope.subject, _, charsets))))
+    case Some(o) => source(o)(done)
+
+  /** The source of a message that need not be open. */
+  def source(key: MessageKey)(done: Either[MailError, MessageSource] => Unit): Unit =
+    val place = accounts.session(key.folder.account).flatMap(s => s.folders.iterator.find(_.id == key.folder.folder).map(s -> _))
+    list.envelope(key.id) { found =>
+      (found, place) match
+        case (Some(envelope), Some((session, folder))) => source(Open(envelope, folder, session))(done)
+        case _                                         => done(Left(MailError.Unsupported("no such message")))
+    }
+
+  private def source(of: Open)(done: Either[MailError, MessageSource] => Unit): Unit =
+    load(of, PartPath.whole)(r => done(r.map(MessageSource.of(of.envelope.subject, _, charsets))))
 
   def close(): Unit =
     generation += 1

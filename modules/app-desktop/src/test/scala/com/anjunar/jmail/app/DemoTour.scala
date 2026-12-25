@@ -3,12 +3,14 @@ package com.anjunar.jmail.app
 import java.awt.image.BufferedImage
 import java.io.File
 import java.lang.foreign.{Arena, FunctionDescriptor, Linker, MemorySegment, SymbolLookup}
-import java.lang.foreign.ValueLayout.{ADDRESS, JAVA_INT, JAVA_SHORT}
+import java.lang.foreign.ValueLayout.{ADDRESS, JAVA_INT, JAVA_LONG, JAVA_SHORT}
 import java.util.concurrent.{LinkedBlockingQueue, TimeUnit}
 import javax.imageio.ImageIO
 
 import javafx.application.Platform
 import javafx.scene.control.Button
+import javafx.scene.control.{ContextMenu, ListView, MenuItem}
+import javafx.scene.input.ContextMenuEvent
 import javafx.stage.{Stage, Window}
 
 import com.anjunar.jmail.browser.HostState
@@ -28,7 +30,7 @@ final class DemoTour(started: Started, out: File):
   private var lines  = Vector.empty[String]
   private var window = 0L
 
-  def run(): Unit =
+  def run(onlyMenus: Boolean = false): Unit =
     try
       started.host.watch(s => hostState = s)
       def without = hostState match { case HostState.Failed(_, retry) => !retry; case _ => false }
@@ -39,7 +41,7 @@ final class DemoTour(started: Started, out: File):
       theme("light")
       waitFor("inbox listed", 30)(onFx(workspace.messages.rows.size > 0 && !workspace.messages.loading.get))
       // -Djmail.browser.host=<nothing>: a JMail without a browser shows the text of the messages, and that is the tour
-      if without then textOnly() else everything()
+      if without then textOnly() else if onlyMenus then menus() else everything()
       say("tour done")
     catch case e: Throwable => say(s"tour failed: $e")
     finally
@@ -185,6 +187,8 @@ final class DemoTour(started: Started, out: File):
     onFx(press("Weniger anzeigen"))
     theme("light")
 
+    menus()
+
     // a forged sender, and the source of the message
     open("Ihr Konto wurde eingeschränkt")
     say(s"doubts: ${onFx(workspace.inspect.doubts.get)}")
@@ -246,6 +250,90 @@ final class DemoTour(started: Started, out: File):
     val config = java.nio.file.Files.readString(
       java.nio.file.Path.of(System.getProperty(com.anjunar.jmail.platform.desktop.DesktopLocations.ProfileProperty), "config.json"))
     say(s"the language is saved at once: ${config.linesIterator.find(_.contains("\"locale\"")).map(_.trim)}")
+
+  /** The menus on messages: on a row of the list, on a line of the conversation, on the text in the browser. */
+  private def menus(): Unit =
+    // without an outgoing server an answer would ask for one first
+    onFx(workspace.setOutgoing("a1", com.anjunar.jmail.state.ServerSettings("smtp.example.org", 465, com.anjunar.jmail.state.Security.Implicit)))
+    pause(1500)
+    folder(FolderRole.Sent)
+    folder(FolderRole.Inbox)
+    open("Anfrage zum Vertrag")
+    for look <- Seq("light", "dark") do
+      theme(look)
+      onFx(ask(stage.getScene.getRoot.lookup(".messages .list-cell:selected")))
+      popup(s"24-menu-list-$look")
+      onFx(ask(stage.getScene.getRoot.lookup(".thread-item")))
+      popup(s"25-menu-conversation-$look")
+    theme("light")
+    open("Neuigkeiten im Dezember")
+    val page = DemoTour.pageWindow(window)
+    say(s"the page's window: ${page != 0}")
+    // in the browser's window, by messages to it alone: the mouse of the desktop is not moved
+    for y <- 20 to 260 by 20 if !onFx(shownMenu.exists(texts(_).contains("Link kopieren"))) do
+      onFx(shownMenu.foreach(_.hide()))
+      DemoTour.rightClick(page, 60, y)
+      pause(500)
+    popup("26-menu-link")
+    DemoTour.doubleClick(page, 60, 60)
+    pause(400)
+    DemoTour.rightClick(page, 60, 60)
+    pause(700)
+    popup("27-menu-selection")
+    // a click into the page closes the menu
+    DemoTour.rightClick(page, 60, 60)
+    pause(700)
+    val before = onFx(shownMenu.isDefined)
+    DemoTour.click(page, 200, 200)
+    pause(700)
+    say(s"menu open: $before, after a click into the page: ${onFx(shownMenu.isDefined)}")
+    onFx(shownMenu.foreach(_.hide()))
+    // answering from the conversation opens the message and then the composer
+    open("Anfrage zum Vertrag")
+    onFx(ask(stage.getScene.getRoot.lookup(".thread-item")))
+    onFx(choose("Antworten"))
+    waitFor("the answer", 20)(onFx(composer.isDefined))
+    pause(1500)
+    capture("28-answer-from-conversation", onFx(NativeWindow.handle(composer.get)))
+    onFx(composer.foreach(_.close()))
+    open("Anfrage zum Vertrag")
+    onFx(ask(stage.getScene.getRoot.lookup(".messages .list-cell:selected")))
+    onFx(choose("Markierung hinzufügen"))
+    pause(800)
+    say(s"flagged: ${onFx(workspace.commands.openMessage.map(_.flagged))}")
+    capture("29-flagged-by-menu")
+
+  private def ask(on: javafx.scene.Node): Unit =
+    val at = on.localToScreen(40, 12)
+    on.fireEvent(ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 40, 12, at.getX, at.getY, false, null))
+
+  private def shownMenu: Option[ContextMenu] =
+    Window.getWindows.toArray.collectFirst { case m: ContextMenu if m.isShowing => m }
+
+  private def texts(menu: ContextMenu): Vector[String] =
+    menu.getItems.toArray.toVector.collect { case i: MenuItem => Option(i.getText).getOrElse("-") }
+
+  private def choose(text: String): Unit =
+    shownMenu.foreach { m =>
+      m.getItems.toArray.collectFirst { case i: MenuItem if i.getText == text => i }.foreach(_.fire())
+      m.hide()
+    }
+
+  /** Draws the open menu itself, in JavaFX: it is a window of its own. */
+  private def popup(name: String): Unit =
+    pause(500)
+    onFx(shownMenu.map { m =>
+      val shot  = m.getScene.snapshot(null)
+      val (w, h) = (shot.getWidth.toInt, shot.getHeight.toInt)
+      val image = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
+      for x <- 0 until w; y <- 0 until h do image.setRGB(x, y, shot.getPixelReader.getArgb(x, y))
+      ImageIO.write(image, "png", File(out, s"$name.png"))
+      val words = texts(m).mkString(" | ")
+      m.hide()
+      words
+    }) match
+      case Some(words) => say(s"$name: $words")
+      case None        => say(s"$name: no menu")
 
   private def theme(value: String): Unit =
     onFx(workspace.settings.general.get.theme.set(value))
@@ -336,6 +424,46 @@ object DemoTour:
     call(gdi32, "GetDIBits", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT))
   private val deleteObject  = call(gdi32, "DeleteObject", FunctionDescriptor.of(JAVA_INT, ADDRESS))
   private val deleteDC      = call(gdi32, "DeleteDC", FunctionDescriptor.of(JAVA_INT, ADDRESS))
+
+  private val findWindowEx = call(user32, "FindWindowExW", FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS))
+  private val className    = call(user32, "GetClassNameW", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT))
+  private val postMessage  = call(user32, "PostMessageW", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, JAVA_LONG, JAVA_LONG))
+
+  /** Chromium's window for the page inside JMail's window, 0 without one. */
+  def pageWindow(parent: Long): Long =
+    val arena = Arena.ofConfined()
+    try
+      val name  = arena.allocate(512)
+      def walk(of: Long): Long =
+        var child = 0L
+        var found = 0L
+        while
+          child = findWindowEx.invokeWithArguments(MemorySegment.ofAddress(of), MemorySegment.ofAddress(child), MemorySegment.NULL,
+            MemorySegment.NULL).asInstanceOf[MemorySegment].address
+          child != 0 && found == 0
+        do
+          val _ = className.invokeWithArguments(MemorySegment.ofAddress(child), name, Integer.valueOf(256))
+          found = if name.getString(0, java.nio.charset.StandardCharsets.UTF_16LE) == "Chrome_RenderWidgetHostHWND" then child else walk(child)
+        found
+      walk(parent)
+    finally arena.close()
+
+  private def mouse(page: Long, message: Int, buttons: Long, x: Int, y: Int): Unit =
+    val _ = postMessage.invokeWithArguments(MemorySegment.ofAddress(page), Integer.valueOf(message), java.lang.Long.valueOf(buttons),
+      java.lang.Long.valueOf((y.toLong << 16) | x))
+
+  def click(page: Long, x: Int, y: Int): Unit =
+    mouse(page, 0x200, 0, x, y)
+    mouse(page, 0x201, 1, x, y)
+    mouse(page, 0x202, 0, x, y)
+  def doubleClick(page: Long, x: Int, y: Int): Unit =
+    click(page, x, y)
+    mouse(page, 0x203, 1, x, y)
+    mouse(page, 0x202, 0, x, y)
+  def rightClick(page: Long, x: Int, y: Int): Unit =
+    mouse(page, 0x200, 0, x, y)
+    mouse(page, 0x204, 2, x, y)
+    mouse(page, 0x205, 0, x, y)
 
   /** What Windows says a process was started with; Java does not tell it there. */
   private def commandLine(pid: Long): String =

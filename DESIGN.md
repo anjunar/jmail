@@ -337,6 +337,8 @@ Aufbau einer Zeile in drei Zeilen: links ein Steg von 26 für den Ungelesen-Punk
 
 Gruppenzeilen („Heute“, „Gestern“, „Letzte Woche“) sind 26 hoch, in `strip`, halbfett und leise. Die Rollleiste ist ein schmaler Griff in `thumb` ohne Pfeile.
 
+**Kontextmenü einer Nachricht.** Dasselbe Menü öffnet ein Rechtsklick auf eine Zeile der Liste, auf eine Zeile der Unterhaltung, auf den Kopf und auf den Text der Nachricht, in der Liste auch die Menütaste: Antworten, Allen antworten, Weiterleiten (bei einem Entwurf stattdessen Bearbeiten) · Als gelesen oder ungelesen markieren, Markierung hinzufügen oder entfernen · Archivieren, Verschieben nach (die Ordner des Kontos), Löschen · Quelltext anzeigen. Es nennt, was mit dieser Nachricht geschieht, statt umzuschalten; was nicht geht, ist grau. Auf dem Text stehen davor „Kopieren“ bei einer Auswahl und „Link kopieren“ auf einem Link. In der Liste wählt und öffnet der Rechtsklick die Zeile, in der Unterhaltung nicht.
+
 ### 7.5 Der rechte Bereich und seine Tabs
 
 Der rechte Bereich zeigt, was `documents` enthält (12.3): immer „Lesen“, dazu je einen Tab für jeden Verfasser, jede eigens geöffnete Unterhaltung und jede Webseite. Gibt es nur „Lesen“, entfällt die Tab-Leiste.

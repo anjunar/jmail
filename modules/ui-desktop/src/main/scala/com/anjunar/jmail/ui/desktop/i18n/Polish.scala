@@ -133,6 +133,12 @@ object Polish extends Translation:
     i18n"Archive" -> "Archiwizuj",
     i18n"Delete" -> "Usuń",
     i18n"Show source" -> "Pokaż źródło",
+    i18n"Mark as read" -> "Oznacz jako przeczytane",
+    i18n"Mark as unread" -> "Oznacz jako nieprzeczytane",
+    i18n"Add flag" -> "Dodaj flagę",
+    i18n"Remove flag" -> "Usuń flagę",
+    i18n"Move to" -> "Przenieś do",
+    i18n"Copy link" -> "Kopiuj link",
     i18n"Edit account…" -> "Edytuj konto…",
     i18n"Remove account…" -> "Usuń konto…",
 

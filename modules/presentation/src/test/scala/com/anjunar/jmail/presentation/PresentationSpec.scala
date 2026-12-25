@@ -650,6 +650,45 @@ final class PresentationSpec extends AnyFunSuite:
         assert(ws.navigation.message.get.exists(_.folder == FolderKey("a2", "Gesendet")), "the list does not close it")
         assert(ws.reader.conversation.snapshot.map(_.current) == Seq(false, true))
 
+        // The menu on a message reaches one outside the list too: the answer in "Gesendet", from the conversation.
+        val commands = ws.commands
+        val answer   = commands.state(ws.reader.conversation(1))
+        assert(answer == MessageState(MessageKey(FolderKey("a2", "Gesendet"), answer.key.id), answer.seen, flagged = false, draft = false))
+        assert(commands.openMessage.contains(answer))
+        assert(commands.targets(answer.key).map(_.key) == Seq(FolderKey("a2", "INBOX")) && !commands.canArchive(answer.key))
+        commands.markFlagged(answer.key, flagged = true)
+        commands.markRead(answer.key, read = !answer.seen)
+        app.runAll()
+        assert(work.mailbox("Gesendet").messages.forall(_.flags.contains("\\Flagged")))
+        assert(ws.reader.conversation(1).flagged && ws.reader.conversation(1).seen == !answer.seen, "the conversation shows it at once")
+
+        // Answering a message that is not open: it opens, and the composer waits for its text.
+        var ready = Vector.empty[String]
+        val question = ws.reader.conversation(0).key
+        ws.reader.whenLoaded(question)(() => ready :+= ws.reader.composeSource.fold("nothing")(_.key.id))
+        assert(ready.isEmpty)
+        app.runAll()
+        assert(ready == Vector(question.id) && ws.navigation.message.get.contains(question))
+        ws.reader.whenLoaded(question)(() => ready :+= "at once")
+        assert(ready.last == "at once")
+        // Another message opened meanwhile: nobody waits any more.
+        ws.reader.whenLoaded(answer.key)(() => ready :+= "too late")
+        ws.reader.openInConversation(ws.reader.conversation(0).copy(current = false))
+        app.runAll()
+        assert(ready.last == "at once" && ws.navigation.message.get.contains(question))
+
+        // Deleted while open and outside the list: the pane closes; without a trash it is gone for good.
+        ws.reader.openInConversation(ws.reader.conversation(1))
+        app.runAll()
+        commands.delete(answer.key)
+        assert(ws.navigation.message.get.isEmpty)
+        app.runAll()
+        assert(work.mailbox("Gesendet").messages.isEmpty)
+        // Moved from the list's own folder.
+        commands.move(question, FolderKey("a2", "Gesendet"))
+        app.runAll()
+        assert(rows.isEmpty && work.mailbox("Gesendet").messages.size == 1 && work.mailbox("INBOX").messages.isEmpty)
+
         ws.close()
         accounts.close()
         container.select[MailStore].get.close()

@@ -133,6 +133,12 @@ object Spanish extends Translation:
     i18n"Archive" -> "Archivar",
     i18n"Delete" -> "Eliminar",
     i18n"Show source" -> "Mostrar código fuente",
+    i18n"Mark as read" -> "Marcar como leído",
+    i18n"Mark as unread" -> "Marcar como no leído",
+    i18n"Add flag" -> "Añadir marca",
+    i18n"Remove flag" -> "Quitar marca",
+    i18n"Move to" -> "Mover a",
+    i18n"Copy link" -> "Copiar enlace",
     i18n"Edit account…" -> "Editar cuenta…",
     i18n"Remove account…" -> "Quitar cuenta…",
 

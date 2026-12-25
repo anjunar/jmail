@@ -31,6 +31,7 @@
 #include "include/cef_app.h"
 #include "include/cef_browser.h"
 #include "include/cef_client.h"
+#include "include/cef_context_menu_handler.h"
 #include "include/cef_parser.h"
 #include "include/cef_permission_handler.h"
 #include "include/cef_request_context.h"
@@ -347,6 +348,7 @@ class Client : public CefClient,
                public CefCookieAccessFilter,
                public CefInputHandler,
                public CefFocusHandler,
+               public CefContextMenuHandler,
                public CefPermissionHandler {
  public:
   Client(int id, std::string profile, bool hidden) : id_(id), profile_(std::move(profile)), hidden_(hidden) {}
@@ -380,6 +382,7 @@ class Client : public CefClient,
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   CefRefPtr<CefInputHandler> GetInputHandler() override { return this; }
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+  CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
 
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
@@ -486,8 +489,22 @@ class Client : public CefClient,
         .Int("modifiers", int(event.modifiers)).Send();
     return false;
   }
+  // JMail's window hears nothing of a click into the page: its open menu has to close.
+  bool OnPreMouseEvent(CefRefPtr<CefBrowser>, const CefMouseInputEvent& event) override {
+    if (event.type == CEF_MOUSE_EVENT_DOWN) Msg("mousePressed").Int("browser", id_).Send();
+    return false;
+  }
   void OnTakeFocus(CefRefPtr<CefBrowser>, bool next) override {
     Msg("focusLeft").Int("browser", id_).Bool("forward", next).Send();
+  }
+
+  // The menu is JMail's: the host says what lies under the mouse and shows none of its own.
+  bool RunContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefContextMenuParams> params,
+                      CefRefPtr<CefMenuModel>, CefRefPtr<CefRunContextMenuCallback> callback) override {
+    Msg("contextMenu").Int("browser", id_).Int("x", params->GetXCoord()).Int("y", params->GetYCoord())
+        .Str("link", params->GetUnfilteredLinkUrl()).Bool("selection", !params->GetSelectionText().empty()).Send();
+    callback->Cancel();
+    return true;
   }
 
   // Permissions: no page gets one (camera, notifications, the local network ...). Asking JMail per request is for the
@@ -602,6 +619,10 @@ void Handle(CefRefPtr<CefDictionaryValue> m) {
   } else if (type == "focus") {
     auto it = g_browsers.find(id);
     if (it != g_browsers.end() && it->second->browser()) it->second->browser()->GetHost()->SetFocus(true);
+  } else if (type == "copy") {
+    auto it = g_browsers.find(id);
+    if (it != g_browsers.end() && it->second->browser())
+      if (auto frame = it->second->browser()->GetFocusedFrame()) frame->Copy();
   } else if (type == "closeBrowser") {
     auto it = g_browsers.find(id);
     if (it != g_browsers.end()) {

@@ -3,12 +3,12 @@ package com.anjunar.jmail.ui.desktop
 import javafx.beans.value.ChangeListener
 import javafx.geometry.Bounds as FxBounds
 import javafx.scene.control.{Label, TextArea}
-import javafx.scene.input.{KeyCode, KeyEvent}
+import javafx.scene.input.{ContextMenuEvent, KeyCode, KeyEvent}
 import javafx.scene.layout.{Priority, StackPane, VBox}
 import javafx.stage.{Stage, Window}
 
 import com.anjunar.jmail.browser.{BrowserHost, BrowserListener, BrowserProfile, BrowserView, Bounds, HostState, ResourceAnswer, ResourceRequest,
-  UnhandledKey}
+  PageMenu, UnhandledKey}
 import com.anjunar.jmail.domain.Cancel
 import com.anjunar.jmail.presentation.{LoadState, LoadedPage, MailDocument, WebAnswer, WebContent, WebDocument, WebProfile, WebRequest, WebRules}
 import com.anjunar.jmail.spi.AppThread
@@ -44,6 +44,16 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
   private var placed   = Option.empty[Bounds]
   private var shown    = Option.empty[Boolean]
   private var iconified = false
+
+  /** A right click on the page: its place on the screen, the link under it, and how to copy the selection, if there is one. */
+  var onMenu: (Double, Double, Option[String], Option[() => Unit]) => Unit = (_, _, _, _) => ()
+  /** A click into the page, which the window itself does not see. */
+  var onPress: () => Unit = () => ()
+  // In place of the text area's own menu, which is one for writing.
+  text.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, e =>
+    e.consume()
+    onMenu(e.getScreenX, e.getScreenY, None, Option.when(text.getSelection.getLength > 0)(() => text.copy())))
+
   // before the document is followed: showing one asks for it
   private var hostState = Option.empty[HostState]
 
@@ -75,6 +85,10 @@ final class MailWebPane(content: WebContent, host: BrowserHost, appThread: AppTh
       reload()
     // While the page has the focus the keys go to Chromium; what it leaves goes to the window's shortcuts (11.5).
     override def keyUnhandled(key: UnhandledKey): Unit = shortcut(key)
+    override def mousePressed(): Unit = onPress()
+    override def contextMenu(menu: PageMenu): Unit =
+      Option(localToScreen(menu.x.toDouble, menu.y.toDouble)).filter(_ => page.isDefined).foreach(at =>
+        onMenu(at.getX, at.getY, menu.link, Option.when(menu.selection)(() => view.foreach(_.copy()))))
 
   private val follow: Subscription = content.document.observe(show)
 

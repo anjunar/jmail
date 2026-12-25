@@ -133,6 +133,12 @@ object Turkish extends Translation:
     i18n"Archive" -> "Arşivle",
     i18n"Delete" -> "Sil",
     i18n"Show source" -> "Kaynağı göster",
+    i18n"Mark as read" -> "Okundu olarak işaretle",
+    i18n"Mark as unread" -> "Okunmadı olarak işaretle",
+    i18n"Add flag" -> "Bayrak ekle",
+    i18n"Remove flag" -> "Bayrağı kaldır",
+    i18n"Move to" -> "Şuraya taşı",
+    i18n"Copy link" -> "Bağlantıyı kopyala",
     i18n"Edit account…" -> "Hesabı düzenle…",
     i18n"Remove account…" -> "Hesabı kaldır…",
 

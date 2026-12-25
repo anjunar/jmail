@@ -98,8 +98,12 @@ object FolderTreeModel:
     def name: String = path.lastOption.getOrElse("")
     def sortName: String = name.toLowerCase(Locale.ROOT)
 
+  /** Every folder of an account in the order of the tree. */
+  private[presentation] def allRows(account: String, folders: Seq[RemoteFolder]): Vector[FolderRow] =
+    folderRows(account, folders, _ => true)
+
   /** The rows below one account. Parents the server does not list (`\NonExistent`) appear as rows that cannot be chosen. */
-  private[presentation] def folderRows(account: String, folders: Seq[RemoteFolder], expanded: Set[FolderKey]): Vector[FolderRow] =
+  private[presentation] def folderRows(account: String, folders: Seq[RemoteFolder], expanded: FolderKey => Boolean): Vector[FolderRow] =
     val byPath = folders.iterator.map(f => f.path -> f).toMap
     val paths  = folders.iterator.flatMap(f => (1 to f.path.size).map(f.path.take)).toSet
     val nodes  = paths.iterator.map(p => Node(p, byPath.get(p))).toVector

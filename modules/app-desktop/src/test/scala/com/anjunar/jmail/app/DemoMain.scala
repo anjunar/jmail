@@ -28,8 +28,8 @@ import com.anjunar.scalaee.reflection.Reflection
   * browser host included, except the connector, which talks to an IMAP server in memory with a fixture mailbox, and
   * the secret store, which holds the fixture's password. The profile is a fresh folder unless one is given.
   *
-  * `appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain [--tour | --first | --arrive] [profile folder]`: with `--tour` the window goes
-  * through [[DemoTour]], captures itself into `target/demo/` and closes; with `--first` it only opens a message before the
+  * `appDesktop/Test/runMain com.anjunar.jmail.app.DemoMain [--tour | --menus | --first | --arrive] [profile folder]`: with `--tour` the window goes
+  * through [[DemoTour]], captures itself into `target/demo/` and closes; with `--menus` only through the menus on messages; with `--first` it only opens a message before the
   * browser host is up (use a profile folder twice: its list is there at once); with `--arrive` a message comes a few seconds
   * after the start, for the notification of the system.
   */
@@ -39,12 +39,13 @@ object DemoMain:
     val profile = args.filterNot(_.startsWith("--")).headOption.map(Path.of(_)).getOrElse(Files.createTempDirectory("jmail-demo"))
     Files.createDirectories(profile)
     val first   = args.contains("--first")
-    if tour || first then
+    val menus   = args.contains("--menus")
+    if tour || first || menus then
       val out = java.io.File("target/demo").getAbsoluteFile
       out.mkdirs()
       JMailApp.afterStart = Some(started => Thread.ofPlatform().name("demo-tour").start(() => {
         val script = DemoTour(started, out)
-        if first then script.first() else script.run()
+        if first then script.first() else script.run(onlyMenus = menus)
       }))
     System.setProperty(DesktopLocations.ProfileProperty, profile.toString)
     val config = profile.resolve("config.json")

@@ -15,7 +15,7 @@ final case class AttachmentRow(part: String, name: String, mimeType: String, siz
 
 /** A message of the conversation shown (10.8, 11.8: a native list; the chosen one shows in the page). */
 final case class ConversationRow(key: MessageKey, from: Seq[Address], date: Timestamp, seen: Boolean, role: FolderRole,
-    folderName: String, current: Boolean)
+    folderName: String, current: Boolean, flagged: Boolean = false, draft: Boolean = false)
 
 /** The native head of the reading pane (12.7): it comes from JMail, never from the message, which cannot draw there. */
 final case class ReaderHeader(
@@ -109,7 +109,20 @@ final class ReaderModel(
   /** Another message of the conversation into the reading pane. */
   def openInConversation(row: ConversationRow): Unit = if !row.current then navigation.message.set(Some(row.key))
 
+  /** Opens a message and runs `ready` once its text is there, so that it can be answered or written on. Another message
+    * opened meanwhile, or a text that does not load, drops the wish; the pane says why.
+    */
+  def whenLoaded(key: MessageKey)(ready: () => Unit): Unit =
+    val open = navigation.message.get.contains(key)
+    if open && composeSource.isDefined then ready()
+    else if !open || errorOf.get.isEmpty then
+      waiting = Some(key -> ready)
+      if !open then navigation.message.set(Some(key))
+
   // App thread only.
+  private var waiting    = Option.empty[(MessageKey, () => Unit)]
+  /** The store's ids of the folders the conversation lies in. */
+  private var threadIn   = Set.empty[String]
   private var current    = Option.empty[Current]
   private var generation = 0
   private var allowOnce  = false
@@ -136,6 +149,15 @@ final class ReaderModel(
   private val trust: Subscription = trustedSenders.onChange(_ =>
     if current.exists(c => policyFor(c.envelope) != policyOf.get) then render())
 
+  // A message of the conversation was read, flagged, moved or deleted, here or elsewhere.
+  private val changes: Subscription = list.onStoreChange { folders =>
+    if folders.exists(threadIn) then
+      for
+        key     <- navigation.message.get
+        session <- accounts.session(key.folder.account)
+      do showConversation(key, session)
+  }
+
   /** The view says which theme is in force. */
   def setDark(dark: Boolean): Unit =
     if dark != darkOf.get then
@@ -161,12 +183,16 @@ final class ReaderModel(
     follow.close()
     darkMail.close()
     trust.close()
+    changes.close()
+    waiting = None
     generation += 1
     parts = None
 
   private def show(key: Option[MessageKey]): Unit =
     generation += 1
     allowOnce = false
+    waiting = waiting.filter((wanted, _) => key.contains(wanted))
+    threadIn = Set.empty
     markTimer.foreach(_.cancel())
     markTimer = None
     forgetContact()
@@ -196,6 +222,7 @@ final class ReaderModel(
                 markLater(k.id, envelope, folder, session)
                 showConversation(k, session)
               case None =>
+                waiting = None
                 headerOf.set(None)
                 documentOf.set(WebDocument.Blank)
         }
@@ -213,6 +240,7 @@ final class ReaderModel(
           case None =>
             current = Some(Current(token, envelope, Some(MailDocument.Body.Plain(""))))
             render()
+            loaded()
           case Some(part) => load(token, envelope, part, folder, session)
     }
 
@@ -229,7 +257,9 @@ final class ReaderModel(
             errorOf.set(None)
             current = Some(Current(token, envelope, Some(decodeText(part, sink.bytes, charsets))))
             render()
+            loaded()
           case Left(error) =>
+            waiting = None
             errorOf.set(Some(Message("reader.failed", Seq(MessageListModel.kindOf(error)))))
             documentOf.set(WebDocument.Blank)
             if session.status.get != AccountStatus.Connected then
@@ -239,6 +269,12 @@ final class ReaderModel(
                   load(token, envelope, part, folder, session)
               })
     }
+
+  /** The text is there: what waited for it. */
+  private def loaded(): Unit =
+    val ready = waiting
+    waiting = None
+    ready.foreach(_._2())
 
   private def forgetContact(): Unit =
     contact.foreach(_.close())
@@ -258,14 +294,17 @@ final class ReaderModel(
     val mine = generation
     list.conversation(k.id) { items =>
       if mine == generation then
+        threadIn = items.iterator.map(_.entry.folder).toSet
         if items.size < 2 then threadOf.clear()
         else
-          threadOf.setAll(items.map { item =>
+          val rows = items.map { item =>
             val role = FolderRole.values.find(_.toString == item.role).getOrElse(FolderRole.None)
             val name = session.folders.iterator.find(_.id == item.folder).flatMap(_.path.lastOption).getOrElse(item.folder)
             ConversationRow(MessageKey(FolderKey(session.id, item.folder), item.entry.id), item.entry.from,
-              Timestamp(item.entry.date), (item.entry.flags & SystemFlag.Seen.bit) != 0, role, name, item.entry.id == k.id)
-          })
+              Timestamp(item.entry.date), (item.entry.flags & SystemFlag.Seen.bit) != 0, role, name, item.entry.id == k.id,
+              flagged = (item.entry.flags & SystemFlag.Flagged.bit) != 0, draft = (item.entry.flags & SystemFlag.Draft.bit) != 0)
+          }
+          if threadOf.snapshot != rows then threadOf.setAll(rows)
     }
 
   private def render(): Unit =

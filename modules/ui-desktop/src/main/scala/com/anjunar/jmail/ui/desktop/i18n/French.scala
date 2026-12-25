@@ -133,6 +133,12 @@ object French extends Translation:
     i18n"Archive" -> "Archiver",
     i18n"Delete" -> "Supprimer",
     i18n"Show source" -> "Afficher le code source",
+    i18n"Mark as read" -> "Marquer comme lu",
+    i18n"Mark as unread" -> "Marquer comme non lu",
+    i18n"Add flag" -> "Ajouter le suivi",
+    i18n"Remove flag" -> "Retirer le suivi",
+    i18n"Move to" -> "Déplacer vers",
+    i18n"Copy link" -> "Copier le lien",
     i18n"Edit account…" -> "Modifier le compte…",
     i18n"Remove account…" -> "Retirer le compte…",
 

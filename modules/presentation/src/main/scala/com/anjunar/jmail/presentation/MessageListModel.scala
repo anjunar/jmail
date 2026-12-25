@@ -24,7 +24,9 @@ final case class MessageRow(
     account: String = "",
     folder: String = "",
     /** Messages in its conversation (10.8): the list shows the number from two on. */
-    thread: Int = 1)
+    thread: Int = 1,
+    draft: Boolean = false):
+  def key: MessageKey = MessageKey(FolderKey(account, folder), id)
 
 object MessageRow:
   def of(e: ListEntry): MessageRow =
@@ -38,7 +40,8 @@ object MessageRow:
       answered = (e.flags & SystemFlag.Answered.bit) != 0,
       attachment = e.attachment,
       size = e.size,
-      thread = e.thread)
+      thread = e.thread,
+      draft = (e.flags & SystemFlag.Draft.bit) != 0)
 
 /** The message list of the chosen folder, or of the inboxes of all accounts together, newest first (12.4), from the
   * local store: the newest `window` rows of the index `entry_list`, read on a worker. The account sessions sync the
@@ -115,8 +118,10 @@ final class MessageListModel(
       done(r.getOrElse(Vector.empty))
     }
 
-  def open(row: MessageRow): Unit =
-    if shown.nonEmpty then navigation.message.set(Some(MessageKey(FolderKey(row.account, row.folder), row.id)))
+  /** Called on the app thread when entries of a folder changed, by the store's ids of the folders. */
+  private[presentation] def onStoreChange(listener: Set[String] => Unit): Subscription = store.observe(c => listener(c.folders))
+
+  def open(row: MessageRow): Unit = if shown.nonEmpty then navigation.message.set(Some(row.key))
 
   /** Older messages: a wider window over the store, or the next steps from the servers. */
   def loadMore(): Unit =

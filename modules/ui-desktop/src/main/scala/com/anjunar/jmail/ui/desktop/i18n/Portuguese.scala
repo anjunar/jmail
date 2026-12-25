@@ -133,6 +133,12 @@ object Portuguese extends Translation:
     i18n"Archive" -> "Arquivar",
     i18n"Delete" -> "Excluir",
     i18n"Show source" -> "Mostrar código-fonte",
+    i18n"Mark as read" -> "Marcar como lida",
+    i18n"Mark as unread" -> "Marcar como não lida",
+    i18n"Add flag" -> "Adicionar sinalização",
+    i18n"Remove flag" -> "Remover sinalização",
+    i18n"Move to" -> "Mover para",
+    i18n"Copy link" -> "Copiar link",
     i18n"Edit account…" -> "Editar conta…",
     i18n"Remove account…" -> "Remover conta…",
 

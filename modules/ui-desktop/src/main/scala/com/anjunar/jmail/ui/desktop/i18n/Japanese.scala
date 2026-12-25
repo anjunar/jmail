@@ -133,6 +133,12 @@ object Japanese extends Translation:
     i18n"Archive" -> "アーカイブ",
     i18n"Delete" -> "削除",
     i18n"Show source" -> "ソースを表示",
+    i18n"Mark as read" -> "既読にする",
+    i18n"Mark as unread" -> "未読にする",
+    i18n"Add flag" -> "フラグを付ける",
+    i18n"Remove flag" -> "フラグを外す",
+    i18n"Move to" -> "移動先",
+    i18n"Copy link" -> "リンクをコピー",
     i18n"Edit account…" -> "アカウントを編集…",
     i18n"Remove account…" -> "アカウントを削除…",
 

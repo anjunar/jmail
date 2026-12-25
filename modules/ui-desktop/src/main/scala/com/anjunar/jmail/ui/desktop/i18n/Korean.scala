@@ -133,6 +133,12 @@ object Korean extends Translation:
     i18n"Archive" -> "보관",
     i18n"Delete" -> "삭제",
     i18n"Show source" -> "원본 보기",
+    i18n"Mark as read" -> "읽음으로 표시",
+    i18n"Mark as unread" -> "읽지 않음으로 표시",
+    i18n"Add flag" -> "플래그 지정",
+    i18n"Remove flag" -> "플래그 해제",
+    i18n"Move to" -> "이동",
+    i18n"Copy link" -> "링크 복사",
     i18n"Edit account…" -> "계정 편집…",
     i18n"Remove account…" -> "계정 제거…",
 
